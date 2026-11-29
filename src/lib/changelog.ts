@@ -26,6 +26,9 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Claude peut se brancher avec ton compte RecipeLog, et ses outils suivent tout ce qui a été ajouté",
       "Appli sur l'écran d'accueil du téléphone : ouverture immédiate et plus de blocages après une fenêtre, le clavier ou une mise à jour",
     ],
+    fixes: [
+      "PDF d'une recette : chaque sous-recette est maintenant écrite dans les ingrédients de la première page, avec son nom et sa masse totale (par exemple « 4,4 kg Mousse chocolat »), et sa recette détaillée reste sur la page suivante",
+    ],
     migrations: [
       "La mise à jour prépare toute seule la base pour les documents à traiter, les commandes fournisseurs, les mercuriales à traiter et les jours de commande. Rien n'est effacé",
     ],

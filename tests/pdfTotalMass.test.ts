@@ -84,3 +84,34 @@ describe("renderRecipeCard — total = somme des ingrédients affichés", () => 
     expect(extractTotalG(html)).toBe(1500);
   });
 });
+
+describe("renderRecipeCard — sous-recettes dans les ingrédients", () => {
+  it("écrit chaque sous-recette (nom + masse totale) dans les ingrédients et le total", () => {
+    const snap: RecipeSnap = {
+      name: "Tulipe chocolat",
+      ingredients: [
+        { name: "Tulipe", quantityG: 100, unit: "g" },
+        { name: "Pâte à glacer", quantityG: 500, unit: "g" },
+      ],
+      steps: null,
+      totalMassG: 600,
+      subRecipes: [
+        {
+          label: null,
+          childName: "Mousse chocolat",
+          ingredients: [
+            { name: "Crème", quantityG: 2400, unit: "g" },
+            { name: "Chocolat", quantityG: 2000, unit: "g" },
+          ],
+          totalMassG: 4400,
+          steps: null,
+        },
+      ],
+    };
+    const html = renderRecipeCard(snap, "single", null, "", theme);
+    expect(html).toMatch(/4,4 kg<\/span>\s*<span class="ing-name">Mousse chocolat<\/span>/);
+    expect(extractTotalG(html)).toBe(5000);
+    const table = renderRecipeCard(snap, "single", null, "", { ...theme, recipeLayout: "fiche-technique" });
+    expect(table).toContain("<td>Mousse chocolat</td>");
+  });
+});
