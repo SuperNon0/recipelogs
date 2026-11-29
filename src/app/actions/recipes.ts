@@ -431,8 +431,11 @@ export async function deleteRecipes(
  * Applique un multiplicateur global aux quantités de la recette parente
  * et écrit ces nouvelles quantités EN BASE comme nouvelle référence.
  *
- * - Ne touche PAS aux sous-recettes liées : leur configuration (calcMode,
- *   calcValue, isLocked) reste inchangée.
+ * - Sous-recettes liées qui « suivent le multiplicateur » : leur réglage dans
+ *   cette recette (coefficient, masse visée ou quantité du pivot) est multiplié
+ *   lui aussi, pour qu'à ×1 elles gardent la quantité affichée avant
+ *   l'enregistrement. La recette d'origine de la sous-recette n'est pas réécrite
+ *   (elle peut servir ailleurs). Les sous-recettes verrouillées ne bougent pas.
  * - Si le multiplicateur est ~1 (pas de changement utile), on no-op.
  */
 export async function applyMultiplierToRecipe(
@@ -501,7 +504,20 @@ export async function applyMultiplierToRecipe(
       : null;
   const newSteps = steps ? rescaleStepText(steps, multiplier) : steps;
 
+  // Les trois modes (coefficient, masse visée, quantité du pivot) sont
+  // proportionnels à leur valeur : la multiplier donne la quantité affichée.
+  const followingSubs = await prisma.subRecipe.findMany({
+    where: { parentId: id, isLocked: false },
+    select: { id: true, calcValue: true },
+  });
+
   await prisma.$transaction([
+    ...followingSubs.map((sr) =>
+      prisma.subRecipe.update({
+        where: { id: sr.id },
+        data: { calcValue: Math.round(Number(sr.calcValue) * multiplier * 10000) / 10000 },
+      }),
+    ),
     ...scaled.map((ing) =>
       prisma.ingredient.update({
         where: { id: ing.id },
