@@ -955,13 +955,25 @@ export function renderRecipeCard(
   // = la somme des lignes ci-dessus, même pour des recettes figées dont la
   // masse a été modifiée après coup (les champs totalMassGMin/Max stockés
   // pouvaient être périmés → cf. ancien bug de masse totale incohérente).
-  const { min: totalMinG, max: totalMaxG } = recipeMass(snap.ingredients);
+  //
+  // Chaque sous-recette apparaît aussi comme une ligne d'ingrédient (son nom et
+  // sa masse totale, déjà mise à l'échelle), son détail restant sur sa propre
+  // page. Le total inclut donc la masse des sous-recettes.
+  const subLines: PdfIngredient[] = snap.subRecipes.map((sr) => {
+    // Même calcul que le « Total » de la page de la sous-recette.
+    const { min, max } = sr.ingredients.length > 0
+      ? recipeMass(sr.ingredients)
+      : { min: sr.totalMassGMin ?? sr.totalMassG, max: sr.totalMassGMax ?? sr.totalMassG };
+    return { name: sr.label ?? sr.childName, quantityG: min, quantityGMax: max !== min ? max : null, unit: "g" };
+  });
+  const shownIngredients = [...snap.ingredients, ...subLines];
+  const { min: totalMinG, max: totalMaxG } = recipeMass(shownIngredients);
   const layout = theme.recipeLayout;
-  const ingHtml = snap.ingredients.length === 0
+  const ingHtml = shownIngredients.length === 0
     ? "<p class='muted'>Aucun ingrédient.</p>"
     : layout === "fiche-technique"
-      ? renderIngredientsTable(snap.ingredients, totalMinG, totalMaxG, theme.showTotalMass, theme.qtyPosition === "after")
-      : renderIngredients(snap.ingredients, totalMinG, totalMaxG, theme.showTotalMass);
+      ? renderIngredientsTable(shownIngredients, totalMinG, totalMaxG, theme.showTotalMass, theme.qtyPosition === "after")
+      : renderIngredients(shownIngredients, totalMinG, totalMaxG, theme.showTotalMass);
 
   // Cartouche d'en-tête (masse, nb d'ingrédients, date) : toujours en Fiche
   // technique, sur demande dans les autres modèles.
@@ -996,7 +1008,7 @@ export function renderRecipeCard(
   const ratingHtml = theme.showRating ? renderRating(snap.rating) : "";
 
   // Poids d'une pièce : sur la masse complète (sous-recettes comprises).
-  const fullMassG = (totalMinG + totalMaxG) / 2 + snap.subRecipes.reduce((s, sr) => s + sr.totalMassG, 0);
+  const fullMassG = (totalMinG + totalMaxG) / 2;
   const yieldText = snap.yield ? formatYield(snap.yield.count, snap.yield.label, fullMassG) : "";
   const portionHtml = theme.showPortion && (portion || yieldText)
     ? portion
