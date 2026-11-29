@@ -11,6 +11,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "V3.1",
+    date: "2026-11-29",
+    title: "Variantes rangées dans les dossiers",
+    summary:
+      "Les variantes d'une recette apparaissent maintenant dans les dossiers et la liste des recettes, juste en dessous de leur recette d'origine, au lieu d'être cachées.",
+    features: [
+      "Dans un dossier, chaque variante est montrée sous sa recette d'origine, un peu décalée, avec son petit nom (par exemple « Variante · moins sucré »). Un « ? » explique l'affichage",
+      "Une variante rangée dans un autre dossier que sa recette apparaît aussi seule dans son propre dossier",
+    ],
+  },
+  {
     version: "V3.0",
     date: "2026-11-29",
     title: "RecipeLog V3",
