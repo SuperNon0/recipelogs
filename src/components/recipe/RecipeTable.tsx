@@ -1,7 +1,8 @@
 "use client";
 
+import { Fragment } from "react";
 import Link from "next/link";
-import { Check, Layers, Star } from "lucide-react";
+import { Check, CornerDownRight, Layers, Star } from "lucide-react";
 import { ContextArea, MoreButton } from "@/components/ui/Menu";
 import { useRecipeSelection } from "@/components/RecipeSelection";
 import { useRecipeMenu, type FolderOption } from "./RecipeMenu";
@@ -23,6 +24,12 @@ export type RecipeRowData = {
   updatedAt: string;
   /** Dernière ouverture (date ISO) : montrée à la place de la date de modification avec `dates="viewed"`. */
   lastViewedAt?: string | null;
+  /** Variante : id de sa recette d'origine. */
+  variantOf?: number | null;
+  /** Variante : son petit nom (« moins sucré »). */
+  variantNote?: string | null;
+  /** Variantes rangées sous cette recette (dossiers et liste des recettes). */
+  variants?: RecipeRowData[];
 };
 
 /**
@@ -57,7 +64,12 @@ export function RecipeTable({
         <span />
       </div>
       {recipes.map((r) => (
-        <RecipeRow key={r.id} r={r} folder={r.folderId ? byId.get(r.folderId) ?? null : null} from={from} showFolder={showFolder} viewed={dates === "viewed"} />
+        <Fragment key={r.id}>
+          <RecipeRow r={r} folder={r.folderId ? byId.get(r.folderId) ?? null : null} from={from} showFolder={showFolder} viewed={dates === "viewed"} />
+          {r.variants?.map((v) => (
+            <RecipeRow key={v.id} r={v} folder={v.folderId ? byId.get(v.folderId) ?? null : null} from={from} showFolder={showFolder} viewed={dates === "viewed"} nested />
+          ))}
+        </Fragment>
       ))}
     </div>
   );
@@ -69,12 +81,15 @@ function RecipeRow({
   from,
   showFolder,
   viewed = false,
+  nested = false,
 }: {
   r: RecipeRowData;
   folder: FolderOption | null;
   from?: string;
   showFolder: boolean;
   viewed?: boolean;
+  /** Variante montrée sous sa recette d'origine (décalée). */
+  nested?: boolean;
 }) {
   const { selectionMode, isSelected, toggle } = useRecipeSelection();
   const color = folder?.color ?? r.categories[0]?.color ?? "#3b475e";
@@ -82,6 +97,7 @@ function RecipeRow({
   const sub = [
     // Historique sur téléphone (la colonne date n'y est pas affichée).
     viewedLabel ? `Ouverte ${viewedLabel}` : null,
+    nested || r.variantOf != null ? (r.variantNote ? `Variante · ${r.variantNote}` : "Variante") : null,
     r.subCount > 0 ? `${r.subCount} sous-recette${r.subCount > 1 ? "s" : ""}` : null,
     r.variantCount ? `${r.variantCount} variante${r.variantCount > 1 ? "s" : ""}` : null,
     ...r.categories.map((c) => c.name),
@@ -105,7 +121,7 @@ function RecipeRow({
   const cells = (
     <>
       <span className="rthumb" style={{ "--c": color } as React.CSSProperties}>
-        {r.subCount > 0 && <Layers size={16} />}
+        {nested && !selectionMode ? <CornerDownRight size={16} /> : r.subCount > 0 && <Layers size={16} />}
         {selectionMode && (
           <span className="rcheck" data-on={selected ? "true" : undefined}>
             {selected && <Check size={14} />}
@@ -145,7 +161,7 @@ function RecipeRow({
   );
 
   return (
-    <ContextArea spec={menu.getSpec} className="rrow" selected={selected}>
+    <ContextArea spec={menu.getSpec} className={nested ? "rrow rrow-variant" : "rrow"} selected={selected}>
       {selectionMode ? (
         <button type="button" className="rlink" onClick={() => toggle(r.id)} aria-pressed={selected}>
           {cells}

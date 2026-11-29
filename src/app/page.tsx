@@ -15,9 +15,10 @@ import {
   listAllCategories,
   listAllFolders,
   listAllTags,
-  countHiddenVariants,
   listRecipes,
+  listRecipesWithVariants,
   toRecipeRows,
+  type RecipeListItem,
 } from "@/lib/recipes";
 import { listPdfThemes } from "@/lib/pdfThemes";
 import { requirePage } from "@/lib/auth/guard";
@@ -39,7 +40,6 @@ export default async function HomePage({
   const tag = typeof sp.tag === "string" ? sp.tag : undefined;
   const categoryId = typeof sp.category === "string" ? Number(sp.category) : undefined;
   const folderParam = typeof sp.folder === "string" ? sp.folder : undefined;
-  const withVariants = sp.variantes === "1";
 
   // Dossier ouvert : "none" = sans dossier, "42" = ce dossier, sinon toutes les recettes.
   let folderFilter: number | "none" | undefined = undefined;
@@ -51,23 +51,29 @@ export default async function HomePage({
   const showRecent = folderFilter === undefined && !hasFilters;
   // Rappel « À commander aujourd'hui » : sur l'accueil seulement, pour qui voit les prix fournisseurs.
   const voitRappels = showRecent && viewerCan(viewer, "costs.view") && (await moduleActif("commandes"));
-  const [tags, categories, folders, recipes, themes, hiddenVariants, recent, rappels] = await Promise.all([
+  const [tags, categories, folders, recipesList, themes, recent, rappels] = await Promise.all([
     listAllTags(),
     listAllCategories(),
     listAllFolders(),
-    listRecipes({ q, tag, categoryId, folderId: folderFilter, withVariants }),
+    // Sans filtre : chaque variante est rangée sous sa recette d'origine. En recherche : liste à plat.
+    hasFilters
+      ? listRecipes({ q, tag, categoryId, folderId: folderFilter })
+      : listRecipesWithVariants({ folderId: folderFilter }),
     listPdfThemes(),
-    hasFilters || withVariants ? 0 : countHiddenVariants(folderFilter),
     showRecent ? listRecipes({ recentlyViewed: 5 }) : [],
     voitRappels ? rappelsCommandes() : null,
   ]);
 
+  const recipes: (RecipeListItem & { variants?: RecipeListItem[] })[] = recipesList;
   const currentFolder =
     typeof folderFilter === "number" ? folders.find((f) => f.id === folderFilter) ?? null : null;
   const inFolder = folderFilter !== undefined;
   const title = folderFilter === "none" ? "Sans dossier" : currentFolder ? currentFolder.name : "Recettes";
   const folderOptions = folders.map((f) => ({ id: f.id, name: f.name, color: f.color }));
-  const noFolderCount = inFolder || hasFilters ? 0 : recipes.filter((r) => r.folderId === null).length;
+  // Sans filtre : on compte les recettes d'origine, et à part toutes les variantes montrées.
+  const variantCount = hasFilters ? 0 : recipes.reduce((n, r) => n + (r.variants?.length ?? 0) + (r.variantOf != null ? 1 : 0), 0);
+  const recipeCount = hasFilters ? recipes.length : recipes.filter((r) => r.variantOf == null).length;
+  const noFolderCount = inFolder || hasFilters ? 0 : recipes.filter((r) => r.folderId === null && r.variantOf == null).length;
   const from = folderParam ? `/?folder=${folderParam}` : undefined;
 
   return (
@@ -91,22 +97,18 @@ export default async function HomePage({
             <Plus size={16} /> Nouvelle recette
           </Link>
           <p className="sub">
-            {recipes.length} recette{recipes.length > 1 ? "s" : ""}
+            {recipeCount} recette{recipeCount > 1 ? "s" : ""}
             {hasFilters ? " correspondant aux filtres" : ""}
-            {hiddenVariants > 0 && (
+            {variantCount > 0 && (
               <>
-                {" · "}
-                <Link href={variantsHref(folderParam, true)} style={{ color: "var(--soft)" }}>
-                  {hiddenVariants} variante{hiddenVariants > 1 ? "s" : ""} {hiddenVariants > 1 ? "rangées sous leur recette" : "rangée sous sa recette"}
-                </Link>
-              </>
-            )}
-            {withVariants && (
-              <>
-                {" · variantes affichées · "}
-                <Link href={variantsHref(folderParam, false)} style={{ color: "var(--soft)" }}>
-                  les ranger
-                </Link>
+                {` · ${variantCount} variante${variantCount > 1 ? "s" : ""}`}
+                <Help title="Variantes sous leur recette">
+                  Chaque variante (un essai d&apos;une recette, par exemple « moins sucré ») apparaît juste
+                  en dessous de sa recette d&apos;origine, un peu décalée, avec son petit nom. Touche-la
+                  pour l&apos;ouvrir. Si une variante est rangée dans un autre dossier que sa recette,
+                  elle est aussi montrée seule dans son propre dossier. En recherche ou avec un
+                  filtre, toutes les recettes sont montrées à plat.
+                </Help>
               </>
             )}
           </p>
@@ -178,13 +180,4 @@ export default async function HomePage({
       </RecipeSelectionProvider>
     </RecipeMenuProvider>
   );
-}
-
-/** Lien vers la liste avec ou sans les variantes, en gardant le dossier ouvert. */
-function variantsHref(folder: string | undefined, show: boolean): string {
-  const p = new URLSearchParams();
-  if (folder) p.set("folder", folder);
-  if (show) p.set("variantes", "1");
-  const qs = p.toString();
-  return qs ? `/?${qs}` : "/";
 }

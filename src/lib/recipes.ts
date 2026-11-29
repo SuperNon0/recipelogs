@@ -26,6 +26,12 @@ export type RecipeListItem = {
   subCount: number;
   /** Nombre de variantes rangées sous cette recette. */
   variantCount: number;
+  /** Variante : id de sa recette d'origine (null sinon). */
+  variantOf: number | null;
+  /** Variante : son petit nom (« moins sucré »). */
+  variantNote: string | null;
+  /** Variante : ordre de création dans sa famille (pour les ranger sous l'origine). */
+  variantOrder: number | null;
   updatedAt: Date;
   /** Dernière ouverture de la fiche (null = jamais ouverte depuis l'historique). */
   lastViewedAt: Date | null;
@@ -42,9 +48,15 @@ export async function listRecipes(opts: {
   withVariants?: boolean;
   /** Historique : les N dernières recettes ouvertes, de la plus récente à la plus ancienne (variantes comprises). */
   recentlyViewed?: number;
+  /**
+   * Seulement des variantes : celles du dossier demandé et celles des recettes d'origine
+   * `rootIds` (même rangées ailleurs), pour les montrer sous leur recette.
+   */
+  variantsFor?: { rootIds: number[] };
 }): Promise<RecipeListItem[]> {
   const where: Prisma.RecipeWhereInput = {};
-  if (!opts.withVariants && !opts.recentlyViewed && !hasSearchFilter(opts)) where.variantTargets = { none: {} };
+  if (opts.variantsFor) where.variantTargets = { some: {} };
+  else if (!opts.withVariants && !opts.recentlyViewed && !hasSearchFilter(opts)) where.variantTargets = { none: {} };
 
 
   if (opts.q && opts.q.trim()) {
@@ -66,6 +78,11 @@ export async function listRecipes(opts: {
   } else if (typeof opts.folderId === "number") {
     where.folderId = opts.folderId;
   }
+  if (opts.variantsFor && opts.folderId !== undefined) {
+    const inFolder: Prisma.RecipeWhereInput = { folderId: where.folderId };
+    delete where.folderId;
+    where.OR = [inFolder, { variantTargets: { some: { sourceRecipeId: { in: opts.variantsFor.rootIds } } } }];
+  }
 
   // Rôle limité à certaines catégories (apprenti…) : seulement ses recettes.
   Object.assign(where, await visibleRecipeWhere());
@@ -85,6 +102,7 @@ export async function listRecipes(opts: {
       categories: { include: { category: true } },
       ingredients: { select: { name: true, quantityG: true, quantityGMax: true, unit: true } },
       _count: { select: { parentLinks: true, variantSources: true } },
+      variantTargets: { select: { id: true, sourceRecipeId: true, note: true }, take: 1 },
     },
     orderBy: opts.recentlyViewed ? { lastViewedAt: "desc" } : { updatedAt: "desc" },
     ...(opts.recentlyViewed ? { take: opts.recentlyViewed } : {}),
@@ -114,6 +132,9 @@ export async function listRecipes(opts: {
     folderId: r.folderId,
     subCount: r._count.parentLinks,
     variantCount: r._count.variantSources,
+    variantOf: r.variantTargets[0]?.sourceRecipeId ?? null,
+    variantNote: r.variantTargets[0]?.note ?? null,
+    variantOrder: r.variantTargets[0]?.id ?? null,
     updatedAt: r.updatedAt,
     lastViewedAt: personalViews ? viewsByRecipe.get(r.id)!.viewedAt : r.lastViewedAt,
   }));
@@ -135,20 +156,51 @@ export async function countHiddenVariants(folderId?: number | "none"): Promise<n
   });
 }
 
+export type NestedRecipe = RecipeListItem & { variants: RecipeListItem[] };
+
+/**
+ * Liste d'un dossier (ou de toutes les recettes) avec les variantes rangées sous
+ * leur recette d'origine. Une variante dont l'origine n'est pas dans la liste
+ * (rangée dans un autre dossier, ou cachée à un rôle limité) reste seule à sa place.
+ */
+export async function listRecipesWithVariants(opts: { folderId?: number | "none" }): Promise<NestedRecipe[]> {
+  const roots = await listRecipes({ folderId: opts.folderId });
+  const rootIds = roots.filter((r) => r.variantCount > 0).map((r) => r.id);
+  const variants = await listRecipes({ folderId: opts.folderId, variantsFor: { rootIds } });
+  const shown = new Set(roots.map((r) => r.id));
+  const byRoot = new Map<number, RecipeListItem[]>();
+  const alone: NestedRecipe[] = [];
+  for (const v of variants) {
+    if (v.variantOf != null && shown.has(v.variantOf)) {
+      const list = byRoot.get(v.variantOf) ?? [];
+      list.push(v);
+      byRoot.set(v.variantOf, list);
+    } else {
+      alone.push({ ...v, variants: [] });
+    }
+  }
+  const nested: NestedRecipe[] = roots.map((r) => ({
+    ...r,
+    variants: (byRoot.get(r.id) ?? []).sort((a, b) => (a.variantOrder ?? 0) - (b.variantOrder ?? 0)),
+  }));
+  return [...nested, ...alone].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+}
+
 /** Lignes sérialisables (date en texte ISO) pour le tableau des recettes. */
-export function toRecipeRows(list: RecipeListItem[]) {
-  return list.map((r) => ({
+export function toRecipeRows(list: (RecipeListItem & { variants?: RecipeListItem[] })[]) {
+  const row = (r: RecipeListItem) => ({
     ...r,
     updatedAt: r.updatedAt.toISOString(),
     lastViewedAt: r.lastViewedAt ? r.lastViewedAt.toISOString() : null,
-  }));
+  });
+  return list.map((r) => ({ ...row(r), variants: r.variants?.map(row) }));
 }
 
 export async function listAllFolders() {
   return prisma.folder.findMany({
     orderBy: { name: "asc" },
     include: {
-      // Les variantes sont rangées sous leur recette : elles ne comptent pas dans le dossier.
+      // Les variantes sont rangées sous leur recette : elles ne comptent pas à part dans le dossier.
       _count: { select: { recipes: { where: { variantTargets: { none: {} } } } } },
     },
   });
