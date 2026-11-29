@@ -23,6 +23,9 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Rien ne change pour la connexion : si ta session est finie, l'appli repasse par la page de connexion. Se déconnecter efface la copie gardée sur le téléphone",
       "Seuls l'interface et l'accueil sont gardés : les autres pages et les recettes viennent toujours du site, il faut donc être connecté à Internet",
     ],
+    fixes: [
+      "« Enregistrer comme base » sur une recette avec une sous-recette qui suit le multiplicateur : la sous-recette garde maintenant la quantité affichée (avant, elle revenait à son ancienne quantité). Sa recette d'origine n'est pas modifiée, et une sous-recette verrouillée ne bouge pas",
+    ],
   },
   {
     version: "V2.29",

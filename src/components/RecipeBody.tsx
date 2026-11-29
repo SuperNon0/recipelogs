@@ -369,6 +369,12 @@ export function RecipeBody({
             <Help title="Base de la recette" calc={`Ingrédients`.padEnd(26) + formatG(baseTotalG) + (subRecipes.length ? `\nSous-recettes`.padEnd(27) + formatG(subBase) : "")}>
               La masse de la recette telle qu&apos;elle est enregistrée, sans multiplicateur. «
               Enregistrer comme base » dans le multiplicateur remplace ces quantités.
+              {subRecipes.length > 0 && (
+                <>
+                  {" "}Les sous-recettes qui suivent le multiplicateur gardent alors la quantité
+                  affichée ; les verrouillées ne bougent pas.
+                </>
+              )}
             </Help>
           </div>
           <div className="kpi-v num">{formatG(grandBase)}</div>
@@ -1067,7 +1073,7 @@ function MultiplierCard({
       : hasOriginMold
         ? "\n\nLe moule d'origine est effacé : les nouvelles quantités ne correspondent plus à ce moule."
         : "";
-    const msg = `Enregistrer les quantités ×${k} comme nouvelle base de la recette ?${hasSubRecipes ? "\n\nLes sous-recettes liées ne sont pas modifiées." : ""}${moldNote}`;
+    const msg = `Enregistrer les quantités ×${k} comme nouvelle base de la recette ?${hasSubRecipes ? "\n\nLes sous-recettes qui suivent le multiplicateur gardent la quantité affichée (leur réglage dans cette recette est multiplié aussi). Les sous-recettes verrouillées ne bougent pas, et leurs recettes d'origine ne sont pas modifiées." : ""}${moldNote}`;
     if (!await demander(msg)) return;
     setSaveError(null);
     // La masse visée couvre aussi les sous-recettes, qui ne sont pas modifiées :

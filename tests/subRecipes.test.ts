@@ -108,3 +108,29 @@ describe("computeSubRecipe", () => {
     expect(r.effectiveCoef).toBeCloseTo(3);
   });
 });
+
+describe("« Enregistrer comme base » : sous-recette qui suit le multiplicateur", () => {
+  // La base de la sous-recette est enregistrée en multipliant son réglage (calcValue) :
+  // à ×1 après l'enregistrement, elle doit afficher ce qu'elle affichait à ×k avant.
+  const childIngredients = [
+    { id: 1, name: "Lait", quantityG: 500 },
+    { id: 2, name: "Sucre", quantityG: 120 },
+    { id: 3, name: "Jaunes", quantityG: 80 },
+  ];
+  const cases = [
+    { calcMode: "coefficient" as const, calcValue: 0.5, pivotIngredientId: null },
+    { calcMode: "mass_target" as const, calcValue: 350, pivotIngredientId: null },
+    { calcMode: "pivot_ingredient" as const, calcValue: 250, pivotIngredientId: 1 },
+  ];
+  for (const c of cases) {
+    it(`mode ${c.calcMode}`, () => {
+      const k = 1.5;
+      const before = computeSubRecipe({ ...c, isExact: false, childIngredients }, k, false);
+      const after = computeSubRecipe({ ...c, calcValue: c.calcValue * k, isExact: false, childIngredients }, 1, false);
+      for (let i = 0; i < before.ingredients.length; i++) {
+        expect(Math.abs(after.ingredients[i].quantityG - before.ingredients[i].quantityG)).toBeLessThanOrEqual(1);
+      }
+      expect(after.effectiveCoef).toBeCloseTo(before.effectiveCoef, 6);
+    });
+  }
+});
