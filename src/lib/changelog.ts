@@ -11,6 +11,26 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "V3.0",
+    date: "2026-11-29",
+    title: "RecipeLog V3",
+    summary:
+      "La V3 réunit tout ce qui a été ajouté depuis la V2.18 : factures et mercuriales prises en photo et lues par l'IA ou par Claude, commandes fournisseurs avec rappels du jour, produits vendus avec leur marge, export de recettes et ouverture plus rapide de l'appli sur téléphone. Le détail de chaque ajout est dans les versions V2.19 à V2.30 ci-dessous.",
+    features: [
+      "Factures et bons de livraison : ajoutés depuis le téléphone (photo ou PDF), puis lus par l'IA ou gardés pour Claude dans « À traiter »",
+      "Mercuriales : scannées ou importées depuis la fiche du fournisseur, même très longues, avec les prix rangés dans le bon historique et sans doublons",
+      "Commandes fournisseurs : commande en quelques touches (1, 2, 3 cartons, sacs ou kilos), texte à envoyer au commercial, PDF et historique, avec la moyenne commandée par semaine",
+      "« À commander aujourd'hui » sur l'accueil selon les jours de commande de chaque fournisseur, et numéros à toucher pour appeler",
+      "Page « Produits vendus » : coût de revient, prix de vente et marge de chaque produit fini",
+      "Exporter des recettes choisies (avec leurs sous-recettes, dossiers et catégories) pour les importer dans un autre RecipeLog",
+      "Claude peut se brancher avec ton compte RecipeLog, et ses outils suivent tout ce qui a été ajouté",
+      "Appli sur l'écran d'accueil du téléphone : ouverture immédiate et plus de blocages après une fenêtre, le clavier ou une mise à jour",
+    ],
+    migrations: [
+      "La mise à jour prépare toute seule la base pour les documents à traiter, les commandes fournisseurs, les mercuriales à traiter et les jours de commande. Rien n'est effacé",
+    ],
+  },
+  {
     version: "V2.30",
     date: "2026-11-26",
     title: "Démarrage rapide de l'appli",
