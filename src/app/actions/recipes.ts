@@ -3,6 +3,7 @@
 import { requireVisibleRecipe } from "@/lib/auth/visibility";
 
 import { requireAccess } from "@/lib/auth/guard";
+import { viewerCan, type Viewer } from "@/lib/auth/viewer";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -17,6 +18,7 @@ import { loadIngredientInfo, pieceWeightOf } from "@/lib/ingredientInfo";
 import { rescaleStepText } from "@/lib/stepQty";
 import { parseMold } from "@/lib/mold";
 import { copyRecipe } from "@/lib/recipeCopy";
+import { verifierRecettes } from "@/lib/limites";
 import { hasCycle } from "@/lib/subRecipes";
 import { matchPivotIngredient } from "@/lib/pivotIdentity";
 
@@ -68,6 +70,7 @@ function parseForm(formData: FormData) {
   const yieldRaw = String(formData.get("yieldCount") ?? "").trim();
   raw.yieldCount = yieldRaw ? Math.round(Number(yieldRaw.replace(",", "."))) || null : null;
   raw.yieldLabel = String(formData.get("yieldLabel") ?? "");
+  if (formData.get("soldShown") === "1") raw.sold = formData.get("sold") === "on";
   const mold = parseMold(formData.get("mold"));
 
   const names = formData.getAll("ingredientName").map((v) => String(v));
@@ -92,6 +95,11 @@ function parseForm(formData: FormData) {
 }
 
 /** parseForm avec un message d'erreur lisible (création ET modification). */
+/** La case « Produit vendu » ne compte que pour qui peut modifier les prix. */
+function soldAllowed<T extends { sold?: boolean }>(viewer: Viewer, data: T): T {
+  return data.sold !== undefined && !viewerCan(viewer, "costs.edit") ? { ...data, sold: undefined } : data;
+}
+
 function parseFormOrThrow(formData: FormData): ReturnType<typeof parseForm> {
   try {
     return parseForm(formData);
@@ -184,6 +192,7 @@ function insertRecipe(tx: Prisma.TransactionClient, data: RecipeData) {
       yieldCount: data.yieldCount ?? null,
       yieldLabel: data.yieldCount ? data.yieldLabel || null : null,
       mold: data.mold ?? Prisma.DbNull,
+      ...(data.sold !== undefined ? { sold: data.sold } : {}),
       ingredients: {
         create: data.ingredients.map((ing, idx) => ({
           name: ing.name,
@@ -209,10 +218,11 @@ function insertRecipe(tx: Prisma.TransactionClient, data: RecipeData) {
 }
 
 export async function createRecipe(formData: FormData) {
-  await requireAccess("recipes.edit");
-  const data = parseFormOrThrow(formData);
+  const viewer = await requireAccess("recipes.edit");
+  const data = soldAllowed(viewer, parseFormOrThrow(formData));
   const subs = await parsePendingSubRecipes(formData, null);
   if (data.ingredients.length === 0 && subs.length === 0) throw new Error(NO_INGREDIENT);
+  await verifierRecettes();
 
   const recipe = await prisma.$transaction(async (tx) => {
     const created = await insertRecipe(tx, data);
@@ -234,15 +244,20 @@ export async function createRecipe(formData: FormData) {
 export async function createRecipeInline(
   formData: FormData,
 ): Promise<{ ok: true; id: number; name: string } | { ok: false; error: string }> {
-  await requireAccess("recipes.edit");
+  const viewer = await requireAccess("recipes.edit");
   let data: RecipeData;
   try {
-    data = parseFormOrThrow(formData);
+    data = soldAllowed(viewer, parseFormOrThrow(formData));
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Formulaire invalide." };
   }
   if (!data.ingredients.some((i) => !isSectionTitle(i.unit))) {
     return { ok: false, error: "Ajoute au moins un ingrédient." };
+  }
+  try {
+    await verifierRecettes();
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
   const recipe = await prisma.$transaction((tx) => insertRecipe(tx, data));
   await ensureIngredientBases(ingredientNames(data.ingredients));
@@ -251,9 +266,9 @@ export async function createRecipeInline(
 }
 
 export async function updateRecipe(id: number, formData: FormData) {
-  await requireAccess("recipes.edit");
+  const viewer = await requireAccess("recipes.edit");
   await requireVisibleRecipe(id);
-  const data = parseFormOrThrow(formData);
+  const data = soldAllowed(viewer, parseFormOrThrow(formData));
   const subs = await parsePendingSubRecipes(formData, id);
   if (data.ingredients.length === 0 && subs.length === 0) {
     const existing = await prisma.subRecipe.count({ where: { parentId: id } });
@@ -282,6 +297,7 @@ export async function updateRecipe(id: number, formData: FormData) {
         yieldCount: data.yieldCount ?? null,
         yieldLabel: data.yieldCount ? data.yieldLabel || null : null,
         mold: data.mold ?? Prisma.DbNull,
+        ...(data.sold !== undefined ? { sold: data.sold } : {}),
       },
     });
 
@@ -415,8 +431,11 @@ export async function deleteRecipes(
  * Applique un multiplicateur global aux quantités de la recette parente
  * et écrit ces nouvelles quantités EN BASE comme nouvelle référence.
  *
- * - Ne touche PAS aux sous-recettes liées : leur configuration (calcMode,
- *   calcValue, isLocked) reste inchangée.
+ * - Sous-recettes liées qui « suivent le multiplicateur » : leur réglage dans
+ *   cette recette (coefficient, masse visée ou quantité du pivot) est multiplié
+ *   lui aussi, pour qu'à ×1 elles gardent la quantité affichée avant
+ *   l'enregistrement. La recette d'origine de la sous-recette n'est pas réécrite
+ *   (elle peut servir ailleurs). Les sous-recettes verrouillées ne bougent pas.
  * - Si le multiplicateur est ~1 (pas de changement utile), on no-op.
  */
 export async function applyMultiplierToRecipe(
@@ -485,7 +504,20 @@ export async function applyMultiplierToRecipe(
       : null;
   const newSteps = steps ? rescaleStepText(steps, multiplier) : steps;
 
+  // Les trois modes (coefficient, masse visée, quantité du pivot) sont
+  // proportionnels à leur valeur : la multiplier donne la quantité affichée.
+  const followingSubs = await prisma.subRecipe.findMany({
+    where: { parentId: id, isLocked: false },
+    select: { id: true, calcValue: true },
+  });
+
   await prisma.$transaction([
+    ...followingSubs.map((sr) =>
+      prisma.subRecipe.update({
+        where: { id: sr.id },
+        data: { calcValue: Math.round(Number(sr.calcValue) * multiplier * 10000) / 10000 },
+      }),
+    ),
     ...scaled.map((ing) =>
       prisma.ingredient.update({
         where: { id: ing.id },
@@ -550,6 +582,17 @@ export async function setRecipeSalePrice(
   return { ok: true };
 }
 
+/** Case « Produit vendu » : la recette apparaît (ou plus) dans la page Produits vendus. */
+export async function setRecipeSold(id: number, sold: boolean): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAccess("costs.edit");
+  await requireVisibleRecipe(id);
+  const { count } = await prisma.recipe.updateMany({ where: { id }, data: { sold: !!sold } });
+  if (!count) return { ok: false, error: "Recette introuvable." };
+  revalidatePath(`/recipes/${id}`);
+  revalidatePath("/produits-vendus");
+  return { ok: true };
+}
+
 export async function toggleFavorite(id: number) {
   await requireAccess("recipes.edit");
   await requireVisibleRecipe(id);
@@ -567,11 +610,16 @@ export async function toggleFavorite(id: number) {
   revalidatePath(`/recipes/${id}`);
 }
 
-export async function duplicateRecipe(id: number) {
+export async function duplicateRecipe(id: number): Promise<{ ok: false; error: string } | undefined> {
   await requireAccess("recipes.edit");
   await requireVisibleRecipe(id);
   const source = await prisma.recipe.findUnique({ where: { id }, select: { name: true } });
   if (!source) throw new Error("Recette introuvable");
+  try {
+    await verifierRecettes();
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
   const copyId = await copyRecipe(id, source.name + " (copie)");
 
   revalidatePath("/");

@@ -18,9 +18,12 @@ import {
 import { lancer, suivre } from "@/lib/ia/travaux";
 import { recordPurchaseOrder, type PurchaseOrderSummary } from "@/lib/purchaseOrders";
 import { INVOICE_MAX_BYTES, attachInvoiceFile, sniffInvoiceExt } from "@/lib/invoiceFiles";
+import { deballerFichier } from "@/lib/envoiFichier";
 import { devinerColonnes, ligneEntete } from "@/lib/mercuriale";
-import { articleKey } from "@/lib/suppliers";
+import { articleExistant, fournisseurExistant } from "@/lib/ia/rapprochement";
 import { lireTableur } from "@/lib/mercurialeFichier";
+import { finishPendingInvoice, pendingDocument, setPendingError } from "@/lib/pendingInvoices";
+import { modesAnalyse, savePrefere, type ModeAnalyse, type ModesAnalyse } from "@/lib/ia/analyse";
 
 /**
  * Lecture des factures et des mercuriales par IA (lot 7 de la plateforme).
@@ -63,13 +66,17 @@ export type EtatIA = {
 export async function etatLectureIA(): Promise<EtatIA> {
   await requireAccess("costs.edit");
   const r = await getReglagesIA();
-  if (r.mode === "off") return { mode: "off", prete: false, message: "La lecture par IA est coupée : un administrateur peut l'activer dans Réglages → Lecture des factures par IA.", quota: null };
+  if (r.mode === "off") return { mode: "off", prete: false, message: "La lecture par IA est coupée : un administrateur peut l'activer dans Réglages → Lecture des factures.", quota: null };
   if (r.mode === "cle") return { mode: "cle", prete: !!r.cle, message: r.cle ? null : "Aucune clé d'API enregistrée.", quota: null };
   const q = await getQuotaIA();
   if (!q.ok) return { mode: "plateforme", prete: false, message: q.message, quota: null };
+  if (q.quota.analyse === "aucun") return { mode: "plateforme", prete: false, message: "La lecture des documents n'est pas comprise dans ton offre.", quota: null };
+  if (q.quota.analyse === "mcp") {
+    return { mode: "plateforme", prete: false, message: "Ton offre lit les documents avec Claude (connecteur RecipeLog) : garde-les pour Claude.", quota: null };
+  }
   const { disponible, limite, utilise } = q.quota;
-  if (!disponible) return { mode: "plateforme", prete: false, message: "La lecture par IA n'est pas encore ouverte sur ton offre. Demande-la à RecipeLog, ou mets ta propre clé d'IA dans les réglages.", quota: { limite, utilise } };
-  if (utilise >= limite) return { mode: "plateforme", prete: false, message: `Les ${limite} lectures du mois sont utilisées. Elles reviennent le 1er du mois ; tu peux aussi mettre ta propre clé d'IA dans les réglages.`, quota: { limite, utilise } };
+  if (!disponible) return { mode: "plateforme", prete: false, message: "La lecture par IA n'est pas encore ouverte sur ton offre. Demande-la à RecipeLog.", quota: { limite, utilise } };
+  if (utilise >= limite) return { mode: "plateforme", prete: false, message: `Les ${limite} lectures du mois sont utilisées. Elles reviennent le 1er du mois.`, quota: { limite, utilise } };
   return { mode: "plateforme", prete: true, message: null, quota: { limite, utilise } };
 }
 
@@ -79,29 +86,54 @@ export async function etatLectureIA(): Promise<EtatIA> {
 
 export type ResultatLecture = ResultatIA;
 
-/** fd : fichier (PDF ou photo), type (facture | mercuriale), fournisseurId (mercuriale). */
+/**
+ * fd : fichier (PDF ou photo), type (facture | mercuriale), fournisseurId (mercuriale) ;
+ * ou attenteId : une facture « à traiter » déjà gardée sur le site (ses pages sont lues ensemble).
+ */
 export async function lancerLecture(fd: FormData): Promise<{ ok: true; id: string } | Erreur> {
   const viewer = await requireAccess("costs.edit");
   try {
-    const f = fd.get("fichier");
-    if (!(f instanceof File) || f.size === 0) return { ok: false, error: "Choisis un fichier." };
-    if (f.size > INVOICE_MAX_BYTES) return { ok: false, error: `Fichier trop lourd (${Math.round(INVOICE_MAX_BYTES / 1024 / 1024)} Mo au plus).` };
-    const data = Buffer.from(await f.arrayBuffer());
-    const mime = mimeDe(data);
-    if (!mime || !fichierAccepte(mime)) return { ok: false, error: "Envoie un PDF ou une photo (JPG, PNG ou WebP)." };
-    const type: TypeLecture = fd.get("type") === "mercuriale" ? "mercuriale" : "facture";
-    const fournisseurId = Number(fd.get("fournisseurId")) || null;
+    const attenteId = Number(fd.get("attenteId")) || null;
+    let fichier: { data: Buffer; mime: string; nom: string };
+    let attente: Awaited<ReturnType<typeof pendingDocument>> | null = null;
+    if (attenteId) {
+      fichier = attente = await pendingDocument(attenteId);
+    } else {
+      const f = deballerFichier(fd.get("fichier"));
+      if (!(f instanceof File) || f.size === 0) return { ok: false, error: "Choisis un fichier." };
+      if (f.size > INVOICE_MAX_BYTES) return { ok: false, error: `Fichier trop lourd (${Math.round(INVOICE_MAX_BYTES / 1024 / 1024)} Mo au plus).` };
+      const data = Buffer.from(await f.arrayBuffer());
+      const mime = mimeDe(data);
+      if (!mime || !fichierAccepte(mime)) return { ok: false, error: "Envoie un PDF ou une photo (JPG, PNG ou WebP)." };
+      fichier = { data, mime, nom: f.name };
+    }
+    // Un document « à traiter » sait lui-même s'il est une facture ou une mercuriale (et de quel fournisseur).
+    const type: TypeLecture = attente ? attente.kind : fd.get("type") === "mercuriale" ? "mercuriale" : "facture";
+    const fournisseurId = (attente ? attente.supplierId : null) ?? (Number(fd.get("fournisseurId")) || null);
 
     const reglages = await getReglagesIA();
-    if (reglages.mode === "off") return { ok: false, error: "La lecture par IA est coupée (Réglages → Lecture des factures par IA)." };
+    if (reglages.mode === "off") return { ok: false, error: "La lecture par IA est coupée (Réglages → Lecture des factures)." };
     const [produits, fournisseur] = await Promise.all([
       prisma.supplierProduct.findMany({ where: { article: { not: null } }, select: { article: true }, distinct: ["article"], take: 400 }),
       fournisseurId ? prisma.supplier.findUnique({ where: { id: fournisseurId }, select: { name: true } }) : null,
     ]);
-    const ctx = { articles: produits.map((p) => p.article!).filter(Boolean), fournisseur: fournisseur?.name ?? null };
+    // Fournisseur connu (mercuriale, ou facture gardée depuis sa fiche) : ses produits, pour que l'IA reprenne leurs noms.
+    const sesProduits = fournisseurId
+      ? await prisma.supplierProduct.findMany({ where: { supplierId: fournisseurId }, select: { name: true }, orderBy: { priceDate: { sort: "desc", nulls: "last" } }, take: 400 })
+      : [];
+    const ctx = {
+      articles: produits.map((p) => p.article!).filter(Boolean),
+      fournisseur: fournisseur?.name ?? null,
+      produits: sesProduits.map((p) => p.name),
+    };
     const id = lancer<ResultatLecture>(
       qui(viewer),
-      () => lireAvecIA(reglages, { data, mime, nom: f.name }, type, ctx),
+      async () => {
+        const r = await lireAvecIA(reglages, fichier, type, ctx);
+        // La facture reste « à traiter » : on note pourquoi la lecture a échoué, pour la liste.
+        if (attenteId) await setPendingError(attenteId, r.ok ? null : r.message);
+        return r;
+      },
       () => ({ ok: false, code: "ia_erreur", message: "Erreur inattendue pendant la lecture." }),
     );
     return { ok: true, id };
@@ -141,29 +173,24 @@ export async function articlesConnus(): Promise<string[]> {
 // Enregistrement après vérification
 // ─────────────────────────────────────────────
 
-/** « RIBERA SAS » et « Ribera » : même nom une fois retirés la casse, les accents, la ponctuation et la forme de société. */
-function cleFournisseur(nom: string): string {
-  return articleKey(nom)
-    .replace(/[.,;:'’()&/-]+/g, " ")
-    .replace(/\b(sas|sasu|sarl|sa|eurl|sci|snc|ets|etablissements|societe|ste|et fils|france)\b/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 /** Un fournisseur déjà enregistré dont le nom ressemble à celui-ci (sans être exactement le même). */
 async function fournisseurRessemblant(nom: string): Promise<string | null> {
   const tous = await prisma.supplier.findMany({ select: { name: true } });
   if (tous.some((s) => s.name.trim().toLowerCase() === nom.trim().toLowerCase())) return null;
-  const cle = cleFournisseur(nom);
-  if (!cle) return null;
-  return tous.find((s) => cleFournisseur(s.name) === cle)?.name ?? null;
+  return fournisseurExistant(nom, tous.map((s) => s.name));
 }
 
-function versLignes(lignes: LigneLue[]) {
+/** Articles déjà utilisés : « Fraises » ou « crème 35% » reprennent l'orthographe enregistrée (« Fraise », « Crème 35 % »). */
+async function articlesEnregistres(): Promise<string[]> {
+  const p = await prisma.supplierProduct.findMany({ where: { article: { not: null } }, select: { article: true }, distinct: ["article"], take: 5000 });
+  return p.map((x) => x.article!.trim()).filter(Boolean);
+}
+
+function versLignes(lignes: LigneLue[], articles: string[] = []) {
   return lignes.map((l) => ({
     product: l.produit,
     reference: l.reference,
-    article: l.article,
+    article: articleExistant(l.article, articles) ?? l.article,
     family: l.famille,
     quantity: l.quantite,
     packSize: l.contenance,
@@ -195,7 +222,7 @@ function relire(doc: unknown): DocumentLu {
   });
 }
 
-/** fd : document (JSON vérifié), remplacer (« 1 »), fichier (joint à la facture). */
+/** fd : document (JSON vérifié), remplacer (« 1 »), fichier (joint à la facture) ou attenteId (ses pages sont jointes, puis elle sort de « À traiter »). */
 export async function enregistrerFactureLue(fd: FormData): Promise<{ ok: true; resume: PurchaseOrderSummary; fichierJoint: boolean } | Erreur> {
   await requireAccess("costs.edit");
   try {
@@ -218,11 +245,14 @@ export async function enregistrerFactureLue(fd: FormData): Promise<{ ok: true; r
       note,
       replace: fd.get("remplacer") === "1",
       keepFamily: true,
-      lines: versLignes(doc.lignes),
+      lines: versLignes(doc.lignes, await articlesEnregistres()),
     });
     let fichierJoint = false;
-    const f = fd.get("fichier");
-    if (f instanceof File && f.size > 0) {
+    const f = deballerFichier(fd.get("fichier"));
+    const attenteId = Number(fd.get("attenteId")) || null;
+    if (attenteId) {
+      fichierJoint = await finishPendingInvoice(attenteId, resume.facture_id);
+    } else if (f instanceof File && f.size > 0) {
       try {
         await attachInvoiceFile(resume.facture_id, Buffer.from(await f.arrayBuffer()));
         fichierJoint = true;
@@ -238,7 +268,14 @@ export async function enregistrerFactureLue(fd: FormData): Promise<{ ok: true; r
 }
 
 /** Mercuriale : les prix entrent dans l'historique du fournisseur, à la date choisie, sans compter comme une facture. */
-export async function enregistrerMercuriale(input: { fournisseurId: number; date: string; nomFichier: string; lignes: LigneLue[] }): Promise<{ ok: true; resume: PurchaseOrderSummary } | Erreur> {
+/** attenteId : la mercuriale venait de « À traiter » ; son fichier est joint et elle quitte la liste. */
+export async function enregistrerMercuriale(input: {
+  fournisseurId: number;
+  date: string;
+  nomFichier: string;
+  lignes: LigneLue[];
+  attenteId?: number | null;
+}): Promise<{ ok: true; resume: PurchaseOrderSummary; fichierJoint: boolean | null } | Erreur> {
   await requireAccess("costs.edit");
   try {
     const s = await prisma.supplier.findUnique({ where: { id: Number(input.fournisseurId) || 0 }, select: { name: true } });
@@ -252,10 +289,11 @@ export async function enregistrerMercuriale(input: { fournisseurId: number; date
       manual: true,
       note: `Mercuriale importée${input.nomFichier ? ` (${String(input.nomFichier).slice(0, 120)})` : ""}`,
       keepFamily: true,
-      lines: versLignes(doc.lignes),
+      lines: versLignes(doc.lignes, await articlesEnregistres()),
     });
+    const fichierJoint = input.attenteId ? await finishPendingInvoice(Number(input.attenteId), resume.facture_id) : null;
     refresh();
-    return { ok: true, resume };
+    return { ok: true, resume, fichierJoint };
   } catch (e) {
     return erreur(e);
   }
@@ -265,7 +303,7 @@ export async function enregistrerMercuriale(input: { fournisseurId: number; date
 export async function lireTableurMercuriale(fd: FormData): Promise<{ ok: true; lignes: string[][]; entete: number; colonnes: ReturnType<typeof devinerColonnes> } | Erreur> {
   await requireAccess("costs.edit");
   try {
-    const f = fd.get("fichier");
+    const f = deballerFichier(fd.get("fichier"));
     if (!(f instanceof File) || f.size === 0) return { ok: false, error: "Choisis un fichier." };
     if (f.size > INVOICE_MAX_BYTES) return { ok: false, error: "Fichier trop lourd." };
     const lignes = await lireTableur(f.name, Buffer.from(await f.arrayBuffer()));
@@ -292,6 +330,26 @@ export async function lireReglagesIA(): Promise<InfosReglagesIA> {
     if (q.ok) quota = { disponible: q.quota.disponible, limite: q.quota.limite, utilise: q.quota.utilise };
   }
   return { reglages: r, quota };
+}
+
+/** Réglages → Lecture des factures : ce que le panel permet, et le mode préféré. */
+export async function lireModesAnalyse(): Promise<ModesAnalyse> {
+  await requireAccess("costs.edit");
+  return modesAnalyse();
+}
+
+export async function sauverModeAnalyse(prefere: ModeAnalyse): Promise<{ ok: true; modes: ModesAnalyse } | Erreur> {
+  await requireAccess("site.update");
+  try {
+    const m = await modesAnalyse();
+    if (prefere !== "ia" && prefere !== "mcp") return { ok: false, error: "Choisis l'IA ou Claude." };
+    if (!m[prefere]) return { ok: false, error: prefere === "ia" ? "La lecture par IA n'est pas comprise dans ton offre." : "Claude (MCP) n'est pas compris dans ton offre." };
+    await savePrefere(prefere);
+    refresh();
+    return { ok: true, modes: await modesAnalyse() };
+  } catch (e) {
+    return erreur(e);
+  }
 }
 
 export async function sauverReglagesIA(input: { mode: ModeIA; fournisseur: FournisseurIA; cle?: string; modele?: string }): Promise<{ ok: true; reglages: ReglagesIAPublic } | Erreur> {

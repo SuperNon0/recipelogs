@@ -26,11 +26,13 @@ import { parseIngredientsText } from "@/lib/parseIngredientsText";
 import { recipeMass } from "@/lib/massAdjust";
 import { formatG } from "@/lib/format";
 import { Help } from "@/components/ui/Help";
+import { useCan, useModule } from "@/components/auth/Permissions";
 import { MoreButton, type MenuSpec } from "@/components/ui/Menu";
 import { CategoryCombobox } from "./CategoryCombobox";
 import { IngredientNameInput } from "./IngredientNameInput";
 import { htmlToPlainText } from "@/lib/stepsText";
 import { AddSubRecipeDialog, type PickedSubRecipe } from "./AddSubRecipeModal";
+import { demander } from "@/components/ui/demander";
 
 /** Une sous-recette déjà liée (modification d'une recette), affichée pour mémoire. */
 type ExistingSubRecipe = { label: string; childName: string; calcMode: string; calcValue: number };
@@ -74,6 +76,8 @@ export type RecipeFormInitial = {
   folderId?: number | null;
   yieldCount?: number | null;
   yieldLabel?: string | null;
+  /** Case « Produit vendu » (page Produits vendus). */
+  sold?: boolean;
   mold?: Mold | null;
   ingredients?: { name: string; quantityG: number; quantityGMax?: number | null; unit?: string }[];
   subRecipes?: ExistingSubRecipe[];
@@ -140,6 +144,9 @@ export function RecipeForm({
   };
 
   const markDirty = useCallback(() => setDirty(true), []);
+  // Prix de vente : il faut le droit et le module « Produits vendus et marges » (panel admin).
+  const canEditCosts = useCan()("costs.edit");
+  const canSell = useModule()("ventes") && canEditCosts;
   const [mold, setMold] = useState<Mold | null>(initial?.mold ?? null);
   const existingSubs = initial?.subRecipes ?? [];
   const [pendingSubs, setPendingSubs] = useState<(PickedSubRecipe & { key: number })[]>([]);
@@ -386,6 +393,24 @@ export function RecipeForm({
           </div>
         </Field>
 
+        {canSell && (
+          <div className="rf-sold">
+            <input type="hidden" name="soldShown" value="1" />
+            <label>
+              <input type="checkbox" name="sold" defaultChecked={!!initial?.sold} onChange={markDirty} />
+              Produit vendu
+            </label>
+            <Help
+              title="Produit vendu"
+              example="Croissant acheté congelé 0,39 € + 5 g de dorure : coût 0,42 €. Vendu 1,30 € : coche « Produit vendu », il apparaît dans Réglages → Produits vendus avec sa marge."
+            >
+              Coche cette case pour un produit fini que tu vends. Il apparaît alors dans la page « Produits vendus » (dans les Réglages),
+              qui montre pour chaque produit le coût de revient, le prix de vente et la marge en euros et en %. Le prix de vente se tape
+              sur la fiche de la recette, dans la carte du coût.
+            </Help>
+          </div>
+        )}
+
         <Field
           label="Moule d'origine"
           hint="Facultatif. Le moule pour lequel la recette est écrite."
@@ -548,9 +573,9 @@ export function RecipeForm({
                 type="button"
                 className="fl-btn fl-btn-primary"
                 disabled={!freeText.trim()}
-                onClick={() => {
+                onClick={async () => {
                   const hasRows = ingredients.some((r) => r.name.trim());
-                  if (hasRows && !confirm("Remplacer les ingrédients déjà saisis par ceux du texte ?")) return;
+                  if (hasRows && !await demander("Remplacer les ingrédients déjà saisis par ceux du texte ?")) return;
                   importFreeText(false);
                 }}
               >

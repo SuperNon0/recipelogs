@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { emballerFichier } from "@/lib/envoiFichier";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Paperclip, Pencil, Trash2, X } from "lucide-react";
@@ -10,6 +11,7 @@ import { formatEuro } from "@/lib/cost";
 import type { loadPurchaseOrder } from "@/lib/purchaseOrders";
 import { Help } from "@/components/ui/Help";
 import { InvoiceFormModal, PriceFormModal, type EditablePrice } from "./ManageForms";
+import { demander } from "@/components/ui/demander";
 
 type Order = NonNullable<Awaited<ReturnType<typeof loadPurchaseOrder>>>;
 
@@ -29,9 +31,10 @@ export function InvoiceDetail({ order }: { order: Order }) {
   const linesTotal = order.lines.reduce((s, l) => s + (l.amount ?? 0), 0);
 
   const upload = (file: File) => {
-    const fd = new FormData();
-    fd.append("file", file);
     start(async () => {
+      const fd = new FormData();
+      // En base64 : sinon le pare-feu de Cloudflare bloque certains PDF (src/lib/envoiFichier.ts).
+      fd.append("file", await emballerFichier(file));
       const r = await uploadInvoiceFile(order.id, fd);
       setError(r.ok ? null : r.error);
       router.refresh();
@@ -53,8 +56,8 @@ export function InvoiceDetail({ order }: { order: Order }) {
             type="button"
             className="fl-btn fl-btn-danger"
             disabled={pending}
-            onClick={() => {
-              if (!confirm("Supprimer cette facture ?\n\nSes prix sortent de l'historique ; les produits qui ne sont sur aucune autre facture sont retirés.")) return;
+            onClick={async () => {
+              if (!await demander("Supprimer cette facture ?\n\nSes prix sortent de l'historique ; les produits qui ne sont sur aucune autre facture sont retirés.")) return;
               start(async () => {
                 const r = await deleteInvoice(order.id);
                 if (!r.ok) return setError(r.error);
@@ -152,7 +155,7 @@ export function InvoiceDetail({ order }: { order: Order }) {
                   type="button"
                   className="fl-btn fl-btn-ghost"
                   disabled={pending}
-                  onClick={() => confirm("Retirer le fichier joint ?") && start(async () => { await removeInvoiceAttachment(order.id); router.refresh(); })}
+                  onClick={async () => (await demander("Retirer le fichier joint ?")) && start(async () => { await removeInvoiceAttachment(order.id); router.refresh(); })}
                 >
                   <X size={15} /> Retirer
                 </button>

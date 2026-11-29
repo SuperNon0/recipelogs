@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SHARE_ENABLED } from "@/lib/features";
 import { PATH_HEADER, SEARCH_HEADER } from "@/lib/auth/path";
+import { BUILD_ID } from "@/lib/appGuard";
 
 
 /**
@@ -24,6 +25,16 @@ import { PATH_HEADER, SEARCH_HEADER } from "@/lib/auth/path";
  */
 export function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
+
+  // Fiches OAuth de l'accès MCP (connexion de Claude par Authentik) : les
+  // adresses /.well-known/… imposées par les normes sont servies par
+  // /api/mcp/oauth/… (src/lib/mcp/oauth.ts). /.well-known/oauth-protected-resource/api/mcp
+  // (RFC 9728, ressource avec chemin) donne la même fiche.
+  const wellKnown = OAUTH_WELL_KNOWN.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));
+  if (wellKnown) {
+    if (req.headers.has("next-action")) return new NextResponse("Forbidden", { status: 403 });
+    return NextResponse.rewrite(new URL(wellKnown[1], req.url));
+  }
   const isShare = path.startsWith("/share");
   const isMcp = path.startsWith("/api/mcp");
 
@@ -42,8 +53,17 @@ export function middleware(req: NextRequest) {
   const headers = new Headers(req.headers);
   headers.set(PATH_HEADER, path);
   headers.set(SEARCH_HEADER, req.nextUrl.search);
-  return NextResponse.next({ request: { headers } });
+  const res = NextResponse.next({ request: { headers } });
+  // Démarrage rapide (public/sw.js) : la copie de l'accueil gardée sur le
+  // téléphone sait de quelle version du site elle vient.
+  if (BUILD_ID) res.headers.set("x-recipelog-build", BUILD_ID);
+  return res;
 }
+
+const OAUTH_WELL_KNOWN: [string, string][] = [
+  ["/.well-known/oauth-protected-resource", "/api/mcp/oauth/ressource"],
+  ["/.well-known/oauth-authorization-server", "/api/mcp/oauth/serveur"],
+];
 
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],

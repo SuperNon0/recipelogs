@@ -7,6 +7,7 @@ import {
   duplicateRecipe,
   toggleFavorite,
 } from "@/app/actions/recipes";
+import { demander, prevenir } from "@/components/ui/demander";
 
 export function RecipeActions({
   recipeId,
@@ -59,9 +60,10 @@ export function RecipeActions({
             </MenuButton>
             <MenuButton
               onClick={() =>
-                startTransition(() => {
+                startTransition(async () => {
                   setOpen(false);
-                  duplicateRecipe(recipeId);
+                  const res = await duplicateRecipe(recipeId);
+                  if (res && !res.ok) prevenir(res.error);
                 })
               }
             >
@@ -69,16 +71,16 @@ export function RecipeActions({
             </MenuButton>
             <MenuButton
               danger
-              onClick={() => {
+              onClick={async () => {
                 if (
-                  confirm(
+                  await demander(
                     "Supprimer définitivement cette recette ? Cette action est irréversible.",
                   )
                 ) {
                   startTransition(async () => {
                     setOpen(false);
                     const res = await deleteRecipe(recipeId);
-                    if (res && !res.ok) alert(res.error);
+                    if (res && !res.ok) prevenir(res.error);
                   });
                 }
               }}

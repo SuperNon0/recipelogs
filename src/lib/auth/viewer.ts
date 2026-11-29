@@ -12,6 +12,7 @@ import { tokenFromRequest, verifyCloudflareJwt } from "./cloudflare";
 import { rolePermissions, type Access, type Permission } from "./permissions";
 import { demoBlocks } from "@/lib/demo";
 import { isMaintenanceEmail } from "./maintenance";
+import { modulesCoupes } from "@/lib/modules";
 
 /**
  * Qui fait la requête.
@@ -24,8 +25,8 @@ import { isMaintenanceEmail } from "./maintenance";
 export type Viewer =
   | { kind: "open" }
   | { kind: "anonymous"; error: string }
-  | { kind: "unknown"; email: string }
-  | { kind: "account"; account: AccountWithRole; perms: Permission[]; realAccount: AccountWithRole | null };
+  | { kind: "unknown"; email: string; seulResponsable?: boolean }
+  | { kind: "account"; account: AccountWithRole; perms: Permission[]; realAccount: AccountWithRole | null; seulResponsable?: boolean };
 
 export type AccountWithRole = Account & { role: Role | null };
 
@@ -116,6 +117,18 @@ export const getViewer = cache(async (): Promise<Viewer> => {
   ) {
     account = await ensureResponsableAccount(who.email);
   }
+  // Plateforme, module « Utilisateurs » coupé dans le panel : seul le responsable (et les
+  // administrateurs) entrent ; les autres comptes sont gardés mais ne peuvent plus se connecter.
+  if (
+    authMode() === "oidc" &&
+    !isMaintenanceEmail(who.email) &&
+    !isResponsableEmail(who.email) &&
+    !(account?.status === "active" && account.role?.isAdmin) &&
+    (await modulesCoupes()).has("utilisateurs")
+  ) {
+    if (!account) return { kind: "unknown", email: who.email, seulResponsable: true };
+    return { kind: "account", account: { ...account, status: "blocked" }, perms: [], realAccount: null, seulResponsable: true };
+  }
   if (!account) return { kind: "unknown", email: who.email };
 
   if (!account.lastSeenAt || Date.now() - account.lastSeenAt.getTime() > SEEN_EVERY_MS) {
@@ -192,7 +205,7 @@ export function canBeViewedAs(target: AccountWithRole): boolean {
 
 /** Le visiteur peut-il faire ça ? (compte actif avec la permission, ou comptes désactivés) */
 export function viewerCan(viewer: Viewer, access: Access): boolean {
-  // Mode démo : comptes, clé MCP et mise à jour du site fermés à tout le monde.
+  // Mode démo : comptes, clé MCP et réglages du site fermés à tout le monde.
   if (demoBlocks(access)) return false;
   if (viewer.kind === "open") return true;
   if (viewer.kind !== "account" || viewer.account.status !== "active" || !viewer.account.role) return false;

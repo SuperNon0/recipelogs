@@ -1,8 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { moduleDeLaPage, modulesCoupes, permissionsSansModules } from "@/lib/modules";
 import { AppSidebar, AppTabBar, AppTopBar, type NavCounts } from "@/components/AppNav";
 import { CommandPalette } from "@/components/ui/CommandPalette";
 import { ZoomReset } from "@/components/ZoomReset";
+import { AppGuard } from "@/components/AppGuard";
+import { DemarrageRapide } from "@/components/DemarrageRapide";
 import { getSiteUrl } from "@/app/actions/settings";
 import { prisma } from "@/lib/prisma";
 import { APPLE_TOUCH_ICON } from "@/lib/apple-touch-icon";
@@ -33,8 +36,18 @@ export const metadata: Metadata = {
   title: "RecipeLog",
   description: "Gestion de recettes de pâtisserie",
   appleWebApp: { capable: true, title: "RecipeLog", statusBarStyle: "black-translucent" },
-  // Icône de l'écran d'accueil de l'iPhone, intégrée à la page (voir apple-touch-icon.ts).
-  icons: { apple: [{ url: APPLE_TOUCH_ICON, sizes: "180x180", type: "image/png" }] },
+  icons: {
+    // Logo de l'onglet du navigateur. Écrit ici à la main : dès que `icons` est rempli,
+    // Next.js n'ajoute plus tout seul src/app/icon.svg, et l'onglet restait sans logo.
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-32.png", sizes: "32x32", type: "image/png" },
+    ],
+    // Icône de l'écran d'accueil de l'iPhone, intégrée à la page (voir apple-touch-icon.ts).
+    apple: [{ url: APPLE_TOUCH_ICON, sizes: "180x180", type: "image/png" }],
+  },
+  // Anciens iPhone : ouvrir l'appli installée en plein écran, sans la barre de Safari.
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {
@@ -155,20 +168,25 @@ export default async function RootLayout({
     );
   }
 
+  // Plateforme : modules coupés dans le panel admin (src/lib/modules.ts). Leur page renvoie vers l'accueil.
+  const off = await modulesCoupes();
+  const moduleIci = moduleDeLaPage(path);
+  if (moduleIci && off.has(moduleIci)) redirect("/");
+
   const [siteUrl, counts] = await Promise.all([getSiteUrl(), loadNavCounts()]);
   const viewingAs = viewer.kind === "account" && viewer.realAccount ? viewer.account : null;
-  const perms = viewerPermissions(viewer);
+  const perms = permissionsSansModules(viewerPermissions(viewer), off);
   // Permissions absentes : les boutons marqués data-needs="…" sont masqués (styles/auth.css).
   const missing = ALL_PERMISSIONS.filter((p) => !perms.includes(p));
 
   return (
     <EncreHtml>
       {fonts}
-      <body data-no={missing.length ? missing.join(" ") : undefined}>
+      <body data-no={missing.length ? missing.join(" ") : undefined} data-off={off.size ? [...off].join(" ") : undefined}>
         {isDemo() && <DemoBanner />}
         <PlatformBanners bandeaux={annonces.bandeaux} maintenanceEnCours={annonces.maintenance ? annonces.maintenance.message : null} />
         {viewingAs && <ViewAsBanner email={viewingAs.email} role={viewingAs.role?.name ?? "sans rôle"} />}
-        <PermissionsProvider permissions={perms}>
+        <PermissionsProvider permissions={perms} modulesOff={[...off]}>
         <div className="app">
           <AppSidebar siteUrl={siteUrl} counts={counts} />
           <div className="main">
@@ -182,6 +200,8 @@ export default async function RootLayout({
         <CommandPalette />
         </PermissionsProvider>
         <ZoomReset />
+        <AppGuard />
+        <DemarrageRapide actif={process.env.RECIPELOG_DEMARRAGE_RAPIDE_OFF !== "1"} />
         {authMode() === "oidc" && viewer.kind === "account" && <SessionKeeper />}
         {encreJs}
       </body>

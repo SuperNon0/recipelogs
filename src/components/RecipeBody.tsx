@@ -27,16 +27,17 @@ import {
   toggleSubRecipeLock,
   updateSubRecipe,
 } from "@/app/actions/subRecipes";
-import { applyMultiplierToRecipe, setRecipeSaleCoef, setRecipeSalePrice } from "@/app/actions/recipes";
+import { applyMultiplierToRecipe, setRecipeSaleCoef, setRecipeSalePrice, setRecipeSold } from "@/app/actions/recipes";
 import { MOLD_PRESETS, moldCoef, moldLabel, moldsFilled, type Mold } from "@/lib/mold";
 import { MoldPicker } from "./MoldPicker";
 import { DEFAULT_SALE_COEF, DEFAULT_SALE_VAT, SALE_VATS, costOf, formatEuro, formatVat, saleMargin, type IngredientPrice } from "@/lib/cost";
 import { ModalOverlay } from "./ModalOverlay";
 import { CostDetail } from "./suppliers/CostDetail";
 import { Help } from "./ui/Help";
-import { useCan } from "./auth/Permissions";
+import { useCan, useModule } from "./auth/Permissions";
 import { ContextArea, MoreButton, type MenuSpec } from "./ui/Menu";
 import { AddSubRecipeDialog, SUB_MODE_HELP } from "./AddSubRecipeModal";
+import { demander } from "@/components/ui/demander";
 
 // ─────────────────────────────────────────────
 // Types
@@ -125,6 +126,7 @@ export function RecipeBody({
   saleCoef,
   salePrice,
   saleVat,
+  sold,
   onScaleChange,
 }: {
   recipeId: number;
@@ -138,6 +140,7 @@ export function RecipeBody({
   /** Prix de vente enregistré (produit fini) et TVA comprise dedans. */
   salePrice?: number | null;
   saleVat?: number | null;
+  sold?: boolean;
   /** Prévient la fiche quand le multiplicateur change (étapes). */
   onScaleChange?: (s: RecipeScale) => void;
 }) {
@@ -366,6 +369,12 @@ export function RecipeBody({
             <Help title="Base de la recette" calc={`Ingrédients`.padEnd(26) + formatG(baseTotalG) + (subRecipes.length ? `\nSous-recettes`.padEnd(27) + formatG(subBase) : "")}>
               La masse de la recette telle qu&apos;elle est enregistrée, sans multiplicateur. «
               Enregistrer comme base » dans le multiplicateur remplace ces quantités.
+              {subRecipes.length > 0 && (
+                <>
+                  {" "}Les sous-recettes qui suivent le multiplicateur gardent alors la quantité
+                  affichée ; les verrouillées ne bougent pas.
+                </>
+              )}
             </Help>
           </div>
           <div className="kpi-v num">{formatG(grandBase)}</div>
@@ -442,6 +451,7 @@ export function RecipeBody({
         initialCoef={saleCoef ?? DEFAULT_SALE_COEF}
         initialPrice={salePrice ?? null}
         initialVat={saleVat ?? DEFAULT_SALE_VAT}
+        initialSold={!!sold}
         canEditCoef={can("costs.edit")}
       />}
 
@@ -575,8 +585,8 @@ function SubRows({
         label: "Retirer de la recette",
         icon: XCircle,
         danger: true,
-        onSelect: () => {
-          if (confirm(`Retirer la sous-recette « ${sr.label} » ? La recette d'origine n'est pas supprimée.`)) {
+        onSelect: async () => {
+          if (await demander(`Retirer la sous-recette « ${sr.label} » ? La recette d'origine n'est pas supprimée.`)) {
             startTransition(() => removeSubRecipe(sr.id, parentId));
           }
         },
@@ -653,6 +663,7 @@ function CostCard({
   initialCoef,
   initialPrice,
   initialVat,
+  initialSold,
   canEditCoef,
 }: {
   recipeId: number;
@@ -663,9 +674,11 @@ function CostCard({
   initialCoef: number;
   initialPrice: number | null;
   initialVat: number;
+  initialSold: boolean;
   /** Permission « Modifier les prix » : sinon le coefficient se lit sans se changer. */
   canEditCoef: boolean;
 }) {
+  const ventes = useModule()("ventes");
   const [coefInput, setCoefInput] = useState(String(initialCoef).replace(".", ","));
   const [savedCoef, setSavedCoef] = useState(initialCoef);
   const [, startTransition] = useTransition();
@@ -682,7 +695,8 @@ function CostCard({
   };
 
   const per = pieces && pieces.count > 0 ? pieces : null;
-  const sale = (
+  // Module « Produits vendus et marges » coupé dans le panel admin : pas de prix de vente ni de marge.
+  const sale = !ventes ? null : (
     <SalePriceBlock
       recipeId={recipeId}
       cost={cost.total}
@@ -691,6 +705,7 @@ function CostCard({
       scale={scale}
       initialPrice={initialPrice}
       initialVat={initialVat}
+      initialSold={initialSold}
       canEdit={canEditCoef}
     />
   );
@@ -797,6 +812,7 @@ function SalePriceBlock({
   scale,
   initialPrice,
   initialVat,
+  initialSold,
   canEdit,
 }: {
   recipeId: number;
@@ -807,8 +823,10 @@ function SalePriceBlock({
   scale: number;
   initialPrice: number | null;
   initialVat: number;
+  initialSold: boolean;
   canEdit: boolean;
 }) {
+  const [sold, setSold] = useState(initialSold);
   const [priceInput, setPriceInput] = useState(initialPrice != null ? initialPrice.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "");
   const [saved, setSaved] = useState<{ price: number | null; vat: number }>({ price: initialPrice, vat: initialVat });
   const [vat, setVat] = useState(initialVat);
@@ -900,6 +918,29 @@ function SalePriceBlock({
           <span className="cost-sale-tva"> (TVA {formatEuro(vatPart)})</span>
         </div>
       )}
+      <label className="cost-sold">
+        <input
+          type="checkbox"
+          checked={sold}
+          disabled={!canEdit}
+          onChange={(e) => {
+            const v = e.target.checked;
+            setSold(v);
+            startTransition(async () => {
+              const r = await setRecipeSold(recipeId, v);
+              if (!r.ok) {
+                setSold(!v);
+                setError(r.error);
+              }
+            });
+          }}
+        />
+        Produit vendu
+        <Help title="Produit vendu" example="Tes croissants vendus 1,30 € : coche la case, ils apparaissent dans Réglages → Produits vendus avec leur marge.">
+          Coche cette case si tu vends ce produit fini. Il apparaît alors dans la page « Produits vendus » (Réglages), avec tous tes
+          autres produits vendus : coût de revient, prix de vente et marge de chacun, en euros et en %.
+        </Help>
+      </label>
       {error && <div className="cost-sale-err">{error}</div>}
       {m && (
         <>
@@ -1022,7 +1063,7 @@ function MultiplierCard({
     setCoefInput(String(next).replace(".", ","));
   };
 
-  const handleApply = () => {
+  const handleApply = async () => {
     if (!dirty) return;
     const k = globalCoef.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
     // Vers un seul moule : il devient le moule d'origine. Sinon le moule enregistré ne correspond plus.
@@ -1032,8 +1073,8 @@ function MultiplierCard({
       : hasOriginMold
         ? "\n\nLe moule d'origine est effacé : les nouvelles quantités ne correspondent plus à ce moule."
         : "";
-    const msg = `Enregistrer les quantités ×${k} comme nouvelle base de la recette ?${hasSubRecipes ? "\n\nLes sous-recettes liées ne sont pas modifiées." : ""}${moldNote}`;
-    if (!confirm(msg)) return;
+    const msg = `Enregistrer les quantités ×${k} comme nouvelle base de la recette ?${hasSubRecipes ? "\n\nLes sous-recettes qui suivent le multiplicateur gardent la quantité affichée (leur réglage dans cette recette est multiplié aussi). Les sous-recettes verrouillées ne bougent pas, et leurs recettes d'origine ne sont pas modifiées." : ""}${moldNote}`;
+    if (!await demander(msg)) return;
     setSaveError(null);
     // La masse visée couvre aussi les sous-recettes, qui ne sont pas modifiées :
     // l'ajustement au gramme près ne vaut que pour une recette sans sous-recette.

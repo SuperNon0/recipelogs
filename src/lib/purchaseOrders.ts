@@ -12,6 +12,8 @@ import { isPriceUnit, type PriceUnit } from "./cost";
 import { articleKey, articleOf, packLabel, packagingWarning, priceStats, unitPriceOf, type ComparisonProduct } from "./suppliers";
 
 import { purchaseLineAmounts } from "./purchaseLineSnapshot";
+import { parseJours, serialiseJours } from "./orderDays";
+import { contactsDepuisJson, nettoieContacts } from "./supplierContacts";
 
 type Tx = Prisma.TransactionClient;
 const num = (v: Prisma.Decimal | number | null | undefined) => (v == null ? null : Number(v));
@@ -29,22 +31,30 @@ export function parseDay(s: string): Date {
 // Prix actuel d'un produit et ingrédients qui le suivent
 // ─────────────────────────────────────────────
 
-/** Recalcule le prix actuel des produits d'après leur facture la plus récente. */
+/**
+ * Recalcule le prix actuel des produits d'après leur facture la plus récente.
+ * Deux requêtes en tout, quel que soit le nombre de produits : une mercuriale de
+ * plusieurs centaines de lignes s'enregistre aussi vite qu'une petite facture.
+ */
 async function refreshProducts(tx: Tx, productIds: number[]) {
   const ids = [...new Set(productIds)];
-  for (const id of ids) {
-    const last = await tx.purchaseOrderLine.findFirst({
-      where: { productId: id },
-      orderBy: [{ order: { date: "desc" } }, { id: "desc" }],
-      select: { unitPrice: true, priceUnit: true, order: { select: { date: true } } },
-    });
-    await tx.supplierProduct.update({
-      where: { id },
-      data: last
-        ? { price: last.unitPrice, priceUnit: last.priceUnit, priceDate: last.order.date }
-        : { price: null, priceDate: null },
-    });
-  }
+  if (ids.length === 0) return;
+  await tx.$executeRaw`
+    UPDATE supplier_products p
+       SET price = d.unit_price, price_unit = d.price_unit, price_date = d.date, updated_at = now()
+      FROM (
+        SELECT DISTINCT ON (l.product_id) l.product_id, l.unit_price, l.price_unit, o.date
+          FROM purchase_order_lines l
+          JOIN purchase_orders o ON o.id = l.order_id
+         WHERE l.product_id = ANY(${ids}::int[])
+         ORDER BY l.product_id, o.date DESC, l.id DESC
+      ) d
+     WHERE p.id = d.product_id`;
+  await tx.$executeRaw`
+    UPDATE supplier_products p
+       SET price = NULL, price_date = NULL, updated_at = now()
+     WHERE p.id = ANY(${ids}::int[])
+       AND NOT EXISTS (SELECT 1 FROM purchase_order_lines l WHERE l.product_id = p.id)`;
   await syncChosenIngredients(tx, ids);
 }
 
@@ -92,9 +102,12 @@ async function followArticles(tx: Tx, supplierId: number, productIds: number[]) 
     select: { id: true, name: true, article: true, priceUnit: true, priceDate: true, baseId: true },
   });
   const keyOf = (p: (typeof all)[number]) => `${articleKey(articleOf(p))}|${p.priceUnit}`;
-  const touchedKeys = new Set(all.filter((p) => productIds.includes(p.id)).map(keyOf));
+  const touchedIds = new Set(productIds);
+  const groupes = new Map<string, (typeof all)[number][]>();
+  for (const p of all) groupes.set(keyOf(p), [...(groupes.get(keyOf(p)) ?? []), p]);
+  const touchedKeys = new Set(all.filter((p) => touchedIds.has(p.id)).map(keyOf));
   for (const key of touchedKeys) {
-    const group = all.filter((p) => keyOf(p) === key);
+    const group = groupes.get(key) ?? [];
     if (group.length < 2) continue;
     const newest = group
       .slice()
@@ -102,7 +115,7 @@ async function followArticles(tx: Tx, supplierId: number, productIds: number[]) 
     const linkedBases = [...new Set(group.map((p) => p.baseId).filter((b): b is number => b != null))];
     // Une seule correspondance possible : les variantes sans ingrédient prennent celui de l'article.
     if (linkedBases.length === 1) {
-      const unlinked = group.filter((p) => p.baseId == null && productIds.includes(p.id)).map((p) => p.id);
+      const unlinked = group.filter((p) => p.baseId == null && touchedIds.has(p.id)).map((p) => p.id);
       if (unlinked.length) {
         await tx.supplierProduct.updateMany({ where: { id: { in: unlinked } }, data: { baseId: linkedBases[0] } });
       }
@@ -141,13 +154,9 @@ export async function chooseProductForIngredient(baseId: number, productId: numb
       select: { id: true, baseId: true, price: true, priceUnit: true },
     });
     if (!product) throw new Error("Produit introuvable.");
-    if (product.baseId !== baseId) {
-      // Le produit change d'ingrédient : l'ancien ne le suit plus (il garde son dernier prix).
-      if (product.baseId != null) {
-        await tx.ingredientBase.updateMany({ where: { id: product.baseId, chosenProductId: productId }, data: { chosenProductId: null } });
-      }
-      await tx.supplierProduct.update({ where: { id: productId }, data: { baseId } });
-    }
+    // Plusieurs ingrédients peuvent suivre le même produit (« Crème 35 % à froid » et « Crème 35 % à
+    // chaud » sur « Crème 35 % brique 1 L ») : l'ingrédient qui le suivait déjà le garde.
+    if (product.baseId == null) await tx.supplierProduct.update({ where: { id: productId }, data: { baseId } });
     await tx.ingredientBase.update({ where: { id: baseId }, data: { chosenProductId: productId } });
     await applyProductPrice(tx, baseId, product, base.prices[0]);
   });
@@ -161,14 +170,15 @@ export async function linkProductToIngredient(productId: number, baseId: number 
   await prisma.$transaction(async (tx) => {
     const product = await tx.supplierProduct.findUnique({ where: { id: productId }, select: { id: true, baseId: true } });
     if (!product) throw new Error("Produit introuvable.");
-    if (product.baseId && product.baseId !== baseId) {
-      await tx.ingredientBase.updateMany({
-        where: { id: product.baseId, chosenProductId: productId },
-        data: { chosenProductId: null },
-      });
+    if (baseId == null) {
+      // Détacher : plus aucun ingrédient ne suit ce produit (ils gardent leur dernier prix).
+      await tx.ingredientBase.updateMany({ where: { chosenProductId: productId }, data: { chosenProductId: null } });
+      await tx.supplierProduct.update({ where: { id: productId }, data: { baseId: null } });
+      return;
     }
+    // Les autres ingrédients qui suivent déjà ce produit le gardent : un produit peut servir à plusieurs ingrédients.
     await tx.supplierProduct.update({ where: { id: productId }, data: { baseId } });
-    if (baseId != null) await autoChoose(tx, baseId, productId);
+    await autoChoose(tx, baseId, productId);
   });
 }
 
@@ -201,6 +211,8 @@ export type PurchaseLineInput = {
   lineTotal?: number | null;
   /** Ingrédient des recettes (id ou nom exact) auquel relier le produit. */
   ingredient?: number | string | null;
+  /** Ce qu'on commande : « carton », « sac »… */
+  packName?: string | null;
 };
 
 export type PurchaseOrderInput = {
@@ -238,6 +250,20 @@ export type PurchaseOrderSummary = {
 };
 
 const fmtPrice = (p: number, u: string) => `${p.toLocaleString("fr-FR", { maximumFractionDigits: 4 })} €/${u}`;
+
+/** Évite une écriture quand la ligne n'apporte rien de nouveau sur le produit (cas courant d'une mercuriale relue). */
+function changeQuelqueChose(
+  p: { reference: string | null; article: string | null; family: string | null; packSize: Prisma.Decimal | null; packName: string | null },
+  d: { reference?: string; article?: string; family?: string; packSize?: number; packName?: string },
+): boolean {
+  return (
+    (d.packName !== undefined && d.packName !== p.packName) ||
+    (d.reference !== undefined && d.reference !== p.reference) ||
+    (d.article !== undefined && d.article !== p.article) ||
+    (d.family !== undefined && d.family !== p.family) ||
+    (d.packSize !== undefined && num(p.packSize) !== d.packSize)
+  );
+}
 
 export async function recordPurchaseOrder(input: PurchaseOrderInput): Promise<PurchaseOrderSummary> {
   const date = parseDay(input.date);
@@ -317,12 +343,26 @@ export async function recordPurchaseOrder(input: PurchaseOrderInput): Promise<Pu
       const linked: { baseId: number; productId: number }[] = [];
       let computedTotal = 0;
       let lineCount = 0;
-      // Produits du fournisseur par nom « à plat » (sans accents ni majuscules) : « Creme 35% » = « Crème 35% ».
-      const parCle = new Map(
-        (await tx.supplierProduct.findMany({ where: { supplierId: supplier.id }, select: { id: true, name: true }, orderBy: { id: "desc" } })).map(
-          (p) => [articleKey(p.name), p.id] as const,
-        ),
-      );
+      // Tous les produits du fournisseur, lus une seule fois : par référence, par nom (sans majuscules)
+      // et par nom « à plat » (sans accents ni majuscules : « Creme 35% » = « Crème 35% »).
+      type Produit = Awaited<ReturnType<typeof tx.supplierProduct.create>>;
+      const existants = await tx.supplierProduct.findMany({ where: { supplierId: supplier.id }, orderBy: { id: "asc" } });
+      const parRef = new Map<string, Produit>();
+      const parNom = new Map<string, Produit>();
+      const parCle = new Map<string, Produit>();
+      const ranger = (p: Produit, remplace = false) => {
+        if (p.reference && (remplace || !parRef.has(p.reference))) parRef.set(p.reference, p);
+        if (remplace || !parNom.has(p.name.toLowerCase())) parNom.set(p.name.toLowerCase(), p);
+      };
+      for (const p of existants) ranger(p);
+      // À nom « à plat » égal, le plus ancien produit l'emporte (comme avant).
+      for (const p of existants) if (!parCle.has(articleKey(p.name))) parCle.set(articleKey(p.name), p);
+      const majProduit = (p: Produit) => {
+        if (p.reference) parRef.set(p.reference, p);
+        parNom.set(p.name.toLowerCase(), p);
+        for (const [k, v] of parCle) if (v.id === p.id) parCle.set(k, p);
+      };
+      const lignesACreer: Prisma.PurchaseOrderLineCreateManyInput[] = [];
 
       for (const l of input.lines) {
         const name = l.product.trim();
@@ -332,26 +372,22 @@ export async function recordPurchaseOrder(input: PurchaseOrderInput): Promise<Pu
           continue;
         }
         const reference = l.reference?.trim() || null;
-        let product =
-          (reference
-            ? await tx.supplierProduct.findFirst({ where: { supplierId: supplier.id, reference } })
-            : null) ??
-          (await tx.supplierProduct.findFirst({
-            where: { supplierId: supplier.id, name: { equals: name, mode: "insensitive" } },
-          })) ??
-          (parCle.has(articleKey(name)) ? await tx.supplierProduct.findUnique({ where: { id: parCle.get(articleKey(name))! } }) : null);
+        let product: Produit | null =
+          (reference ? parRef.get(reference) : undefined) ?? parNom.get(name.toLowerCase()) ?? parCle.get(articleKey(name)) ?? null;
         const details = {
           ...(reference ? { reference } : {}),
           ...(l.article?.trim() ? { article: l.article.trim() } : {}),
           ...(l.family?.trim() ? { family: l.family.trim() } : {}),
           ...(l.packSize != null && l.packSize > 0 ? { packSize: l.packSize } : {}),
+          ...(l.packName?.trim() ? { packName: l.packName.trim().slice(0, 40) } : {}),
         };
         if (!product) {
           product = await tx.supplierProduct.create({
             data: { supplierId: supplier.id, name, priceUnit: l.unit, ...details },
           });
           created.push(name);
-          parCle.set(articleKey(name), product.id);
+          ranger(product, true);
+          parCle.set(articleKey(name), product);
         } else {
           if (input.keepFamily && product.family?.trim()) delete (details as { family?: string }).family;
           if (product.price != null && product.priceUnit !== l.unit) {
@@ -362,11 +398,13 @@ export async function recordPurchaseOrder(input: PurchaseOrderInput): Promise<Pu
           if (!before.has(product.id)) {
             before.set(product.id, { name: product.name, price: num(product.price), unit: product.priceUnit });
           }
-          if (Object.keys(details).length) product = await tx.supplierProduct.update({ where: { id: product.id }, data: details });
+          if (Object.keys(details).length && changeQuelqueChose(product, details)) {
+            product = await tx.supplierProduct.update({ where: { id: product.id }, data: details });
+            majProduit(product);
+          }
         }
 
-        await tx.purchaseOrderLine.create({
-          data: {
+        lignesACreer.push({
             orderId: order.id,
             productId: product.id,
             quantity: l.quantity ?? null,
@@ -375,7 +413,6 @@ export async function recordPurchaseOrder(input: PurchaseOrderInput): Promise<Pu
             unitPrice,
             priceUnit: l.unit,
             lineTotal: l.lineTotal ?? null,
-          },
         });
         lineCount++;
         touched.push(product.id);
@@ -394,13 +431,17 @@ export async function recordPurchaseOrder(input: PurchaseOrderInput): Promise<Pu
                 });
           if (!base) notFound.push(String(l.ingredient));
           else {
-            await tx.supplierProduct.update({ where: { id: product.id }, data: { baseId: base.id } });
+            if (product.baseId !== base.id) {
+              product = await tx.supplierProduct.update({ where: { id: product.id }, data: { baseId: base.id } });
+              majProduit(product);
+            }
             linked.push({ baseId: base.id, productId: product.id });
           }
         }
       }
 
       if (lineCount === 0) throw new Error("aucune ligne avec un prix : rien n'a été enregistré");
+      await tx.purchaseOrderLine.createMany({ data: lignesACreer });
       if (input.total == null && computedTotal > 0 && !input.manual) {
         await tx.purchaseOrder.update({ where: { id: order.id }, data: { total: Math.round(computedTotal * 100) / 100 } });
       }
@@ -435,9 +476,17 @@ export async function recordPurchaseOrder(input: PurchaseOrderInput): Promise<Pu
           select: { id: true, name: true, article: true, price: true, priceUnit: true, priceDate: true },
         });
         const keyOf = (p: (typeof all)[number]) => `${articleKey(articleOf(p))}|${p.priceUnit}`;
-        for (const p of all.filter((x) => created.includes(x.name))) {
-          const prev = all
-            .filter((x) => x.id !== p.id && !created.includes(x.name) && keyOf(x) === keyOf(p) && x.price != null)
+        const nouveaux = new Set(created);
+        // Anciens produits rangés par article : pas de double boucle sur tout le catalogue.
+        const anciens = new Map<string, (typeof all)[number][]>();
+        for (const x of all) {
+          if (nouveaux.has(x.name) || x.price == null) continue;
+          const k = keyOf(x);
+          anciens.set(k, [...(anciens.get(k) ?? []), x]);
+        }
+        for (const p of all.filter((x) => nouveaux.has(x.name))) {
+          const prev = (anciens.get(keyOf(p)) ?? [])
+            .filter((x) => x.id !== p.id)
             .sort((a, b) => (b.priceDate?.getTime() ?? 0) - (a.priceDate?.getTime() ?? 0))[0];
           const now = num(p.price);
           if (!prev || now == null) continue;
@@ -497,7 +546,8 @@ export async function recordPurchaseOrder(input: PurchaseOrderInput): Promise<Pu
         ...(replacedId !== null ? { remplace: true } : {}),
       };
     },
-    { timeout: 30_000 },
+    // Une très longue mercuriale (plusieurs centaines de lignes) sur un petit serveur : on laisse le temps.
+    { timeout: 120_000, maxWait: 10_000 },
   );
 }
 
@@ -544,17 +594,34 @@ async function supplierNameFree(tx: Tx, name: string, exceptId?: number) {
 }
 
 /** Nouveau fournisseur, tapé à la main. */
-export async function createSupplier(input: { name: string; note?: string | null }): Promise<{ id: number; name: string }> {
+export async function createSupplier(input: { name: string; note?: string | null } & JoursInput): Promise<{ id: number; name: string }> {
   const name = cleanText(input.name, 120);
   if (!name) throw new Error("Le nom du fournisseur est vide.");
   return prisma.$transaction(async (tx) => {
     await supplierNameFree(tx, name);
-    return tx.supplier.create({ data: { name, note: cleanText(input.note, 2000) }, select: { id: true, name: true } });
+    return tx.supplier.create({
+      data: {
+        name,
+        note: cleanText(input.note, 2000),
+        orderDays: serialiseJours(input.orderDays),
+        deliveryDays: serialiseJours(input.deliveryDays),
+        contacts: nettoieContacts(input.contacts),
+      },
+      select: { id: true, name: true },
+    });
   });
 }
 
 /** Renomme un fournisseur et / ou change sa remarque (ses produits et factures restent). */
-export async function updateSupplier(id: number, input: { name?: string; note?: string | null }) {
+/** Jours de commande / de livraison (1 = lundi … 7 = dimanche) ; liste vide = aucun. */
+export type JoursInput = {
+  orderDays?: number[] | null;
+  deliveryDays?: number[] | null;
+  /** Numéros à appeler ; donnés = remplacent tous les anciens. */
+  contacts?: { nom?: string | null; tel?: string | null }[] | null;
+};
+
+export async function updateSupplier(id: number, input: { name?: string; note?: string | null } & JoursInput) {
   return prisma.$transaction(async (tx) => {
     const s = await tx.supplier.findUnique({ where: { id }, select: { id: true } });
     if (!s) throw new Error("Fournisseur introuvable.");
@@ -566,7 +633,11 @@ export async function updateSupplier(id: number, input: { name?: string; note?: 
       data.name = name;
     }
     if (input.note !== undefined) data.note = cleanText(input.note, 2000);
-    return tx.supplier.update({ where: { id }, data, select: { id: true, name: true, note: true } });
+    if (input.orderDays !== undefined) data.orderDays = serialiseJours(input.orderDays);
+    if (input.deliveryDays !== undefined) data.deliveryDays = serialiseJours(input.deliveryDays);
+    if (input.contacts !== undefined) data.contacts = nettoieContacts(input.contacts);
+    const r = await tx.supplier.update({ where: { id }, data, select: { id: true, name: true, note: true, orderDays: true, deliveryDays: true, contacts: true } });
+    return { ...r, orderDays: parseJours(r.orderDays), deliveryDays: parseJours(r.deliveryDays), contacts: contactsDepuisJson(r.contacts) };
   });
 }
 
@@ -624,6 +695,8 @@ export type ProductInput = {
   unit?: PriceUnit;
   /** Contenance d'un colis dans l'unité (25 pour un sac de 25 kg). */
   packSize?: number | null;
+  /** Ce qu'on commande : « carton », « sac »… (null = deviné d'après le nom). */
+  packName?: string | null;
 };
 
 async function productNameFree(tx: Tx, supplierId: number, name: string, exceptId?: number) {
@@ -655,6 +728,7 @@ export async function createProduct(
         family: cleanText(input.family, 80),
         priceUnit: unit,
         packSize: input.packSize != null && input.packSize > 0 ? input.packSize : null,
+        packName: cleanText(input.packName, 40),
       },
       select: { id: true, name: true },
     });
@@ -682,6 +756,7 @@ export async function updateProduct(id: number, input: ProductInput) {
     if (input.article !== undefined) data.article = cleanText(input.article, 200);
     if (input.family !== undefined) data.family = cleanText(input.family, 80);
     if (input.packSize !== undefined) data.packSize = input.packSize != null && input.packSize > 0 ? input.packSize : null;
+    if (input.packName !== undefined) data.packName = cleanText(input.packName, 40);
     if (input.unit !== undefined && input.unit !== p.priceUnit) {
       if (!isPriceUnit(input.unit)) throw new Error("Unité inconnue (kg, L ou pièce).");
       if (p._count.lines > 0) throw new Error("L'unité ne change plus : ce produit a déjà des prix. Supprime ses prix d'abord.");
@@ -691,6 +766,63 @@ export async function updateProduct(id: number, input: ProductInput) {
     // Un nouvel article peut regrouper ce produit avec d'autres variantes.
     if (input.article !== undefined) await followArticles(tx, p.supplierId, [id]);
   });
+}
+
+/**
+ * Range plusieurs produits d'un fournisseur sous un même article (« Croissant »
+ * pour pur beurre, beurre, margarine). article vide : chacun reprend son nom.
+ */
+export async function groupProducts(supplierId: number, productIds: number[], article: string | null): Promise<number> {
+  const name = cleanText(article, 200);
+  const ids = [...new Set(productIds)].slice(0, 2000);
+  if (!ids.length) return 0;
+  return prisma.$transaction(
+    async (tx) => {
+      const { count } = await tx.supplierProduct.updateMany({ where: { supplierId, id: { in: ids } }, data: { article: name } });
+      await followArticles(tx, supplierId, ids);
+      return count;
+    },
+    { timeout: 60_000 },
+  );
+}
+
+/**
+ * Fusionne des doublons dans un produit (« CREME LIQ.35%MG 1L » créé par une lecture IA
+ * à côté de « Crème liquide 35% MG 1 L ») : leurs prix passent dans l'historique du produit
+ * gardé, à la date de leur facture ; les commandes et les ingrédients qui les suivaient
+ * passent aussi sur lui ; puis les doublons sont supprimés. Rien n'est perdu.
+ */
+export async function mergeProducts(supplierId: number, keepId: number, duplicateIds: number[]): Promise<{ name: string; merged: number; prices: number }> {
+  const ids = [...new Set(duplicateIds)].filter((id) => id !== keepId).slice(0, 500);
+  if (!ids.length) throw new Error("Choisis au moins un doublon.");
+  return prisma.$transaction(
+    async (tx) => {
+      const keep = await tx.supplierProduct.findFirst({ where: { id: keepId, supplierId } });
+      if (!keep) throw new Error("Produit introuvable.");
+      const dups = await tx.supplierProduct.findMany({ where: { id: { in: ids }, supplierId } });
+      if (dups.length !== ids.length) throw new Error("Un des doublons n'est plus chez ce fournisseur.");
+      const autreUnite = dups.find((d) => d.priceUnit !== keep.priceUnit);
+      if (autreUnite) throw new Error(`« ${autreUnite.name} » est suivi en « ${autreUnite.priceUnit} », « ${keep.name} » en « ${keep.priceUnit} » : corrige l'unité avant de fusionner.`);
+      const { count } = await tx.purchaseOrderLine.updateMany({ where: { productId: { in: ids } }, data: { productId: keepId } });
+      await tx.supplierOrderLine.updateMany({ where: { productId: { in: ids } }, data: { productId: keepId } });
+      await tx.ingredientBase.updateMany({ where: { chosenProductId: { in: ids } }, data: { chosenProductId: keepId } });
+      // Ce qui manque au produit gardé est repris d'un doublon (référence, article, ingrédient relié…).
+      const d = dups.find((x) => x.reference) ?? null;
+      const data: Prisma.SupplierProductUncheckedUpdateInput = {};
+      if (!keep.reference && d?.reference) data.reference = d.reference;
+      if (!keep.article?.trim()) { const a = dups.find((x) => x.article?.trim())?.article; if (a) data.article = a; }
+      if (!keep.family?.trim()) { const f = dups.find((x) => x.family?.trim())?.family; if (f) data.family = f; }
+      if (keep.packSize == null) { const ps = dups.find((x) => x.packSize != null)?.packSize; if (ps != null) data.packSize = ps; }
+      if (!keep.packName) { const pn = dups.find((x) => x.packName)?.packName; if (pn) data.packName = pn; }
+      if (keep.baseId == null) { const b = dups.find((x) => x.baseId != null)?.baseId; if (b != null) data.baseId = b; }
+      await tx.supplierProduct.deleteMany({ where: { id: { in: ids } } });
+      if (Object.keys(data).length) await tx.supplierProduct.update({ where: { id: keepId }, data });
+      await refreshProducts(tx, [keepId]);
+      await followArticles(tx, supplierId, [keepId]);
+      return { name: keep.name, merged: ids.length, prices: count };
+    },
+    { timeout: 60_000 },
+  );
 }
 
 /**
@@ -849,6 +981,7 @@ const productSelect = {
   article: true,
   family: true,
   packSize: true,
+  packName: true,
   price: true,
   priceUnit: true,
   priceDate: true,
@@ -907,6 +1040,7 @@ function toComparisonProduct(p: ProductRow) {
     ...product,
     reference: p.reference,
     packSize: num(p.packSize),
+    packName: p.packName,
     base: p.base ? { id: p.base.id, name: p.base.name, chosen: p.base.chosenProductId === p.id } : null,
     history,
   };
@@ -936,6 +1070,9 @@ export async function loadSupplier(id: number) {
       id: true,
       name: true,
       note: true,
+      orderDays: true,
+      deliveryDays: true,
+      contacts: true,
       products: { select: productSelect, orderBy: { name: "asc" } },
       orders: {
         where: { manual: false },
@@ -949,6 +1086,9 @@ export async function loadSupplier(id: number) {
     id: s.id,
     name: s.name,
     note: s.note,
+    orderDays: parseJours(s.orderDays),
+    deliveryDays: parseJours(s.deliveryDays),
+    contacts: contactsDepuisJson(s.contacts),
     products: s.products.map(toComparisonProduct),
     orders: s.orders.map((o) => ({
       id: o.id,

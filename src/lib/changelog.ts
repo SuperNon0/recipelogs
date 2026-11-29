@@ -11,6 +11,234 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "V3.0",
+    date: "2026-11-29",
+    title: "RecipeLog V3",
+    summary:
+      "La V3 réunit tout ce qui a été ajouté depuis la V2.18 : factures et mercuriales prises en photo et lues par l'IA ou par Claude, commandes fournisseurs avec rappels du jour, produits vendus avec leur marge, export de recettes et ouverture plus rapide de l'appli sur téléphone. Le détail de chaque ajout est dans les versions V2.19 à V2.30 ci-dessous.",
+    features: [
+      "Factures et bons de livraison : ajoutés depuis le téléphone (photo ou PDF), puis lus par l'IA ou gardés pour Claude dans « À traiter »",
+      "Mercuriales : scannées ou importées depuis la fiche du fournisseur, même très longues, avec les prix rangés dans le bon historique et sans doublons",
+      "Commandes fournisseurs : commande en quelques touches (1, 2, 3 cartons, sacs ou kilos), texte à envoyer au commercial, PDF et historique, avec la moyenne commandée par semaine",
+      "« À commander aujourd'hui » sur l'accueil selon les jours de commande de chaque fournisseur, et numéros à toucher pour appeler",
+      "Page « Produits vendus » : coût de revient, prix de vente et marge de chaque produit fini",
+      "Exporter des recettes choisies (avec leurs sous-recettes, dossiers et catégories) pour les importer dans un autre RecipeLog",
+      "Claude peut se brancher avec ton compte RecipeLog, et ses outils suivent tout ce qui a été ajouté",
+      "Appli sur l'écran d'accueil du téléphone : ouverture immédiate et plus de blocages après une fenêtre, le clavier ou une mise à jour",
+    ],
+    migrations: [
+      "La mise à jour prépare toute seule la base pour les documents à traiter, les commandes fournisseurs, les mercuriales à traiter et les jours de commande. Rien n'est effacé",
+    ],
+  },
+  {
+    version: "V2.30",
+    date: "2026-11-26",
+    title: "Démarrage rapide de l'appli",
+    summary:
+      "L'appli posée sur l'écran d'accueil du téléphone garde maintenant son interface sur l'appareil : quand l'iPhone l'a fermée, elle s'ouvre tout de suite sur l'accueil au lieu de tout retélécharger, puis se met à jour toute seule avec tes dernières données.",
+    features: [
+      "Au lancement, l'accueil s'affiche aussitôt tel que tu l'as laissé, puis ses chiffres et ses listes se rafraîchissent d'eux-mêmes une seconde après",
+      "Le code de l'appli, les polices et les icônes restent sur le téléphone : plus besoin de les retélécharger à chaque ouverture",
+      "Après une mise à jour du site, la nouvelle version est téléchargée en arrière-plan, puis l'appli recharge une fois comme avant (ou propose « Recharger » si tu étais en train d'écrire)",
+      "Rien ne change pour la connexion : si ta session est finie, l'appli repasse par la page de connexion. Se déconnecter efface la copie gardée sur le téléphone",
+      "Seuls l'interface et l'accueil sont gardés : les autres pages et les recettes viennent toujours du site, il faut donc être connecté à Internet",
+    ],
+    fixes: [
+      "« Enregistrer comme base » sur une recette avec une sous-recette qui suit le multiplicateur : la sous-recette garde maintenant la quantité affichée (avant, elle revenait à son ancienne quantité). Sa recette d'origine n'est pas modifiée, et une sous-recette verrouillée ne bouge pas",
+    ],
+  },
+  {
+    version: "V2.29",
+    date: "2026-11-26",
+    title: "Rappels de commande et numéros des fournisseurs",
+    summary:
+      "Règle les jours où tu commandes chez chaque fournisseur : ces jours-là, l'accueil te rappelle « À commander aujourd'hui », avec un bouton pour commander. Chaque fournisseur peut aussi avoir un ou plusieurs numéros de téléphone : touche-en un pour appeler.",
+    features: [
+      "Fiche d'un fournisseur → Modifier : « Jours de commande » et « Jours de livraison », à cocher de lundi à dimanche",
+      "Accueil et page Commandes : « À commander aujourd'hui » liste les fournisseurs dont c'est le jour, avec quand ils livrent (« livré demain ») et un bouton « Commander ». Une fois la commande passée dans RecipeLog, le fournisseur est coché « Commandé aujourd'hui »",
+      "Fiche d'un fournisseur → Modifier : « Numéros à appeler », un ou plusieurs (commercial, standard, livreur…). Sur la fiche, touche un numéro pour appeler directement depuis ton téléphone",
+      "Mes fournisseurs : les jours de commande s'affichent sous chaque fournisseur",
+      "Claude (connecteur RecipeLog) : modifier_fournisseur et creer_fournisseur règlent les jours de commande, de livraison et les numéros ; voir_fournisseur les montre ; nouvel outil a_commander_aujourd_hui",
+    ],
+  },
+  {
+    version: "V2.28",
+    date: "2026-11-25",
+    title: "Ce que je commande d'habitude",
+    summary:
+      "Quand tu passes une commande, chaque produit montre ce que tu en commandes en moyenne par semaine chez ce fournisseur, d'après tes factures et tes commandes. Les produits que tu prends le plus sont en haut de la liste.",
+    features: [
+      "Passer une commande : sous chaque produit déjà acheté, « ≈ 2 cartons / semaine », la moyenne des 12 dernières semaines (ou depuis ta première facture chez ce fournisseur si c'est plus récent)",
+      "Touche cette moyenne pour voir le détail : par semaine, par livraison, nombre de livraisons, total, dernière fois et dernier prix",
+      "Nouveau tri « Les plus commandés », mis par défaut : ce que tu commandes le plus souvent passe en haut, sous « Ce que je commande le plus », et le reste suit par famille. Touche-le pour revenir au rangement par famille",
+      "Le calcul compte les factures enregistrées et les commandes passées dans RecipeLog. Une commande suivie de sa facture dans la semaine ne compte qu'une fois ; les mercuriales et les prix tapés à la main ne comptent pas",
+    ],
+    fixes: [
+      "Les aides « ? » ne se ferment plus en touchant à côté ou en faisant défiler la page : seulement avec leur croix (ou en retouchant le « ? »), comme toutes les fenêtres. Ouvrir une autre aide ferme la précédente",
+      "Les fenêtres ne se ferment plus avec la touche Échap : seulement avec leur croix, pour ne jamais perdre ce qu'on est en train de remplir",
+      "Supprimer une recette, un cahier, une liste, un thème, une note, retirer une sous-recette… : la confirmation est maintenant une vraie fenêtre RecipeLog, plus la petite boîte grise du navigateur",
+      "RecipeLog en ligne, partie Prix fournisseurs non comprise dans l'offre : Claude ne voit plus le coût ni la marge des recettes, comme sur la fiche recette",
+      "Lecture des factures et mercuriales avec ChatGPT : la réponse arrive maintenant au fil de l'eau, comme avec Gemini, pour qu'une longue mercuriale ne soit plus coupée au bout de 5 minutes",
+    ],
+  },
+  {
+    version: "V2.27",
+    date: "2026-11-25",
+    title: "Exporter des recettes et offres à la carte",
+    summary:
+      "Coche les recettes que tu veux, télécharge-les et importe-les dans un autre RecipeLog, avec leurs sous-recettes, dossiers et catégories. Sur RecipeLog en ligne, chaque partie du site (cahiers, courses, production, prix fournisseurs…) peut être activée ou non selon ton offre.",
+    features: [
+      "Réglages → Exporter des recettes : une barre de recherche (nom, dossier, catégorie), une case par recette et « Tout cocher », puis « Télécharger » : un fichier à importer dans un autre RecipeLog avec Réglages → Import JSON",
+      "Les sous-recettes utilisées (pâte, crème…) partent avec la recette et y sont reliées dans l'autre RecipeLog ; les dossiers et catégories qui n'existent pas là-bas sont créés avec leur couleur",
+      "Une recette qui existe déjà dans l'autre RecipeLog (même nom) est laissée telle quelle, et rien n'est retiré du RecipeLog d'origine",
+      "RecipeLog en ligne : les parties non comprises dans ton offre (cahiers, thèmes PDF, courses, production, prix fournisseurs, factures, mercuriales, commandes, produits vendus, imports) n'apparaissent plus dans les menus, et Claude ne les propose plus. Tes données restent gardées : elles reviennent dès que la partie est réactivée",
+      "RecipeLog en ligne, offre sans comptes d'équipe : seul le responsable se connecte, et Réglages → Comptes disparaît. Les comptes déjà créés sont gardés et reviennent si l'offre les comprend à nouveau",
+      "RecipeLog en ligne, offre sans rôles personnalisés : deux rôles seulement, Administrateur (tout) et Membre (tout sauf les comptes, la clé Claude et la mise à jour du site)",
+      "RecipeLog en ligne : ton offre peut fixer un nombre de recettes, de cahiers, de thèmes PDF, de rôles, de liens vidéo par mois et une place pour les fichiers (factures, mercuriales). Une fois au bout, RecipeLog le dit clairement et rien n'est jamais effacé. Un import ajoute ce qui rentre et dit combien de recettes restent dehors",
+      "Mercuriales : jusqu'à 20 pages par défaut, et jusqu'à 50 si ton offre le prévoit",
+      "Certaines offres ajoutent un petit « Fait avec RecipeLog » en bas à droite des PDF (recette, cahier, fiche de production)",
+    ],
+  },
+  {
+    version: "V2.26",
+    date: "2026-11-24",
+    title: "Factures lues par l'IA : plus de doublons",
+    summary:
+      "Une facture lue par l'IA retrouve maintenant tes produits déjà enregistrés, même quand elle les écrit en majuscules ou en abrégé : les prix vont dans le bon historique au lieu de créer un nouveau produit. Les doublons déjà créés se fusionnent depuis la fiche du fournisseur.",
+    features: [
+      "Lecture d'une facture ou d'une mercuriale par l'IA : chaque ligne est rapprochée du produit déjà enregistré chez ce fournisseur (même référence, ou même nom malgré les majuscules, les accents et les abréviations : « CREME LIQ.35%MG 1L » = « Crème liquide 35% MG 1 L »). Elle affiche « Reconnu » et son prix entre dans l'historique de ce produit, à la date de la facture",
+      "Jamais de rapprochement entre deux % différents (chocolat 64 % / 70 %), deux farines différentes (T45 / T55) ou deux poids différents. Si ce n'est pas le bon produit, « Ce n'est pas lui » en fait un nouveau produit",
+      "Les nouveaux produits ne sont plus écrits TOUT EN MAJUSCULES : « Tomate grappe France », avec les sigles gardés (UHT, AOP, MG)",
+      "Le fournisseur écrit « RIBERA ET FILS SAS » sur la facture est reconnu tout de suite comme « Ribera et Fils »",
+      "L'article suit l'orthographe déjà utilisée (« Fraises » → « Fraise », « crème 35% » → « Crème 35 % »), pour garder un seul historique de prix au kg par article",
+      "Fiche d'un fournisseur → « Doublons » (quand il y en a) : fusionne un produit enregistré deux fois en un seul, avec tous ses prix, ses factures et l'ingrédient relié",
+      "Claude (connecteur RecipeLog) : nouvel outil fusionner_produits, qui liste les doublons d'un fournisseur puis les fusionne avec ton accord",
+    ],
+    fixes: [
+      "Téléphone : la page ne reste plus figée (plus de défilement) après avoir fermé une fenêtre, et la barre du bas ne reste plus coincée au milieu de l'écran après le clavier ou un zoom. Si ça arrive encore, toucher l'écran ou revenir dans l'appli remet tout en place",
+      "Appli posée sur l'écran d'accueil : après une mise à jour du site, elle ne se bloque plus jusqu'à la relancer. Elle se recharge toute seule au retour (ou propose « Recharger » si tu es en train d'écrire), et « Action impossible » a un bouton « Recharger la page »",
+      "Passer une commande sur iPhone : le champ « Chercher un produit » ne disparaît plus sous la barre du haut quand on descend dans la liste. Téléphone tourné, la barre du bas laisse la place aux produits (il n'en restait qu'un visible), rien ne passe sous l'encoche, et les lignes ne restent plus blanches après une rotation ou un zoom",
+    ],
+  },
+  {
+    version: "V2.25",
+    date: "2026-11-18",
+    title: "Factures et mercuriales : IA ou Claude",
+    summary:
+      "Partout où tu déposes une facture ou une mercuriale, tu choisis « Analyser par l'IA » ou « Garder pour Claude (MCP) ». Les mercuriales se scannent aussi depuis la fiche du fournisseur.",
+    features: [
+      "Fiche d'un fournisseur → « Importer une mercuriale » : scanner avec l'appareil photo (une photo par page, jusqu'à 20), choisir un PDF ou des photos, ou un tableau Excel / CSV (lu directement, comme avant)",
+      "Nouvelle facture et mercuriale : deux boutons, « Analyser par l'IA » (l'IA lit tout de suite, tu vérifies) ou « Garder pour Claude (MCP) » (le document attend dans « À traiter »). Seuls les modes compris dans ton offre sont proposés",
+      "Réglages → Lecture des factures : si ton offre comprend l'IA et Claude, choisis le bouton mis en avant à chaque dépôt",
+      "Offre sans lecture des documents : les factures et les prix se saisissent à la main, et les mercuriales Excel ou CSV restent lisibles",
+      "RecipeLog en ligne : l'IA est celle fournie par RecipeLog, il n'y a plus de clé d'IA à mettre soi-même",
+      "« À traiter » (page Factures) et « Mercuriales à traiter » (fiche du fournisseur) rappellent quoi dire à Claude, et « Analyser par l'IA » n'apparaît que si l'IA est comprise",
+      "Claude (connecteur RecipeLog) : « analyse ma mercuriale à traiter ». Il la trouve, la lit page par page et enregistre chaque prix chez le bon fournisseur ; elle quitte ensuite la liste",
+    ],
+    fixes: [
+      "Réglages → Lecture des factures : sur RecipeLog en ligne, le bloc « Lecture par IA / D'où vient l'IA ? » a disparu. Il ne reste que le choix IA ou Claude, avec les lectures du mois (ou « pas encore ouverte ») sous « Analyser par l'IA »",
+      "Importer une mercuriale ou une nouvelle facture : un document de plus de 10 Mo (une longue mercuriale en photos, par exemple) ne s'arrête plus sur « L'envoi n'a pas marché (connexion coupée ?) ». Jusqu'à 40 Mo par envoi passent, et un fichier trop lourd est signalé tout de suite avec son poids et quoi faire",
+      "Importer une mercuriale, une nouvelle facture ou joindre un fichier à une facture : certains PDF tout à fait normaux étaient bloqués par le pare-feu de Cloudflare (« L'envoi n'a pas marché »). Les documents partent maintenant sous une forme qu'il laisse passer",
+    ],
+    migrations: ["Les documents à traiter savent s'ils sont une facture ou une mercuriale : fait tout seul à la mise à jour"],
+  },
+  {
+    version: "V2.24",
+    date: "2026-11-18",
+    title: "Commandes fournisseurs et produits vendus",
+    summary:
+      "Passe une commande à un fournisseur en quelques touches (1, 2, 3 cartons, sacs ou kilos), copie le texte pour le commercial et garde le PDF dans l'historique. Les produits en double sont regroupés (« Croissant »), et une page « Produits vendus » montre la marge de chaque produit fini.",
+    features: [
+      "Fiche d'un fournisseur → « Passer une commande » : tous ses produits avec des boutons 1, 2, 3 (et + pour plus) et le conditionnement (carton, sac, kg…), sans rien taper. Recherche, familles et « Ma commande » pour retrouver vite un produit",
+      "Les variantes d'un même produit tiennent sur une ligne (« Croissant » → pur beurre, beurre, margarine) : commande « Croissant » directement, ou touche la flèche pour choisir une variante",
+      "« Voir ma commande » → « Enregistrer et copier » : la commande est gardée à la date du jour avec le fournisseur, et le texte est copié pour le coller dans un message au commercial (bouton « Envoyer… » sur téléphone). Le PDF du bon de commande est prêt aussitôt",
+      "Page « Commandes » (Comparer les prix, Mes fournisseurs ou Réglages) : toutes les commandes passées, avec leur texte, leur PDF et « Refaire cette commande »",
+      "Fiche d'un fournisseur → « Regrouper » : RecipeLog propose de ranger ensemble les produits qui commencent par le même mot (Croissant pur beurre, Croissant margarine…). Tu coches ce que tu gardes, ou tu choisis toi-même",
+      "Modifier un produit → « Commandé par » : carton, sac, seau, kg… (deviné d'après le nom quand c'est vide)",
+      "Case « Produit vendu » sur une recette (dans « Modifier » ou dans la carte du coût) et page « Produits vendus » dans les Réglages : coût de revient, prix de vente et marge en € et en % de chaque produit, triables, avec ceux qui ont un prix mais ne sont pas encore cochés",
+      "Fiche d'un fournisseur avec des centaines de produits : recherche par nom, article ou référence, et affichage par paquets. Le tableau « Comparer les prix » s'affiche aussi par paquets",
+      "Claude (connecteur RecipeLog) : passer_commande, lister_commandes, voir_commande, supprimer_commande, regrouper_produits et produits_vendus ; conditionnement des produits dans les factures et les mercuriales ; voir_fournisseur cherche et lit un gros catalogue page par page",
+      "Signature des commandes : tape une fois le nom de ton entreprise (« Maison Chanka ») dans « Voir ma commande ». Il signe le message après « Merci ! » et le haut du PDF, pour toutes les commandes suivantes",
+      "Un même produit peut donner son prix à plusieurs ingrédients : « Crème 35 % à froid » et « Crème 35 % à chaud » peuvent suivre toutes les deux « Crème 35 % brique 1 L ». Avant, le choisir pour le second ingrédient le retirait du premier",
+    ],
+    migrations: ["Nouvelles tables pour les commandes fournisseurs, conditionnement commandé des produits et case « Produit vendu » des recettes : faites toutes seules à la mise à jour"],
+  },
+  {
+    version: "V2.23",
+    date: "2026-11-18",
+    title: "Longues mercuriales et Gemini",
+    summary:
+      "Une mercuriale de plusieurs centaines de produits s'enregistre en une ou deux secondes et se relit facilement, sans rien oublier. Claude (connecteur RecipeLog) peut aussi enregistrer une mercuriale entière.",
+    features: [
+      "Relire une longue mercuriale ou facture : boutons « À vérifier », « Nouveaux » et « Prix changés » pour ne voir que ces lignes, et une recherche par produit, article ou référence. Les lignes s'affichent 150 par 150 (« Afficher plus ») : l'écran reste fluide, même sur le téléphone. Toutes les lignes sont enregistrées, même celles cachées par un filtre",
+      "Claude (connecteur RecipeLog) : « enregistre cette mercuriale ». Une longue liste s'envoie en plusieurs parties, sans doublon si une partie est renvoyée",
+      "Claude lit le texte exact d'un PDF « à traiter » (mercuriale, facture reçue par e-mail) : les prix au centime près, page par page",
+    ],
+    fixes: [
+      "Enregistrer une mercuriale de 1 000 produits prend une ou deux secondes au lieu de quinze : elle ne risque plus d'échouer sur un petit serveur",
+      "Gemini avec ta propre clé : le modèle proposé est maintenant gemini-3.8-flash (l'ancien, gemini-2.5-flash, est en fin de vie chez Google)",
+      "Gemini : une clé refusée est expliquée clairement au lieu d'une « erreur 400 »",
+      "Gemini : une longue lecture (plus de 5 minutes) n'est plus coupée en route",
+    ],
+  },
+  {
+    version: "V2.22",
+    date: "2026-11-18",
+    title: "Lecture des factures avec Gemini ou ChatGPT",
+    summary:
+      "RecipeLog en ligne : l'IA fournie par RecipeLog pour lire les factures peut maintenant être Claude, Gemini ou ChatGPT, choisie par RecipeLog. Rien ne change de ton côté.",
+    features: [
+      "Lecture des factures par l'IA de RecipeLog : elle passe par l'IA et le modèle choisis par RecipeLog (Claude, Gemini ou ChatGPT). Ton nombre de lectures par mois ne change pas",
+    ],
+  },
+  {
+    version: "V2.21",
+    date: "2026-11-17",
+    title: "Clé secrète MCP selon l'offre",
+    summary:
+      "RecipeLog en ligne : la clé secrète de l'accès MCP peut être proposée ou non à chaque site. Quand elle ne l'est pas, Claude se branche seulement avec ton compte (« Se connecter » dans claude.ai).",
+    features: [
+      "Réglages → Accès MCP : sans clé secrète, la section « Clé secrète » disparaît et une ancienne clé ne marche plus. La connexion avec ton compte, elle, ne change pas",
+    ],
+    fixes: [
+      "Page « Autoriser Claude ? » : ton adresse e-mail s'affiche en entier au lieu de « [email protected] »",
+      "Page « Autoriser Claude ? » : le retour vers Claude après « Autoriser » n'est plus bloqué par le navigateur",
+    ],
+  },
+  {
+    version: "V2.20",
+    date: "2026-11-17",
+    title: "Ajouter une facture depuis le téléphone",
+    summary:
+      "Page Factures → « Nouvelle facture » : prends la facture en photo ou choisis-la dans ta galerie. Le site la garde, puis tu choisis de la faire lire tout de suite par l'IA ou de la laisser « à traiter » pour plus tard, ou pour que Claude la remplisse.",
+    features: [
+      "Bouton « Nouvelle facture » : « Prendre une photo » ouvre l'appareil photo, « Choisir dans la galerie » prend une photo ou un PDF déjà sur le téléphone. Une facture de plusieurs pages : une photo par page avec « Ajouter une page ». Ce bouton remplace « Lire une facture avec l'IA »",
+      "Les photos sont réduites avant l'envoi : l'envoi va vite même en 4G, et la facture reste bien lisible",
+      "« Enregistrer et analyser » : l'IA lit la facture tout de suite, tu vérifies chaque ligne, et les photos sont jointes à la facture (réunies en un seul PDF s'il y a plusieurs pages)",
+      "« Enregistrer seulement » : la facture attend dans « À traiter », en haut de la page Factures, avec ses boutons Analyser, Voir et Supprimer. Si une lecture rate, la raison s'affiche et rien n'est perdu",
+      "Claude (connecteur RecipeLog) : « remplis mes factures à traiter ». Il voit la liste, lit les photos et enregistre chaque facture en regroupant les produits proches sous un même article. Les photos sont jointes toutes seules",
+      "RecipeLog en ligne : le nombre de factures à traiter gardées en même temps et le nombre de pages par facture sont réglés pour chaque offre",
+    ],
+  },
+  {
+    version: "V2.19",
+    date: "2026-11-17",
+    title: "Brancher Claude avec son compte RecipeLog",
+    summary:
+      "RecipeLog en ligne : plus besoin de copier une clé pour brancher Claude. Dans claude.ai, on ajoute le connecteur avec l'adresse du site, on clique sur « Se connecter », on entre son e-mail et son mot de passe RecipeLog, puis « Autoriser ».",
+    features: [
+      "Réglages → Accès MCP → « Connexion avec ton compte » : l'adresse à donner à Claude, et la liste des applications connectées (nom, compte, date) avec un bouton « Déconnecter »",
+      "Page « Autoriser Claude ? » après la connexion : elle dit quel compte sera utilisé et ce que Claude pourra faire. Seuls les comptes qui ont la permission « Gérer l'accès Claude (MCP) » peuvent autoriser",
+      "Claude reste connecté tout seul ; un compte suspendu ou qui perd la permission perd aussi l'accès de Claude",
+      "La clé secrète marche toujours, par exemple pour Claude Code",
+    ],
+    fixes: [
+      "RecipeLog en ligne : le bouton « Mettre à jour le site » des réglages (et la commande pour le lancer depuis Claude) est retiré. Ton site est mis à jour par l'équipe RecipeLog, rien à faire de ton côté",
+      "Le logo RecipeLog s'affiche de nouveau dans l'onglet du navigateur et dans les favoris",
+      "iPhone : l'appli ajoutée à l'écran d'accueil s'ouvre en plein écran aussi sur les anciennes versions d'iOS",
+    ],
+  },
+  {
     version: "V2.18",
     date: "2026-11-14",
     title: "RecipeLog prêt pour la plateforme en ligne",

@@ -31,6 +31,8 @@ export function passerelleMessage(code: string, max?: number | null, fallback?: 
   switch (code) {
     case "quota":
       return `Toutes les places de ton offre sont prises${typeof max === "number" ? ` (${max} utilisateurs)` : ""}. Retire quelqu'un de l'équipe, ou demande plus de places à RecipeLog.`;
+    case "module":
+      return "Ton offre ne comprend pas de comptes d'équipe : seul le responsable se connecte. Demande-les à RecipeLog.";
     case "deja_membre":
       return "Cette personne fait déjà partie de l'équipe.";
     case "email_invalide":
@@ -285,7 +287,19 @@ export async function getAnnonces(opts: PasserelleOptions = {}): Promise<Annonce
 // ------------------------------------------------------------ lecture des factures par IA (lot 7)
 
 /** Lectures par IA avec la clé de la plateforme : limite du mois réglée dans le panel. */
-export type QuotaIA = { disponible: boolean; limite: number; utilise: number; mois: string };
+export type QuotaIA = {
+  disponible: boolean;
+  limite: number;
+  utilise: number;
+  mois: string;
+  /** Limites des factures prises en photo (« Nouvelle facture »), réglées dans le panel ; null = ancienne passerelle. */
+  factures: { attente: number; pages: number } | null;
+  /** IA et modèle choisis dans le panel ; null = ancienne passerelle (Claude Opus 5.5). */
+  fournisseur: "anthropic" | "openai" | "gemini" | null;
+  modele: string | null;
+  /** Analyse des documents permise par le panel : IA, Claude (MCP) ou les deux ; null = ancienne passerelle (les deux). */
+  analyse: "les-deux" | "ia" | "mcp" | "aucun" | null;
+};
 
 /** GET /v1/ia/quota. disponible = false : la plateforme n'a pas (encore) de clé d'IA. */
 export async function getQuotaIA(opts: PasserelleOptions = {}): Promise<PasserelleResult<{ quota: QuotaIA }>> {
@@ -299,6 +313,19 @@ export async function getQuotaIA(opts: PasserelleOptions = {}): Promise<Passerel
       limite: typeof j.limite === "number" ? j.limite : 0,
       utilise: typeof j.utilise === "number" ? j.utilise : 0,
       mois: typeof j.mois === "string" ? j.mois : "",
+      factures: lireLimitesFactures(j.factures),
+      fournisseur: j.fournisseur === "anthropic" || j.fournisseur === "openai" || j.fournisseur === "gemini" ? j.fournisseur : null,
+      modele: typeof j.modele === "string" && /^[A-Za-z0-9._-]{1,100}$/.test(j.modele) ? j.modele : null,
+      analyse: j.analyse === "les-deux" || j.analyse === "ia" || j.analyse === "mcp" || j.analyse === "aucun" ? j.analyse : null,
     },
   };
+}
+
+function lireLimitesFactures(v: unknown): QuotaIA["factures"] {
+  if (!v || typeof v !== "object") return null;
+  const f = v as Record<string, unknown>;
+  const n = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x >= 0 ? x : null);
+  const attente = n(f.attente);
+  const pages = n(f.pages);
+  return attente == null || pages == null ? null : { attente, pages };
 }

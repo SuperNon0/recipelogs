@@ -18,7 +18,7 @@ export type ReglagesIA = { mode: ModeIA; fournisseur: FournisseurIA; cle: string
 export const FOURNISSEURS_IA: { id: FournisseurIA; nom: string; modele: string; ouObtenir: string }[] = [
   { id: "anthropic", nom: "Claude (Anthropic)", modele: "claude-opus-5-5", ouObtenir: "https://platform.claude.com/settings/keys" },
   { id: "openai", nom: "ChatGPT (OpenAI)", modele: "gpt-5", ouObtenir: "https://platform.openai.com/api-keys" },
-  { id: "gemini", nom: "Gemini (Google)", modele: "gemini-2.5-flash", ouObtenir: "https://aistudio.google.com/apikey" },
+  { id: "gemini", nom: "Gemini (Google)", modele: "gemini-3.8-flash", ouObtenir: "https://aistudio.google.com/apikey" },
 ];
 
 /** Modèle utilisé avec la clé de la plateforme (la passerelle refuse les autres). */
@@ -38,6 +38,9 @@ export async function getReglagesIA(): Promise<ReglagesIA> {
   const fournisseur = estFournisseur(v.fournisseur) ? v.fournisseur : "anthropic";
   let mode: ModeIA = v.mode === "cle" || v.mode === "off" || v.mode === "plateforme" ? v.mode : surPlateforme() ? "plateforme" : "off";
   if (mode === "plateforme" && !surPlateforme()) mode = "off";
+  // RecipeLog en ligne : pas de clé d'IA du client (Noë, 18/11/2026), seulement celle de la plateforme,
+  // et c'est le panel (« Analyse des documents ») qui ouvre ou coupe l'IA, plus le client.
+  if (surPlateforme()) mode = "plateforme";
   if (isDemo()) mode = "off";
   return {
     mode,
@@ -61,6 +64,7 @@ export async function saveReglagesIA(next: { mode: ModeIA; fournisseur: Fourniss
   const cleTapee = (next.cle ?? "").trim();
   const cle = cleTapee === "-" ? "" : cleTapee || (next.fournisseur === avant.fournisseur ? avant.cle : "");
   if (next.mode === "plateforme" && !surPlateforme()) throw new Error("La clé de la plateforme n'existe que sur un RecipeLog hébergé par RecipeLog.");
+  if (next.mode === "cle" && surPlateforme()) throw new Error("Sur RecipeLog en ligne, l'IA est fournie par RecipeLog : pas de clé à mettre.");
   if (next.mode === "cle" && !cle) throw new Error("Colle ta clé d'API pour utiliser ta propre IA.");
   if (cle && (cle.length > 400 || /\s/.test(cle))) throw new Error("Cette clé n'a pas l'air valable (pas d'espace, 400 caractères au plus).");
   const modele = (next.modele ?? "").trim().slice(0, 100);

@@ -24,8 +24,11 @@ import {
   searchableProducts,
   type ProductChoice,
   type SearchableProduct,
+  type JoursInput,
 } from "@/lib/purchaseOrders";
 import { INVOICE_MAX_BYTES, invoiceExt, removeInvoiceFile, saveInvoiceFile } from "@/lib/invoiceFiles";
+import { deballerFichier } from "@/lib/envoiFichier";
+import { verifierPlace } from "@/lib/limites";
 
 const refresh = () => revalidatePath("/", "layout");
 const fail = (e: unknown): ActionResult => ({ ok: false, error: e instanceof Error ? e.message : "Erreur inattendue." });
@@ -94,7 +97,7 @@ async function edit(fn: () => Promise<unknown>): Promise<ActionResult> {
   return { ok: true };
 }
 
-export async function addSupplier(data: { name: string; note?: string | null }): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
+export async function addSupplier(data: { name: string; note?: string | null } & JoursInput): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
   await requireAccess("costs.edit");
   try {
     const s = await createSupplier(data);
@@ -105,7 +108,7 @@ export async function addSupplier(data: { name: string; note?: string | null }):
   }
 }
 
-export async function editSupplier(id: number, data: { name?: string; note?: string | null }): Promise<ActionResult> {
+export async function editSupplier(id: number, data: { name?: string; note?: string | null } & JoursInput): Promise<ActionResult> {
   await requireAccess("costs.edit");
   return edit(() => updateSupplier(id, data));
 }
@@ -184,13 +187,18 @@ export async function deleteInvoice(id: number): Promise<ActionResult> {
 /** Joint (ou remplace) la photo ou le PDF d'une facture. */
 export async function uploadInvoiceFile(id: number, fd: FormData): Promise<ActionResult> {
   await requireAccess("costs.edit");
-  const file = fd.get("file");
+  const file = deballerFichier(fd.get("file"));
   if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Aucun fichier." };
   if (file.size > INVOICE_MAX_BYTES) return { ok: false, error: "Fichier trop lourd." };
   const ext = invoiceExt(file.name, file.type);
   if (!ext) return { ok: false, error: "Photo (JPG, PNG, WebP) ou PDF seulement." };
   const order = await prisma.purchaseOrder.findUnique({ where: { id }, select: { filePath: true } });
   if (!order) return { ok: false, error: "Facture introuvable." };
+  try {
+    await verifierPlace(file.size);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
   const rel = await saveInvoiceFile(id, Buffer.from(await file.arrayBuffer()), ext);
   await prisma.purchaseOrder.update({ where: { id }, data: { filePath: rel } });
   await removeInvoiceFile(order.filePath);
