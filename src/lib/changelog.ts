@@ -28,6 +28,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
     fixes: [
       "PDF d'une recette : chaque sous-recette est maintenant écrite dans les ingrédients de la première page, avec son nom et sa masse totale (par exemple « 4,4 kg Mousse chocolat »), et sa recette détaillée reste sur la page suivante",
+      "Fiche de production sur téléphone : le nom de chaque recette s'affiche en entier sur sa ligne, avec la quantité et la croix en dessous (avant, les noms étaient coupés et les cases mal alignées)",
     ],
     migrations: [
       "La mise à jour prépare toute seule la base pour les documents à traiter, les commandes fournisseurs, les mercuriales à traiter et les jours de commande. Rien n'est effacé",
