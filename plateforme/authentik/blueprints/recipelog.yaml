@@ -455,8 +455,23 @@ entries:
           color: var(--rl-text);
         }
         .pf-c-login, .pf-c-drawer, .pf-c-drawer__main, .pf-c-drawer__content, .pf-c-drawer__body { background: transparent !important; }
-        .pf-c-login { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+        /* La page elle-même (derrière le cadre) : sur iPhone, c'est la couleur qu'on voit en
+           haut et en bas de l'écran et quand on tire la page. Authentik y met son gris
+           (#18191a) ou du blanc, qui faisaient des bandes autour de la carte. */
+        html, body { background: var(--rl-bg) !important; }
+        /* La carte : centrée, toujours de la même largeur (420 px au plus), quelle que soit
+           la longueur des textes de l'étape. Les marges suivent les bords arrondis de l'iPhone. */
+        .pf-c-login {
+          min-height: 100vh; min-height: 100dvh;
+          display: grid; grid-template-columns: minmax(0, 420px); justify-content: center; align-content: center; align-items: center;
+          padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+        }
         .pf-c-login__container { width: 100%; max-width: 420px; padding: 0; margin: 0 auto; }
+        /* Le bloc qui tient la carte prenait toute la hauteur et étirait la carte. */
+        .ak-login-container { height: auto !important; min-height: 0 !important; width: 100%; }
+        .ak-login-container > .pf-c-login__main { flex: 0 0 auto !important; }
+        /* Pied de page vide (pas de liens) : il prenait 130 px sous la carte et la décentrait. */
+        .pf-c-login__footer { display: none !important; }
 
         /* La carte de connexion. */
         .pf-c-login__main {
@@ -599,11 +614,23 @@ entries:
           -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
         }
         .background-wrapper, .background-default-slant { background: radial-gradient(70% 50% at 50% 0%, color-mix(in srgb, var(--rl-accent) 16%, transparent), transparent 70%), var(--rl-bg) !important; }
-        .pf-c-page__header-brand-link { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+        .pf-c-page__header-brand-link { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; flex: 0 0 auto; white-space: nowrap; }
         .pf-c-page__header-brand-link img.pf-c-brand { width: 34px; height: 34px; }
         .pf-c-page__header-brand-link::after { content: "Recipe"; font: 400 23px/1 var(--rl-title); color: var(--rl-text); }
         .pf-c-page__header-brand::after { content: "Log"; font: italic 400 23px/1 var(--rl-title); color: var(--rl-accent); }
-        .pf-c-page__header-brand { display: flex; align-items: center; }
+        .pf-c-page__header-brand { display: flex; align-items: center; flex: 0 0 auto; white-space: nowrap; width: auto !important; min-width: 0; }
+        /* Petit téléphone (iPhone SE) : le nom un peu plus petit pour ne pas passer sous les boutons. */
+        @media (max-width: 400px) {
+          .pf-c-page__header-brand-link { gap: 8px; }
+          .pf-c-page__header-brand-link img.pf-c-brand { width: 28px; height: 28px; }
+          .pf-c-page__header-brand-link::after, .pf-c-page__header-brand::after { font-size: 19px; }
+        }
+        /* La colonne du nom prend sa vraie largeur : les boutons ne passent plus par-dessus. */
+        header.pf-c-page__header { grid-template-columns: auto minmax(0, 1fr) !important; }
+        /* Très petit écran avec le bouton « Administrateur » : seulement la toque, sans le nom. */
+        @media (max-width: 360px) {
+          .pf-c-page__header-brand-link::after, .pf-c-page__header-brand::after { content: none; }
+        }
         .pf-c-page__title, .pf-c-content h1 { font-family: var(--rl-title) !important; font-weight: 400 !important; font-size: 28px !important; color: var(--rl-text); }
         .pf-c-card {
           background: var(--rl-card) !important;

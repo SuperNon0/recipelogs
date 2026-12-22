@@ -134,6 +134,10 @@ services:
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
       AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
       AUTHENTIK_DEFAULT_USER_CHANGE_USERNAME: "false"
+      # Un seul processus web (4 fils chacun) : assez pour des dizaines de connexions à la
+      # fois, et ~200 Mo de mémoire en moins (Authentik en lance 2 par défaut sur 4 cœurs).
+      # Mettre AUTHENTIK_WEB_PROCESSUS=2 dans /srv/recipelog/.env s'il y a beaucoup de clients.
+      AUTHENTIK_WEB__WORKERS: ${AUTHENTIK_WEB_PROCESSUS:-1}
     volumes:
       - ${DONNEES:-/srv/recipelog}/authentik/media:/media
       # Polices et icône des pages de connexion (servies sous /media/recipelog/).
