@@ -2622,6 +2622,21 @@ button.fl-row:hover {
   width: 76px;
   text-align: right;
 }
+/* Téléphone : le nom de la recette en entier sur sa ligne, la quantité et la croix dessous
+   (avant, les noms étaient coupés « Croissants pur… » et les cases ne s'alignaient pas). */
+@media (max-width: 560px) {
+  .prod-items li {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .prod-name {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+  .prod-items li > button {
+    margin-left: auto;
+  }
+}
 .prod-actions {
   display: flex;
   gap: 8px;
