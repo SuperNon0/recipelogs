@@ -470,6 +470,32 @@ entries:
         /* Le bloc qui tient la carte prenait toute la hauteur et étirait la carte. */
         .ak-login-container { height: auto !important; min-height: 0 !important; width: 100%; }
         .ak-login-container > .pf-c-login__main { flex: 0 0 auto !important; }
+        /* Étape du code (double authentification) : rien ne dépasse de la carte. Un fieldset
+           ne rétrécit pas tout seul sous la largeur de son contenu ; la ligne « adresse +
+           Pas vous ? » coupe l'adresse avec « … » au lieu de pousser le lien hors de la carte. */
+        fieldset, .pf-c-form__group { min-width: 0; max-width: 100%; }
+        fieldset.pf-c-form__group { padding-left: 0 !important; padding-right: 0 !important; border: 0; }
+        fieldset.pf-c-form__group > legend.pf-c-title { padding: 0 !important; margin: 0 0 4px !important; font-size: 22px !important; }
+        ak-form-static { min-width: 0; max-width: 100%; gap: 12px; flex-wrap: nowrap !important; align-items: center; }
+        .primary-content { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 0; }
+        .primary-content .pf-c-avatar { flex: 0 0 auto; }
+        .username { min-width: 0; width: auto !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .links { flex: 0 0 auto; white-space: nowrap; }
+        /* Les boutons pleine largeur (« Sélectionnez une autre méthode d'authentification »)
+           passent à la ligne au lieu d'être coupés. */
+        .pf-c-form__group.pf-m-action .pf-c-button { white-space: normal; padding-top: 10px; padding-bottom: 10px; line-height: 1.3 !important; }
+        /* « Choisir une autre méthode » : des cartes pleine largeur, icône à gauche, textes qui passent à la ligne. */
+        fieldset.pf-c-form__group.pf-m-action { flex-direction: column; gap: 10px; }
+        .pf-c-button.authenticator-button {
+          width: 100%; min-width: 0; justify-content: flex-start !important; text-align: left !important; gap: 14px;
+          padding: 12px 14px !important; white-space: normal;
+          background: var(--rl-surface) !important; color: var(--rl-text) !important; border: 1px solid var(--rl-line2) !important;
+        }
+        .pf-c-button.authenticator-button:hover { border-color: color-mix(in srgb, var(--rl-accent) 45%, transparent) !important; }
+        .pf-c-button.authenticator-button > i { flex: 0 0 22px; font-size: 20px; color: var(--rl-accent); text-align: center; }
+        .pf-c-button.authenticator-button .content { min-width: 0; }
+        .pf-c-button.authenticator-button .content p { margin: 0; color: var(--rl-text); font-weight: 600; }
+        .pf-c-button.authenticator-button .content small { display: block; color: var(--rl-muted); font-weight: 400; line-height: 1.35; white-space: normal; }
         /* Pied de page vide (pas de liens) : il prenait 130 px sous la carte et la décentrait. */
         .pf-c-login__footer { display: none !important; }
 
