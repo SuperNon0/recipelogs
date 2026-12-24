@@ -28,6 +28,7 @@ export const TYPES = [
   ["support", "Support", "Une nouvelle demande d'un client (Réglages → Signaler un problème), ou un nouveau message dans une demande en cours."],
   ["vitrine", "Demande sur la vitrine", "Quelqu'un a rempli le formulaire de contact du site vitrine (demande d'essai ou question)."],
   ["essai", "Fin d'essai", "L'essai gratuit d'un client est fini : son site vient de passer en pause."],
+  ["archive", "Archive bientôt effacée", "L'archive d'un client supprimé s'effacera dans 7 jours (Clients → Clients supprimés). Tu peux encore le faire revenir, ou la garder plus longtemps."],
   ["maj", "Nouvelle version", "Une nouvelle version est prête pour tes clients, la plateforme ou la vitrine. Une seule fois par version. Rien ne s'installe tout seul."],
   ["maintenance", "Maintenance", "Le préavis de maintenance n'a pu partir chez aucun client (5 essais)."],
   ["demo", "Démo", "La démo n'a pas pu être remise à zéro cette nuit."],

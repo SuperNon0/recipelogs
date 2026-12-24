@@ -474,11 +474,17 @@ function calculerAFaire() {
     if (sv === "aucune" && !c.suspendu) l.push({ niveau: "pause", icone: "download", client: c.nom, titre: `${c.nom} n'a encore aucune sauvegarde`, texte: `Client créé le ${dateFr(c.creeLe)}. La sauvegarde de la nuit se fait vers 3 h.`, bouton: ["Sauvegarder", () => action(c, "sauvegarder")] });
     if (sv === "vieille" && !c.suspendu) l.push({ niveau: "pause", icone: "download", client: c.nom, titre: `Dernière sauvegarde de ${c.nom} trop vieille`, texte: `Plus de 36 heures : la sauvegarde de la nuit n'a pas marché.`, bouton: ["Voir les sauvegardes", `#client/${c.nom}/sauvegardes`] });
     if (c.versionBloquee) l.push({ niveau: "pause", icone: "refresh", client: c.nom, titre: `La mise à jour de ${c.nom} a échoué`, texte: "Il a été remis sur sa version d'avant et la garde. « Mettre à jour » réessaie.", bouton: ["Voir le client", `#client/${c.nom}`] });
-    if (c.essaiFin && c.suspendu && c.essaiFini) l.push({ niveau: "pause", icone: "hourglass", client: c.nom, titre: `Essai fini : ${c.nom} est en pause`, texte: `Depuis le ${dateFr(c.essaiFin)}. Réactive-le en client, ou prolonge l'essai.`, bouton: ["Réactiver", () => fenetreReactiver(c)] });
+    // Conditions de vente : les données d'un essai sont gardées 30 jours après sa fin.
+    if (c.essaiFin && c.suspendu && c.essaiFini && joursRestants(c.essaiFin) < -30) l.push({ niveau: "pause", icone: "hourglass", client: c.nom, titre: `Essai de ${c.nom} fini depuis plus de 30 jours`, texte: "Tes conditions promettent de garder ses données 30 jours. Réactive-le, ou supprime-le (ses données partent en archive).", bouton: ["Voir le client", `#client/${c.nom}`] });
+    else if (c.essaiFin && c.suspendu && c.essaiFini) l.push({ niveau: "pause", icone: "hourglass", client: c.nom, titre: `Essai fini : ${c.nom} est en pause`, texte: `Depuis le ${dateFr(c.essaiFin)}. Réactive-le en client, ou prolonge l'essai.`, bouton: ["Réactiver", () => fenetreReactiver(c)] });
     else if (c.essaiFin && !c.suspendu) {
       const j = joursRestants(c.essaiFin);
       if (j <= 7) l.push({ niveau: "acc", icone: "hourglass", client: c.nom, titre: j <= 0 ? `L'essai de ${c.nom} finit aujourd'hui` : `Fin d'essai dans ${j} jour${j > 1 ? "s" : ""} : ${c.nom}`, texte: `${c.places?.membres ?? 0} compte${(c.places?.membres ?? 0) > 1 ? "s" : ""} utilisé${(c.places?.membres ?? 0) > 1 ? "s" : ""}. À la fin, son site se met en pause tout seul.`, bouton: ["Voir le client", `#client/${c.nom}`] });
     }
+  }
+  for (const a of ARCHIVES?.archives ?? []) {
+    const j = joursAvant(a.effaceLe);
+    if (j <= ARCHIVES.preavis) l.push({ niveau: "pause", icone: "trash", titre: `L'archive de ${a.nom} s'efface dans ${j} jour${j > 1 ? "s" : ""}`, texte: `Client supprimé le ${dateFr(a.supprimeLe)}. Tu peux encore le faire revenir ou la garder plus longtemps.`, bouton: ["Voir", "#supprimes"] });
   }
   const demandes = (VITRINE?.demandes ?? []).filter((d) => !d.traitee);
   if (demandes.length) l.push({ niveau: "acc", icone: "mail", titre: `${demandes.length} demande${demandes.length > 1 ? "s" : ""} reçue${demandes.length > 1 ? "s" : ""} sur la vitrine`, texte: demandes.slice(0, 3).map((d) => d.etab || d.nom).join(", "), bouton: ["Voir", "#vitrine"] });
@@ -977,7 +983,7 @@ function ongletResume(c, z) {
   const tickets = (SUPPORT ?? []).filter((t) => t.client === c.nom && t.statut !== "ferme");
   const journal = JOURNAL.map((l, i) => [l, i]).filter(([l]) => l.client === c.nom).slice(0, 8);
   const [cnAide, cnTexte] = aideB("f-a-canal", AIDE_CANAL);
-  const [zsAide, zsTexte] = aideB("f-a-zs", "Rien ne part sans confirmation. <b>Pause</b> : son site affiche « en pause », rien n'est effacé, « Réactiver » le remet en ligne. <b>Supprimer</b> : son site s'arrête et ses données partent dans une archive sur la machine (/srv/recipelog/archives) ; il faut taper son nom pour confirmer.");
+  const [zsAide, zsTexte] = aideB("f-a-zs", "Rien ne part sans confirmation. <b>Pause</b> : son site affiche « en pause », rien n'est effacé, « Réactiver » le remet en ligne. <b>Supprimer</b> : son site s'arrête et ses données partent dans une archive, visible dans Clients → Clients supprimés, où tu peux le faire revenir ; il faut taper son nom pour confirmer.");
   z.innerHTML = `<div class="kv">${tuiles.map(([l, v, s]) => `<div><span class="lbl-mono">${e(l)}</span><b>${v}</b><small>${e(s)}</small></div>`).join("")}</div>
     ${aFaire.length ? `<h2>À regarder</h2><div class="afaire">${aFaire.map(([x, i]) => ligneAFaire(x, i)).join("")}</div>` : ""}
     ${tickets.length ? `<h2>Demandes de support</h2><div class="demandes">${tickets.map((t) => `<article class="demande"><div><span class="etiquette ${(STATUTS[t.statut] ?? [, "acc"])[1]}">${e((STATUTS[t.statut] ?? [t.statut])[0])}</span> ${e(t.email)}<small>${e(heureFr(t.maj))}</small><p>${e(t.messages.at(-1).texte.slice(0, 200))}</p></div><div class="actions"><button class="btn petit principal" type="button" data-ticket-ouvrir="${e(t.id)}">Ouvrir</button></div></article>`).join("")}</div>` : ""}
@@ -997,14 +1003,14 @@ function ongletResume(c, z) {
 }
 
 // ------------------------------------------------------------ navigation (adresse après #)
-const TITRES = { accueil: "Accueil", clients: "Clients", client: "Client", support: "Support", notifications: "Notifications", maintenance: "Maintenance et messages", vitrine: "Site vitrine", vente: "Tarifs et textes légaux", ia: "Factures par IA", sante: "Santé de la machine", journal: "Journal" };
+const TITRES = { accueil: "Accueil", clients: "Clients", client: "Client", supprimes: "Clients supprimés", support: "Support", notifications: "Notifications", maintenance: "Maintenance et messages", vitrine: "Site vitrine", vente: "Tarifs et textes légaux", ia: "Factures par IA", sante: "Santé de la machine", journal: "Journal" };
 let CHARGE = false;
 let pageAvant = "";
 function rendre(auto = false) {
   const [p0, nom, onglet] = decodeURIComponent(location.hash.slice(1)).split("/");
   const page = Object.hasOwn(TITRES, p0) ? p0 : "accueil";
   document.querySelectorAll(".page").forEach((s) => s.classList.toggle("on", s.dataset.page === page));
-  const actif = page === "client" ? "clients" : page;
+  const actif = page === "client" || page === "supprimes" ? "clients" : page;
   document.querySelectorAll("[data-nav]").forEach((a) => {
     const on = a.dataset.nav === actif || (a.dataset.nav === "plus" && !["accueil", "clients", "support"].includes(actif));
     a.classList.toggle("on", on);
@@ -1105,6 +1111,10 @@ const NOMS_ACTIONS = {
   renvoyer: "a renvoyé l'invitation dans",
   retirer: "a retiré de l'équipe de",
   supprimer: "a supprimé",
+  "archive-restaurer": "a fait revenir",
+  "archive-effacer": "a effacé l'archive de",
+  "archive-garder": "a gardé plus longtemps l'archive de",
+  "archives-reglages": "a changé la durée des archives de la",
   "fin-essai": "a mis en pause (essai fini)",
   sauvegarder: "a sauvegardé",
   restaurer: "a restauré",
@@ -1161,7 +1171,9 @@ document.addEventListener("click", (ev) => {
 });
 
 async function charger(options = {}) {
-  const [c, j, v, sa, su, an, ia, ve, pf, nv, nt] = await Promise.all([api("GET", "/clients"), api("GET", "/journal"), api("GET", "/vitrine"), api("GET", "/mesures"), api("GET", "/support"), api("GET", "/annonces"), api("GET", "/ia"), api("GET", "/vente"), api("GET", "/plateforme"), api("GET", "/nouveautes"), api("GET", "/notifications")]);
+  const [c, j, v, sa, su, an, ia, ve, pf, nv, nt, ar] = await Promise.all([api("GET", "/clients"), api("GET", "/journal"), api("GET", "/vitrine"), api("GET", "/mesures"), api("GET", "/support"), api("GET", "/annonces"), api("GET", "/ia"), api("GET", "/vente"), api("GET", "/plateforme"), api("GET", "/nouveautes"), api("GET", "/notifications"), api("GET", "/archives")]);
+  ARCHIVES = ar.archives ? ar : null;
+  afficherSupprimes();
   IA = ia.usage ? ia : null;
   VENTE = ve.offres ? ve : null;
   PLATEFORME = "maj" in pf ? pf : null;
@@ -1299,7 +1311,7 @@ function fenetreMajClient(c) {
   $("#ok-maj-client").onclick = () => majClient(c);
 }
 
-const ETIQUETTES = { auto: "Nuit", manuelle: "À la main", "avant-restauration": "Avant restauration" };
+const ETIQUETTES = { auto: "Nuit", manuelle: "À la main", "avant-restauration": "Avant restauration", retour: "Retour du client" };
 async function ongletSauvegardes(c, z) {
   const moi = vue();
   z.innerHTML = `<p class="attente"><span class="rond"></span>Chargement…</p>`;
@@ -1382,14 +1394,97 @@ function fenetrePause(c) {
 function fenetreSuppression(c) {
   ouvrir(
     `Supprimer ${c.nom} ?`,
-    `<p class="sub">Le site s'arrête, sa base et ses fichiers partent dans une archive sur la machine (<code>/srv/recipelog/archives</code>), son accès Authentik est retiré et les comptes qui ne servent plus ailleurs sont désactivés.</p>
+    `<p class="sub">Le site s'arrête, sa base et ses fichiers partent dans une archive sur la machine, son accès Authentik est retiré et les comptes qui ne servent plus ailleurs sont désactivés.</p>
+    <p class="texte-aide visible">L'archive reste ${ARCHIVES?.jours ?? 180} jours dans <b>Clients supprimés</b> (en bas de la page Clients). Jusque-là, tu peux faire revenir ce client. Tu seras prévenu avant qu'elle s'efface.</p>
     <div class="champ"><label for="s-nom">Tape <b>${e(c.nom)}</b> pour confirmer</label><input id="s-nom" type="text" autocapitalize="none" spellcheck="false"></div>
     <p class="erreur" id="s-erreur"></p>
-    <div class="pied"><button class="btn danger" id="ok-supprimer" type="button">Supprimer définitivement</button></div>`,
+    <div class="pied"><button class="btn danger" id="ok-supprimer" type="button">Supprimer</button></div>`,
   );
   $("#ok-supprimer").addEventListener("click", () => {
     if ($("#s-nom").value.trim() !== c.nom) return ($("#s-erreur").textContent = "Le nom ne correspond pas.");
     executer(`Suppression de ${c.nom}`, () => api("POST", `/clients/${c.nom}/supprimer`, { confirmation: c.nom }));
+  });
+}
+
+// ------------------------------------------------------------ clients supprimés (archives.mjs)
+let ARCHIVES = null; // { archives, jours, durees, preavis }
+const joursAvant = (iso) => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86400000));
+const NOMS_DUREES = { 30: "30 jours", 90: "3 mois", 180: "6 mois" };
+
+function afficherSupprimes() {
+  const lien = $("#lien-supprimes");
+  const n = ARCHIVES?.archives.length ?? 0;
+  lien.hidden = !n;
+  lien.innerHTML = `${ic("trash", "s16")}Clients supprimés (${n})`;
+  const z = $("#supprimes");
+  if (!ARCHIVES) {
+    z.innerHTML = `<div class="vide">Indisponible (le moteur ne répond pas).</div>`;
+    return;
+  }
+  const [dAide, dTexte] = aideB("sp-a-duree", `Combien de temps l'archive d'un client supprimé reste sur la machine. Tes conditions de vente promettent que tout est effacé 6 mois après la fin du contrat au plus tard : c'est le maximum ici. Changer la durée compte aussi pour les archives déjà là ; une archive n'est jamais effacée moins de ${ARCHIVES.preavis} jours après la notification.`);
+  z.innerHTML = `<div class="barre serree"><label for="sp-duree">Garder chaque archive</label>
+      <select id="sp-duree">${ARCHIVES.durees.map((d) => `<option value="${d}"${d === ARCHIVES.jours ? " selected" : ""}>${e(NOMS_DUREES[d] ?? `${d} jours`)}</option>`).join("")}</select>${dAide}<span class="sub" id="sp-dit"></span></div>${dTexte}
+    ${
+      n
+        ? `<div class="membres">${ARCHIVES.archives
+            .map((a) => {
+              const j = joursAvant(a.effaceLe);
+              return `<div class="membre archive"><div><b>${e(a.nom)}</b><small>Supprimé le ${e(dateFr(a.supprimeLe))} · ${e(taille(a.taille))}${a.sauvegardes ? ` · ${a.sauvegardes} sauvegarde${a.sauvegardes > 1 ? "s" : ""}` : ""}</small>
+                <small>${a.complete ? "" : `<span class="etiquette ko">incomplète</span> `}S'efface le <b>${e(dateFr(a.effaceLe))}</b>, dans ${j} jour${j > 1 ? "s" : ""}${j <= ARCHIVES.preavis ? ` <span class="etiquette pause">bientôt</span>` : ""}</small></div>
+                <div class="actions">${a.complete ? `<button class="btn petit principal" type="button" data-archive="restaurer" data-id="${e(a.id)}">Restaurer</button>` : ""}<button class="btn petit" type="button" data-archive="garder" data-id="${e(a.id)}">Garder 30 jours de plus</button><button class="btn petit danger" type="button" data-archive="effacer" data-id="${e(a.id)}">Effacer</button></div></div>`;
+            })
+            .join("")}</div>`
+        : `<div class="vide">Aucun client supprimé.</div>`
+    }`;
+  $("#sp-duree").addEventListener("change", async (ev) => {
+    const r = await api("POST", "/archives/reglages", { jours: Number(ev.target.value) });
+    if (!r.archives) return ($("#sp-dit").textContent = r.message || "Échec.");
+    ARCHIVES = r;
+    afficherSupprimes();
+    $("#sp-dit").textContent = "Enregistré.";
+  });
+}
+$("#supprimes").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-archive]");
+  const a = b && ARCHIVES?.archives.find((x) => x.id === b.dataset.id);
+  if (!a) return;
+  if (b.dataset.archive === "restaurer") return fenetreRetour(a);
+  if (b.dataset.archive === "effacer") return fenetreEffacer(a);
+  b.disabled = true;
+  const r = await api("POST", `/archives/${a.id}/garder`);
+  if (r.archives) ARCHIVES = r;
+  afficherSupprimes();
+  $("#sp-dit").textContent = r.archives ? `${a.nom} : gardé 30 jours de plus.` : r.message || "Échec.";
+});
+
+function fenetreRetour(a) {
+  ouvrir(
+    `Restaurer ${a.nom} ?`,
+    `<p class="sub">Son site revient sur <b>${e(a.nom)}.${e(DOMAINE)}</b> avec ses recettes, ses factures et ses sauvegardes, comme le jour de sa suppression (${e(dateFr(a.supprimeLe))}). Il retrouve aussi ses modules, ses limites et ses lectures IA. Compte 1 à 3 minutes.</p>
+    <p class="texte-aide visible">S'il était en essai, il revient sans date de fin. Si quelque chose rate, rien ne change et l'archive reste là.</p>
+    <div class="champ"><label class="case"><input id="rt-inviter" type="checkbox"> Inviter son équipe tout de suite ${aide("rt-a-inv", "Chaque compte actif de son site reçoit l'email « Choisis ton mot de passe ». Décoché : personne n'est prévenu, et tu inviteras son équipe plus tard dans l'onglet Équipe. Toi, tu entres dans son site dans tous les cas.")}</div>
+    <div class="champ"><label for="rt-nom">Tape <b>${e(a.nom)}</b> pour confirmer</label><input id="rt-nom" type="text" autocapitalize="none" spellcheck="false"></div>
+    <p class="erreur" id="rt-erreur"></p>
+    <div class="pied"><button class="btn principal" id="ok-retour" type="button">Restaurer</button></div>`,
+  );
+  $("#ok-retour").addEventListener("click", () => {
+    if ($("#rt-nom").value.trim() !== a.nom) return ($("#rt-erreur").textContent = "Le nom ne correspond pas.");
+    const inviter = $("#rt-inviter").checked;
+    executer(`Retour de ${a.nom}`, () => api("POST", `/archives/${a.id}/restaurer`, { confirmation: a.nom, inviter }));
+  });
+}
+
+function fenetreEffacer(a) {
+  ouvrir(
+    `Effacer l'archive de ${a.nom} ?`,
+    `<p class="sub">Sa base, ses fichiers et ses sauvegardes sont effacés de la machine <b>pour toujours</b>. Tu ne pourras plus faire revenir ce client. Seules les copies Proxmox de la machine entière en gardent une trace, le temps de leur rotation.</p>
+    <div class="champ"><label for="ea-nom">Tape <b>${e(a.nom)}</b> pour confirmer</label><input id="ea-nom" type="text" autocapitalize="none" spellcheck="false"></div>
+    <p class="erreur" id="ea-erreur"></p>
+    <div class="pied"><button class="btn danger" id="ok-effacer" type="button">Effacer pour toujours</button></div>`,
+  );
+  $("#ok-effacer").addEventListener("click", () => {
+    if ($("#ea-nom").value.trim() !== a.nom) return ($("#ea-erreur").textContent = "Le nom ne correspond pas.");
+    executer(`Effacement de l'archive de ${a.nom}`, () => api("POST", `/archives/${a.id}/effacer`, { confirmation: a.nom }));
   });
 }
 
@@ -2272,7 +2367,7 @@ function afficherIA() {
         <td>${e(NOMS_ANALYSE[aClient(nom) ?? aDef] ?? "")}${aClient(nom) ? " (à part)" : ""}</td>
         <td>${(() => { const f = fClient(nom); return f.attente === 0 ? `<span class="etiquette pause">coupées</span>` : `${nombreFr(f.attente)} · ${nombreFr(f.pages)} p.${f.propre ? " (à part)" : ""}`; })()}</td>
         <td>${nombreFr(u.mois.entree)} / ${nombreFr(u.mois.sortie)}</td>
-        <td>${dollars(u.mois.cout)}</td>
+        <td>${dollars(u.mois.cout)}${u.mois.ratees ? `<small>dont ${nombreFr(u.mois.ratees)} ratée${u.mois.ratees > 1 ? "s" : ""} : ${dollars(u.mois.coutRate)}</small>` : ""}</td>
         <td>${nombreFr(u.precedent.lectures)} · ${dollars(u.precedent.cout)}</td>
         <td><button class="btn petit" type="button" data-ia="${e(nom)}">Régler</button></td></tr>`;
     })
@@ -2283,7 +2378,7 @@ function afficherIA() {
       <span class="sub">Par défaut : <b>${nombreFr(defaut)}</b> lectures par mois, <b>${nombreFr(fDef.attente)}</b> factures en attente de <b>${nombreFr(fDef.pages)}</b> pages au plus, analyse : <b>${e(NOMS_ANALYSE[aDef])}</b></span>
       <button class="btn" type="button" id="ia-defaut">Changer le défaut</button>
       <button class="aide" type="button" data-aide="ia-a" aria-label="Aide">?</button></div>
-    <p class="texte-aide" id="ia-a">Dans leur RecipeLog, tes clients prennent une facture en photo ou en PDF et l'IA la recopie en lignes de prix à vérifier. Avec ta clé d'IA (Claude, Gemini ou ChatGPT, bouton « Mettre une clé d'IA » ou « Changer l'IA ou la clé »), chaque lecture compte dans leur quota du mois, remis à zéro le 1er. 0 = lecture par IA coupée pour ce client. Le coût est une estimation, au prix du modèle utilisé au moment de chaque lecture (réglé dans « Changer l'IA ou la clé ») ; les lectures d'avant ce réglage sont estimées au prix de Claude Opus 5.5. Colonne « Factures en photo » : avec « Nouvelle facture », le client prend une facture en photo depuis son téléphone et peut la garder « à traiter » pour plus tard ; le premier nombre dit combien peuvent attendre en même temps (0 = fonction coupée), le second combien de pages (photos) par facture. Ces photos prennent de la place sur la machine jusqu'à ce qu'elles soient lues. Colonne « Analyse » : ce que le client peut utiliser pour lire ses factures et mercuriales. « IA seulement » : l'IA de la plateforme (dans son quota), sans accès MCP. « Claude (MCP) seulement » : il garde ses documents « à traiter » et les fait remplir par Claude avec le connecteur RecipeLog, sans IA de la plateforme. « IA et Claude (MCP) » : il a les deux et choisit à chaque dépôt. « Aucun » : ni IA ni MCP, saisie à la main.</p>
+    <p class="texte-aide" id="ia-a">Dans leur RecipeLog, tes clients prennent une facture en photo ou en PDF et l'IA la recopie en lignes de prix à vérifier. Avec ta clé d'IA (Claude, Gemini ou ChatGPT, bouton « Mettre une clé d'IA » ou « Changer l'IA ou la clé »), chaque lecture compte dans leur quota du mois, remis à zéro le 1er. 0 = lecture par IA coupée pour ce client. Le coût est une estimation, au prix du modèle utilisé au moment de chaque lecture (réglé dans « Changer l'IA ou la clé ») ; les lectures d'avant ce réglage sont estimées au prix de Claude Opus 5.5. « Ratée » : l'IA s'est arrêtée avant la fin (document trop long, coupure). Le client n'est pas décompté, mais le fournisseur d'IA te la facture quand même : elle est comprise dans le coût. Colonne « Factures en photo » : avec « Nouvelle facture », le client prend une facture en photo depuis son téléphone et peut la garder « à traiter » pour plus tard ; le premier nombre dit combien peuvent attendre en même temps (0 = fonction coupée), le second combien de pages (photos) par facture. Ces photos prennent de la place sur la machine jusqu'à ce qu'elles soient lues. Colonne « Analyse » : ce que le client peut utiliser pour lire ses factures et mercuriales. « IA seulement » : l'IA de la plateforme (dans son quota), sans accès MCP. « Claude (MCP) seulement » : il garde ses documents « à traiter » et les fait remplir par Claude avec le connecteur RecipeLog, sans IA de la plateforme. « IA et Claude (MCP) » : il a les deux et choisit à chaque dépôt. « Aucun » : ni IA ni MCP, saisie à la main.</p>
     <div class="tableau-sante"><table><thead><tr><th>Client</th><th>Lectures ce mois-ci (${e(IA.mois)})</th><th>Quota</th><th>Analyse</th><th>Factures en photo</th><th>Jetons lus / écrits</th><th>Coût estimé</th><th>Mois dernier</th><th></th></tr></thead>
     <tbody>${lignes || `<tr><td colspan="9">Aucun client.</td></tr>`}</tbody>
     <tfoot><tr><td>Total</td><td>${nombreFr(total.lectures)}</td><td></td><td></td><td></td><td></td><td>${dollars(total.cout)}</td><td></td><td></td></tr></tfoot></table></div>`;
@@ -2325,7 +2420,7 @@ function fenetreCleIA() {
     "IA de la plateforme",
     `<form id="f-cle" novalidate autocomplete="off">
       ${actuelle}
-      <div class="champ"><label>IA ${aide("ia-a-four", "L'IA qui lit les factures de tous tes clients. Les trois marchent avec les photos et les PDF. Les lectures sont payées sur ton compte chez ce fournisseur : mets-y une limite de dépense. Le moins cher aujourd'hui : Claude Haiku 5.5 (environ 0,1 $ par million de jetons lus), puis Gemini 2.5 Flash-Lite et GPT-5 nano. Une facture d'une page fait de l'ordre de 2 000 à 5 000 jetons lus. Essaie une vraie facture après avoir changé : les modèles les moins chers se trompent plus souvent sur une photo floue.")}
+      <div class="champ"><label>IA ${aide("ia-a-four", "L'IA qui lit les factures de tous tes clients. Les trois marchent avec les photos et les PDF. Les lectures sont payées sur ton compte chez ce fournisseur : mets-y une limite de dépense. Le prix de chaque modèle est écrit à côté de son nom. Une facture d'une page fait de l'ordre de 2 000 à 5 000 jetons lus. Essaie une vraie facture après avoir changé : les modèles les moins chers se trompent plus souvent sur une photo floue.")}
         <div class="choix-ia-liste">${choixIA}</div></div>
       <div class="champ"><label for="ia-modele">Modèle ${aide("ia-a-mod", "Choisis dans la liste, ou écris le nom exact d'un autre modèle du même fournisseur. Le panel vérifie chez le fournisseur qu'il existe avant de le garder.")}
         <select id="ia-modele"></select>
@@ -2335,6 +2430,9 @@ function fenetreCleIA() {
         <p class="sub"><a id="ia-cle-ou" target="_blank" rel="noopener">Où trouver cette clé ↗</a></p></div>
       <div class="champ"><label>Prix (dollars par million de jetons) ${aide("ia-a-prix", "Sert seulement à estimer le coût dans le tableau. Il est rempli avec le prix connu du modèle choisi ; vérifie-le sur la page des prix du fournisseur et corrige-le s'il a changé.")}
         <div class="deux"><div class="suffixe"><input id="ia-prix-e" type="number" min="0" step="0.01"><span>lus</span></div><div class="suffixe"><input id="ia-prix-s" type="number" min="0" step="0.01"><span>écrits</span></div></div></div>
+      <div class="champ"><label class="case"><input id="ia-change" type="checkbox"> Le prix change à une date ${aide("ia-a-change", "Quand le fournisseur annonce un nouveau prix (la fin d'un prix de lancement, par exemple), écris la date et les nouveaux prix : le coût les suit tout seul à partir de ce jour-là. Les lectures d'avant gardent l'ancien prix.")}
+        <div id="ia-change-zone" hidden><label for="ia-change-des">À partir du</label><input id="ia-change-des" type="date">
+          <div class="deux"><div class="suffixe"><input id="ia-change-e" type="number" min="0" step="0.01" aria-label="Nouveau prix des jetons lus"><span>lus</span></div><div class="suffixe"><input id="ia-change-s" type="number" min="0" step="0.01" aria-label="Nouveau prix des jetons écrits"><span>écrits</span></div></div></div></div>
       <p class="erreur" id="ia-cle-erreur"></p>
       <div class="pied">${info.source === "panel" ? `<button class="btn danger" type="button" id="ia-cle-retirer">Retirer la clé</button>` : ""}<button class="btn principal" type="submit" id="ia-cle-ok">Essayer et enregistrer</button></div>
     </form>`,
@@ -2348,6 +2446,12 @@ function fenetreCleIA() {
     const p = garde ?? m?.prix ?? null;
     $("#ia-prix-e").value = p ? p.entree : "";
     $("#ia-prix-s").value = p ? p.sortie : "";
+    const apres = p?.ensuite ?? null;
+    $("#ia-change").checked = Boolean(apres);
+    $("#ia-change-zone").hidden = !apres;
+    $("#ia-change-des").value = apres?.des ?? "";
+    $("#ia-change-e").value = apres?.entree ?? "";
+    $("#ia-change-s").value = apres?.sortie ?? "";
   };
   const remplir = () => {
     const f = P[four];
@@ -2373,6 +2477,7 @@ function fenetreCleIA() {
       remplir();
     }),
   );
+  $("#ia-change").addEventListener("change", (ev) => ($("#ia-change-zone").hidden = !ev.target.checked));
   sel.addEventListener("change", () => {
     autre.hidden = sel.value !== "";
     remplirPrix();
@@ -2388,7 +2493,12 @@ function fenetreCleIA() {
     if (!modele) return ($("#ia-cle-erreur").textContent = "Écris le nom du modèle.");
     const pe = $("#ia-prix-e").value.trim();
     const ps = $("#ia-prix-s").value.trim();
-    const prix = pe !== "" && ps !== "" ? { entree: Number(pe), sortie: Number(ps) } : null;
+    const prix = pe !== "" && ps !== "" ? { entree: Number(pe), sortie: Number(ps), ensuite: null } : null;
+    if (prix && $("#ia-change").checked) {
+      const [des, ae, as] = ["#ia-change-des", "#ia-change-e", "#ia-change-s"].map((x) => $(x).value.trim());
+      if (!des || ae === "" || as === "") return ($("#ia-cle-erreur").textContent = "Changement de prix : remplis la date et les deux nouveaux prix.");
+      prix.ensuite = { des, entree: Number(ae), sortie: Number(as) };
+    }
     $("#ia-cle-ok").disabled = true;
     $("#ia-cle-erreur").textContent = "Essai de la clé et du modèle…";
     let r;

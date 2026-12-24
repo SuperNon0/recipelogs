@@ -21,13 +21,14 @@ http:
         sourceCriterion:
           requestHeaderName: Cf-Connecting-Ip
 
-    # Plus strict, pour les étapes de connexion d'Authentik (mot de passe, code) :
-    # une connexion normale fait une dizaine de requêtes ; au-delà de 60 par minute
-    # pour une même adresse, Traefik refuse (essais de mots de passe en rafale).
+    # Plus strict, pour les étapes de connexion d'Authentik (mot de passe, code) : une
+    # connexion normale fait une dizaine de requêtes. Une équipe entière sort du même labo,
+    # donc de la même adresse : une vingtaine de personnes peuvent se connecter d'un coup
+    # (burst). Ensuite c'est 60 requêtes par minute, contre les essais de mots de passe en rafale.
     limite-connexion:
       rateLimit:
         average: 60
         period: 1m
-        burst: 60
+        burst: 240
         sourceCriterion:
           requestHeaderName: Cf-Connecting-Ip

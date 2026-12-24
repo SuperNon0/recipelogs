@@ -9,8 +9,9 @@ import { timingSafeEqual, randomBytes } from "node:crypto";
 import { alerter, canauxAlerte, disponibilites, etatCourant, machine, pannesParJour, taille, verifier } from "./surveillance.mjs";
 import { courrielRegle, envoyerCourriel } from "./courriel.mjs";
 import { RefusNotif, marquer as marquerNotifs, regler as reglerNotifs, resume as resumeNotifs, vider as viderNotifs } from "./notifications.mjs";
-import { RefusIA, reglerCle, reglerFactures, reglerQuota, resume as resumeIA } from "./ia.mjs";
-import { RefusModules, oublier as oublierModules, regler as reglerModules, resume as resumeModules } from "./modules.mjs";
+import { RefusIA, completerPrix, oublier as oublierIA, reglerCle, reglerFactures, reglerQuota, remettre as remettreIA, resume as resumeIA } from "./ia.mjs";
+import { RefusModules, oublier as oublierModules, regler as reglerModules, remettre as remettreModules, resume as resumeModules } from "./modules.mjs";
+import { PREAVIS, RefusArchive, garder as garderArchive, lireDroits, nomDe as nomArchive, noterDroits, regler as reglerArchives, resume as resumeArchives, tour as tourArchives } from "./archives.mjs";
 import { RefusVente, lire as lireVente, manques as manquesVente, regler as reglerVente } from "./vente.mjs";
 import { demarrer as demarrerPlateforme, etat as etatPlateforme, oublierNouveautes } from "./plateforme.mjs";
 import { regler as reglerNouveautes, resume as resumeNouveautes, verifier as verifierNouveautes } from "./nouveautes.mjs";
@@ -119,6 +120,8 @@ const NOMS_ACTIONS = {
   reactiver: "réactivation",
   "plateforme-maj": "mise à jour de la plateforme",
   canal: "changement de version",
+  "archive-restaurer": "retour d'un client supprimé",
+  "archive-effacer": "effacement d'une archive",
 };
 function enTache(quoi, client, f) {
   // lignes : tout ce que l'outil a affiché (les 400 dernières), pour la console du panel.
@@ -158,6 +161,22 @@ function etatTache(id) {
   return { etat: t.etat, etape: t.etape, attend: autre, lignes: t.lignes.slice(-300), clients: t.clients };
 }
 
+// Le journal grossirait sans fin : chaque nuit, on garde les 12 derniers mois et JOURNAL_MAX lignes
+// au plus. Les écritures passent une par une, pour qu'aucune ligne ne se perde pendant le tri.
+const JOURNAL_MAX = 20000;
+let ecritureJournal = Promise.resolve();
+const auJournal = (f) => (ecritureJournal = ecritureJournal.then(f).catch((e) => console.error("Journal :", e.message)));
+const nettoyerJournal = () =>
+  auJournal(async () => {
+    const lignes = (await readFile(JOURNAL, "utf8").catch(() => "")).split("\n").filter((l) => l.trim());
+    const limite = new Date(Date.now() - 366 * 86400000).toISOString();
+    const gardees = lignes.filter((l) => (l.match(/"date":"([^"]+)"/)?.[1] ?? "") >= limite).slice(-JOURNAL_MAX);
+    if (gardees.length === lignes.length) return;
+    const tmp = `${JOURNAL}.tmp`;
+    await writeFile(tmp, gardees.length ? `${gardees.join("\n")}\n` : "", { mode: 0o600 });
+    await rename(tmp, JOURNAL);
+  });
+
 async function noter(qui, action, client, r, details = {}) {
   const ligne = {
     date: new Date().toISOString(),
@@ -169,11 +188,7 @@ async function noter(qui, action, client, r, details = {}) {
     // Les 30 dernières lignes suffisent pour comprendre un échec.
     sortie: String(r.sortie ?? "").split("\n").slice(-30).join("\n"),
   };
-  try {
-    await appendFile(JOURNAL, JSON.stringify(ligne) + "\n", { mode: 0o600 });
-  } catch (e) {
-    console.error("Journal :", e.message);
-  }
+  await auJournal(() => appendFile(JOURNAL, JSON.stringify(ligne) + "\n", { mode: 0o600 }));
 }
 
 // ------------------------------------------------------------ lecture
@@ -620,13 +635,65 @@ async function action(qui, nom, act, corps) {
       throw new Refus(404, "Action inconnue.");
   }
   return enTache(act, nom, async (suivi) => {
+    // Places du client : elles sont dans la connexion, effacées avec lui.
+    const max = act === "supprimer" ? await placesDe(nom) : null;
     const r = await outilLong(args, suivi);
-    // Client supprimé : un client recréé plus tard sous le même nom repart avec tous ses modules.
-    if (act === "supprimer" && r.ok) await oublierModules(DONNEES, nom).catch(() => {});
+    // Client supprimé : ses droits partent dans son archive, et un nouveau client du même nom
+    // n'en hérite pas.
+    if (act === "supprimer" && r.ok) {
+      const droits = { max, modules: await oublierModules(DONNEES, nom).catch(() => ({})), ia: await oublierIA(DONNEES, nom).catch(() => ({})) };
+      await noterDroits(DONNEES, nom, droits).catch((e) => console.error("Droits de l'archive :", e.message));
+    }
     await noter(qui, act, nom, r, details);
     return r;
   });
 }
+
+// Nombre de places d'un client (0 = pas de plafond), lu dans la connexion.
+async function placesDe(nom) {
+  const r = await passerelle("resume");
+  try {
+    return (r.ok && JSON.parse(r.stdout)[nom]?.max) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// ------------------------------------------------------------ clients supprimés (archives.mjs)
+async function actionArchive(qui, id, act, corps) {
+  const nom = await nomArchive(DONNEES, id);
+  if (act === "garder") {
+    const jusque = await garderArchive(DONNEES, id);
+    await noter(qui, "archive-garder", nom, { ok: true, sortie: "" }, { jusque });
+    return { ok: true, ...(await resumeArchives(DONNEES)) };
+  }
+  exiger(corps.confirmation === nom, "Tape le nom du client pour confirmer.");
+  if (act === "effacer") {
+    return enTache("archive-effacer", null, async (suivi) => {
+      const r = await outilLong(["effacer-archive", id, "--oui"], suivi);
+      await noter(qui, "archive-effacer", nom, r, { archive: id });
+      return r;
+    });
+  }
+  exiger(act === "restaurer", "Action inconnue.");
+  exiger(!(await clientsBruts()).some((c) => c.nom === nom), `Un client « ${nom} » existe déjà : supprime-le d'abord.`);
+  return enTache("archive-restaurer", nom, async (suivi) => {
+    const droits = await lireDroits(DONNEES, id);
+    const args = ["restaurer-archive", id, "--oui", "--max", String(entier(droits.max, 0, 10000) ? droits.max : 0)];
+    if (corps.inviter === true) args.push("--inviter");
+    // Ses droits d'abord : son site les lit dès qu'il démarre.
+    await remettreModules(DONNEES, nom, droits.modules).catch((e) => console.error("Modules :", e.message));
+    await remettreIA(DONNEES, nom, droits.ia).catch((e) => console.error("Réglages IA :", e.message));
+    const r = await outilLong(args, suivi);
+    if (!r.ok) await oublierDroits(nom);
+    await noter(qui, "archive-restaurer", nom, r, { archive: id, invitations: corps.inviter === true });
+    return r;
+  });
+}
+const oublierDroits = async (nom) => {
+  await oublierModules(DONNEES, nom).catch((e) => console.error("Modules :", e.message));
+  await oublierIA(DONNEES, nom).catch((e) => console.error("Réglages IA :", e.message));
+};
 
 function creer(qui, c) {
   exiger(NOM_RE.test(c.nom ?? ""), "Nom invalide : 2 à 32 caractères, minuscules, chiffres et tirets.");
@@ -641,6 +708,8 @@ function creer(qui, c) {
   if (c.mcp === false) args.push("--sans-mcp");
   if (c.mcpCle === true) args.push("--mcp-cle");
   return enTache("creer", c.nom, async (suivi) => {
+    // Restes d'un ancien client du même nom, supprimé en ligne de commande.
+    if (!(await clientsBruts()).some((x) => x.nom === c.nom)) await oublierDroits(c.nom);
     const r = await outilLong(args, suivi);
     await noter(qui, "creer", c.nom, r, { responsable: c.responsable || null, max: c.max || null, essai: c.essai || null, canal, mcp: c.mcp !== false, mcpCle: c.mcpCle === true });
     return r;
@@ -802,6 +871,24 @@ createServer(async (req, res) => {
       const lim = Object.entries(apres.limites).map(([k, v]) => `${k}=${v}`).join(", ");
       await noter(qui, "modules", corps.client, { ok: true, sortie: "" }, { coupes: Object.keys(apres.coupes).join(", ") || "aucun", limites: lim || "aucune", ...(corps.offre ? { offre: corps.offre } : {}) });
       return repondre(res, 200, await resumeModules(DONNEES));
+    }
+    // Clients supprimés : archives, durée de garde, retour ou effacement (archives.mjs).
+    if (morceaux[0] === "archives") {
+      try {
+        if (req.method === "GET" && morceaux.length === 1) return repondre(res, 200, await resumeArchives(DONNEES));
+        if (req.method === "POST" && url.pathname === "/archives/reglages") {
+          const jours = await reglerArchives(DONNEES, await lireCorps(req));
+          await noter(qui, "archives-reglages", "plateforme", { ok: true, sortie: "" }, { jours });
+          return repondre(res, 200, await resumeArchives(DONNEES));
+        }
+        if (req.method === "POST" && morceaux.length === 3) {
+          const r = await actionArchive(qui, morceaux[1], morceaux[2], await lireCorps(req));
+          return r.archives ? repondre(res, 200, r) : rendre(r);
+        }
+      } catch (e) {
+        if (e instanceof RefusArchive) throw new Refus(400, e.message);
+        throw e;
+      }
     }
     if (req.method === "GET" && url.pathname === "/ia") return repondre(res, 200, await resumeIA(DONNEES));
     if (req.method === "POST" && url.pathname === "/ia/quota") {
@@ -1076,6 +1163,27 @@ async function tourPlanning() {
     if (!r.ok) void alerter("demo", "🎭 Démo pas remise à zéro", fin(r), { champs: { erreur: String(fin(r)).slice(0, 300) } });
   }
 
+  // --- ménage de la nuit : vieilles images, journal, archives des clients supprimés.
+  if (heure >= HEURE_SAUVEGARDE + 1 && fait.menage !== aujourdhui) {
+    fait.menage = aujourdhui;
+    await ecrirePlanning(fait);
+    await unParUn(() => outilLong(["menage"]), null, "ménage de la nuit");
+    await nettoyerJournal();
+    await tourArchives(DONNEES, {
+      prevenir: (a) => {
+        const jour = new Date(a.effaceLe).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
+        return alerter("archive", `🗄️ Archive de ${a.nom} bientôt effacée`, `Ce client a été supprimé le ${new Date(a.supprimeLe).toLocaleDateString("fr-FR")}. Son archive s'efface le ${jour}. Dans le panel (Clients → Clients supprimés), tu peux le faire revenir ou la garder plus longtemps.`, {
+          champs: { client: a.nom, efface: jour, jours: PREAVIS },
+        });
+      },
+      effacer: async (a) => {
+        const r = await unParUn(() => outilLong(["effacer-archive", a.id, "--oui"]), null, "effacement d'une archive");
+        await noter("automatique", "archive-effacer", a.nom, r, { archive: a.id });
+        return r;
+      },
+    });
+  }
+
   // --- test de restauration de la semaine
   if (maintenant.getDay() === JOUR_TEST && heure >= HEURE_SAUVEGARDE + 1 && fait.test !== aujourdhui) {
     fait.test = aujourdhui;
@@ -1180,5 +1288,8 @@ await mkdir(`${DONNEES}/annonces`, { recursive: true }).catch(() => {});
 await mkdir(`${DONNEES}/ia/usage`, { recursive: true }).then(() => chown(`${DONNEES}/ia/usage`, 1000, 1000)).catch(() => {});
 await chown(`${DONNEES}/ia`, 1000, 1000).catch(() => {});
 await chown(SUPPORT, 1000, 1000).catch(() => {});
+completerPrix(DONNEES)
+  .then((fait) => fait && console.log("IA : changement de prix prévu ajouté."))
+  .catch((e) => console.error("Prix de l'IA :", e.message));
 setTimeout(surveiller, 30 * 1000);
 setInterval(surveiller, 60 * 1000);

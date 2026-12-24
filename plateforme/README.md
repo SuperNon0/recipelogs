@@ -109,6 +109,9 @@ Google ne crée jamais de compte : il ne sert qu'aux personnes déjà invitées 
 - par client : **Ouvrir** (tu entres comme administrateur caché), **Équipe** (inviter,
   renvoyer, retirer), **Réglages** (places, essai, MCP), **Mettre à jour**, **Pause** /
   **Réactiver**, **Supprimer** (en tapant son nom ; une archive est gardée) ;
+- **Clients supprimés** (en bas de la page Clients) : les archives, la date où chacune
+  s'efface, **Restaurer** (le client revient avec ses données et ses droits), **Garder 30
+  jours de plus**, **Effacer**, et la durée de garde (6 mois au départ) ;
 - **Sauvegardes** d'un client : la liste, **Sauvegarder maintenant**, **Tester la dernière**,
   **Télécharger** (archive sans mot de passe), **Restaurer** (en tapant son nom) ;
 - **Tout mettre à jour**, client par client, avec retour en arrière en cas de problème ;
@@ -270,6 +273,10 @@ recipelog-instance mettre-a-jour test       # un client
 recipelog-instance mettre-a-jour --tous     # tous, l'un après l'autre, arrêt au premier échec
 recipelog-instance journaux test            # journaux en direct
 recipelog-instance supprimer test --oui     # supprime en gardant une archive (base + fichiers + sauvegardes)
+recipelog-instance restaurer-archive test-20261224-101500 --oui
+                                            # le client supprimé revient (--inviter : prévient son équipe)
+recipelog-instance effacer-archive test-20261224-101500 --oui
+                                            # efface l'archive pour toujours
 recipelog-instance sauvegarder chanka       # sauvegarde maintenant (--tous : tous les clients)
 recipelog-instance sauvegardes chanka       # la liste, et le dernier test
 recipelog-instance restaurer chanka 20261114-030000 --oui
@@ -301,7 +308,8 @@ Tout est dans `/srv/recipelog` :
 - `sauvegardes/<nom>/` : les sauvegardes de chaque client (voir plus haut), et
   `reference/` pour une démo ;
 - `vitrine/` : le code de la vitrine, ses réglages et les messages reçus ;
-- `archives/` : clients supprimés, avec leurs sauvegardes.
+- `archives/` : clients supprimés, avec leurs sauvegardes et leurs droits (effacées toutes
+  seules à la date affichée dans le panel, une notification part 7 jours avant).
 
 La VM entière est copiée ailleurs par ta sauvegarde Proxmox Backup Server → OVH.
 
@@ -325,6 +333,7 @@ prix, vente).
 
 | Date | Lot | Ce qui a été fait | Ce qu'il te reste à faire |
 |---|---|---|---|
+| 2026-12-24 | Modules, corrections | Premier paquet des choix de « RecipeLog en modules », côté plateforme. **Clients supprimés** (en bas de la page Clients) : chaque archive, sa taille, la date où elle s'efface ; **Restaurer** remet le client à la même adresse avec ses données, ses sauvegardes, ses modules, ses limites et ses places ; **Garder 30 jours de plus** ; **Effacer**. Durée de garde réglable (30 jours, 3 ou 6 mois, 6 mois au départ, comme tes conditions de vente ; avant : 1 an, et seulement après un « Tout mettre à jour »). Le nettoyage passe chaque nuit et rien ne s'efface sans une notification 7 jours avant. Un essai fini depuis plus de 30 jours est rappelé dans « À faire », jamais supprimé tout seul. **Coût de l'IA** : une lecture ratée reste gratuite pour le client mais son coût apparaît chez toi ; un prix peut changer à une date (Gemini 3.8 Flash double le 1er janvier 2027 d'après les annonces : rempli d'avance si tu es resté au prix conseillé). La passerelle ne paie plus l'IA pour un client dont l'offre ne comprend ni factures ni mercuriales. Un client supprimé ne laisse plus ses réglages IA à un futur client du même nom. Connexion : une vingtaine de personnes du même labo peuvent se connecter d'un coup. Journal du panel : 12 mois gardés. Aide de « Tout mettre à jour » corrigée. La page Tarifs dit « vous », comme la vitrine. Essayé avec Docker (vraie base PostgreSQL, fausse connexion Authentik) et dans un navigateur, ordinateur et téléphone. | Mettre la plateforme à jour. Créer `recipelog_archive` dans BotPanel ([A-FAIRE.md](A-FAIRE.md), étape F1). Vérifier le prix de Gemini chez Google si tu l'utilises. |
 | 2026-11-25 | Cohérence du panel | Les mises à jour des clients (un client, tous les clients, passage Bêta/Standard), la création d'un client et la mise à jour de la vitrine ont maintenant la même console que la plateforme : grandes étapes, barre, alertes, retour arrière signalé, détail technique replié ; pour « tous les clients », une ligne par client. « Mettre à jour » sur la fiche d'un client montre d'abord ce qui va changer et demande confirmation. Onglet Modules : avertissement quand le site du client est trop ancien pour les modules (avant V2.27). « Version et nouveautés » montre aussi la version de chaque client. Formulaire de la vitrine : plus d'email, le message reste dans le panel et part sur Discord. | Mettre la plateforme à jour (la nouvelle console sert dès la mise à jour suivante d'un client), puis mettre la vitrine à jour. |
 | 2026-11-18 | Notifications plus lisibles | Les notifications Discord sont plus courtes et rangées en champs (client, durée, email, clients concernés…) au lieu d'un long texte. Panne en rouge, retour à la normale en vert (notification BotPanel `recipelog_panne_ok`). Nom court pour les services (« Accès depuis internet »), nouvelle version résumée en 3 lignes par partie. | Mettre la plateforme à jour. Les modèles BotPanel sont mis à jour par Claude. |
 | 2026-11-18 | Notifications | Plus aucun email ni Telegram pour toi : tes notifications (panne, sauvegarde, disque, support, demande sur la vitrine, fin d'essai, nouvelle version, maintenance, démo) partent sur Discord par BotPanel et restent dans le panel : nouvelle partie **Notifications** (cloche en haut sur téléphone, pastille des non lues, filtres, lu / non lu, historique des 1000 dernières). Réglages : adresse de BotPanel et, pour chaque sorte, Discord et/ou Panel. Les emails aux clients (réponses de support, préavis de maintenance, messages, comptes) ne changent pas. | Étape F de [A-FAIRE.md](A-FAIRE.md) : créer les notifications dans BotPanel (ou me le demander), mettre l'adresse de BotPanel dans le panel, « Tester ». |
