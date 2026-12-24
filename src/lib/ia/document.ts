@@ -96,6 +96,9 @@ export function consigne(type: TypeLecture, ctx: ContexteLecture): string {
       : "",
     "Conditionnement : dès qu'un poids ou un volume est connu, préfère unite_prix kg ou L plutôt que pièce. Sac de 25 kg : unite_prix kg, contenance 25, prix_colis = prix du sac. Boîte de conserve « 5/1 4,2 kg PNE 2,4 kg » : unite_prix kg, contenance = poids net égoutté (PNE) s'il est écrit, sinon le poids net. Bouteille, bidon, brique (« 70 cl », « 10 L ») : unite_prix L. Carton « x 50 » vendu au colis : unite_prix pièce, contenance 50, prix_colis = prix du carton. Garde pièce pour ce qui se compte.",
     "prix_unitaire = prix HT par kg, L ou pièce s'il est écrit. Sinon donne prix_colis (prix d'un colis) avec sa contenance, ou montant_ligne avec quantite (nombre de colis). Ne fais pas de calcul hasardeux : recopie ce qui est écrit.",
+    type === "facture"
+      ? "Avoir (le fournisseur rembourse, « AVOIR » ou « note de crédit » écrit sur le document) : total_ht, quantite et montant_ligne en négatif, prix_unitaire et prix_colis toujours positifs."
+      : "",
     "Ignore les lignes qui ne sont pas des produits : frais de port, consigne, remise globale, sous-totaux, TVA (mentionne-les dans remarque s'ils comptent).",
     "article = nom commun court qui regroupe les variantes d'un même produit pour comparer les fournisseurs : sans origine, calibre ni catégorie (« Fraise », « Citron vert »), mais en gardant ce qui change la recette (« Chocolat noir 64 % », « Crème 35 % », « Farine T45 »).",
     articles.length

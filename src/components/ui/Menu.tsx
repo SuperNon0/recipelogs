@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, ChevronRight, MoreVertical, type LucideIcon } from "lucide-react";
 import { useEscape, useIsPhone } from "./useMedia";
 import { useOverlayOpen } from "./overlay";
+import { peutQuitter } from "./quitterSansPerdre";
 
 /**
  * Menu d'actions façon clic droit Windows.
@@ -217,7 +218,8 @@ export function ActionMenuPopup({
     (a: MenuAction) => {
       if (a.disabled) return;
       onClose();
-      if (a.href) router.push(a.href);
+      const href = a.href;
+      if (href) void peutQuitter().then((oui) => oui && router.push(href));
       else a.onSelect?.();
     },
     [onClose, router],

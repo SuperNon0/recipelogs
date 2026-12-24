@@ -138,7 +138,7 @@ export async function loadOrderCatalog(supplierId: number) {
 
 const SIGNATURE_KEY = "orderSignature";
 
-/** Nom de l'entreprise qui signe les commandes (« Maison Chanka »), réglé une fois. */
+/** Nom de l'entreprise qui signe les commandes (« Pâtisserie des Halles »), réglé une fois. */
 export async function getOrderSignature(): Promise<string | null> {
   const row = await prisma.setting.findUnique({ where: { key: SIGNATURE_KEY } });
   return typeof row?.value === "string" && row.value.trim() ? row.value.trim() : null;

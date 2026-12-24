@@ -517,7 +517,8 @@ model Cookbook {
 model CookbookRecipe {
   id            Int                 @id @default(autoincrement())
   cookbookId    Int                 @map("cookbook_id")
-  recipeId      Int                 @map("recipe_id")
+  /// Vide : la recette d'origine a été supprimée, il ne reste que la copie figée (snapshotData).
+  recipeId      Int?                @map("recipe_id")
   position      Int                 @default(0)
   linkMode      LinkMode            @default(linked) @map("link_mode")
   snapshotData  Json?               @map("snapshot_data")
@@ -529,7 +530,7 @@ model CookbookRecipe {
   sectionTitle  String?             @map("section_title")
 
   cookbook Cookbook @relation(fields: [cookbookId], references: [id], onDelete: Cascade)
-  recipe   Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  recipe   Recipe?  @relation(fields: [recipeId], references: [id], onDelete: SetNull)
 
   @@index([cookbookId, position])
   @@index([recipeId])
@@ -761,7 +762,7 @@ model SupplierOrder {
    */
   deliveryDate DateTime? @map("delivery_date") @db.Date
   /**
-   * Signature de la commande (nom de l'entreprise, « Maison Chanka »).
+   * Signature de la commande (nom de l'entreprise, « Pâtisserie des Halles »).
    * La colonne s'appelait « place » (lieu de livraison) : on garde son nom.
    */
   signature    String?   @map("place")

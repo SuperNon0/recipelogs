@@ -739,7 +739,7 @@ function RoleEditor({ role, categories, onClose }: { role: RoleInfo | null; cate
                 <div className="role-cats">
                   <span className="fl-label">Catégories visibles</span>
                   {categories.length === 0 ? (
-                    <p className="set-note">Aucune catégorie : crées-en une dans Réglages → Catégories (ex. « Maison Chanka »).</p>
+                    <p className="set-note">Aucune catégorie : crées-en une dans Réglages → Catégories (ex. « Boutique »).</p>
                   ) : (
                     <div className="role-cat-list">
                       {categories.map((c) => (

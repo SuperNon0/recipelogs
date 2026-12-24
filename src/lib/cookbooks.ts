@@ -46,6 +46,15 @@ export async function getCookbookDetail(id: number) {
 }
 
 /**
+ * Nom d'une recette du cahier : celui de la recette, ou celui de la copie figée quand
+ * la recette d'origine a été supprimée.
+ */
+export function entryName(e: { recipe: { name: string } | null; snapshotData: unknown }): string {
+  const copie = e.snapshotData as { name?: unknown } | null;
+  return e.recipe?.name ?? (typeof copie?.name === "string" && copie.name ? copie.name : "Recette supprimée");
+}
+
+/**
  * Snapshot complet d'une recette (une passe, sans récursion profonde),
  * utilisé pour les entrées 📌 figées dans les cahiers.
  *

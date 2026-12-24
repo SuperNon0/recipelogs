@@ -12,6 +12,7 @@ import { treeBaseMass } from "@/lib/recipeTree";
 import { foldText } from "@/lib/textSearch";
 import { htmlToPlainText } from "@/lib/stepsText";
 import { INGREDIENT_UNITS } from "@/lib/validation";
+import { deletionImpactText, recipeDeletionImpact } from "@/lib/recipeDeletion";
 import {
   addComment,
   applyMultiplierToRecipe,
@@ -567,7 +568,7 @@ export const RECIPE_TOOLS: McpTool[] = [
     name: "supprimer_recette",
     title: "Supprimer une recette",
     description:
-      "Supprime définitivement une recette. Refusé si elle sert de sous-recette ailleurs. Toujours demander confirmation à l'utilisateur avant.",
+      "Supprime définitivement une recette. Refusé si elle sert de sous-recette ailleurs. Les cahiers où elle est liée la perdent, ceux où elle est figée gardent leur copie. Toujours demander confirmation à l'utilisateur avant.",
     inputSchema: { type: "object", properties: { id: js.int("Id de la recette") }, required: ["id"] },
     annotations: DELETE,
     run: async (args) => {
@@ -576,8 +577,9 @@ export const RECIPE_TOOLS: McpTool[] = [
       if (r.childLinks.length) {
         throw new Error(`« ${r.name} » sert de sous-recette dans : ${r.childLinks.map((l) => l.parent.name).join(", ")}. Retire-la d'abord.`);
       }
+      const consequences = deletionImpactText(await recipeDeletionImpact([a.id]));
       await runAction(() => deleteRecipes([a.id]));
-      return text({ supprimee: r.name });
+      return text({ supprimee: r.name, ...(consequences ? { consequences } : {}) });
     },
   },
 ];

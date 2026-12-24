@@ -18,7 +18,7 @@ export function OrderReminder({ jour, rappels, peutCommander }: { jour: number; 
         <h2 style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <BellRing size={17} /> À commander aujourd&apos;hui ({JOURS[jour - 1].nom})
           {reste === 0 && <small style={{ color: "var(--muted)", fontWeight: 400 }}> · tout est commandé</small>}
-          <Help title="À commander aujourd'hui" example="France Frais : commande le lundi, mercredi et vendredi, livre le mardi, jeudi et samedi.">
+          <Help title="À commander aujourd'hui" example="Crèmerie du Port : commande le lundi, mercredi et vendredi, livre le mardi, jeudi et samedi.">
             Les fournisseurs dont c&apos;est le jour de commande. Règle ces jours sur la fiche du fournisseur (« Modifier »,
             puis « Jours de commande » et « Jours de livraison »). Une fois la commande passée dans RecipeLog le jour même, le
             fournisseur est coché « Commandé ». Le rappel revient tout seul au prochain jour de commande.

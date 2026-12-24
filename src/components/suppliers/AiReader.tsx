@@ -267,7 +267,7 @@ function Choisir({
       <label style={{ display: "grid", gap: 4 }}>
         <span className="fl-label" style={{ display: "flex", alignItems: "center", gap: 4 }}>
           Fichier
-          <Help title={type === "facture" ? "Quel fichier envoyer ?" : "Quels fichiers sont lus ?"} example={type === "facture" ? "Le PDF reçu par e-mail de Ribera, ou une photo bien droite de la facture papier." : "Le tableau Excel « tarifs-novembre.xlsx » envoyé par Choframa."}>
+          <Help title={type === "facture" ? "Quel fichier envoyer ?" : "Quels fichiers sont lus ?"} example={type === "facture" ? "Le PDF reçu par e-mail de ton primeur, ou une photo bien droite de la facture papier." : "Le tableau Excel « tarifs-novembre.xlsx » envoyé par ton chocolatier."}>
             {type === "facture"
               ? "Un PDF ou une photo (JPG, PNG, WebP), 10 Mo au plus. Une photo nette, à plat et bien éclairée se lit mieux. Le fichier est joint à la facture une fois enregistrée."
               : "Excel (.xlsx) et CSV : le site lit les colonnes lui-même, sans IA. PDF et photo : lus par l'IA, comme une facture. Un vieux fichier .xls doit d'abord être réenregistré en .xlsx."}
@@ -483,11 +483,14 @@ function NumInput({ value, onChange, label, placeholder, negatif }: { value: num
   );
 }
 
+/** Sur un avoir, on tape « 3 » et le site garde « -3 » (pas de signe « moins » sur le clavier du téléphone). */
+const signe = (v: number | null, avoir: boolean) => (avoir && v != null ? -Math.abs(v) : v);
+
 /** Une ligne à relire. memo : taper dans une ligne ne redessine pas les centaines d'autres. */
 const LigneVerif = memo(function LigneVerif({
-  l, trouve, proposition, article, nouvelArticle, facture, onChange, onRetirer,
+  l, trouve, proposition, article, nouvelArticle, facture, avoir, onChange, onRetirer,
 }: {
-  l: LigneEcran; trouve: Trouve | null; proposition: Trouve | null; article: string; nouvelArticle: boolean; facture: boolean;
+  l: LigneEcran; trouve: Trouve | null; proposition: Trouve | null; article: string; nouvelArticle: boolean; facture: boolean; avoir: boolean;
   onChange: (uid: number, p: Partial<LigneEcran>) => void; onRetirer: (uid: number) => void;
 }) {
   const uid = l.uid!;
@@ -512,7 +515,7 @@ const LigneVerif = memo(function LigneVerif({
           <input className="fl-input" aria-label="Article" list="ia-articles" value={article} placeholder="comme le produit" onChange={(e) => ligne({ article: e.target.value || null, articleChoisi: true })} />
         </label>
         <label><span>Réf.</span><input className="fl-input" aria-label="Référence" value={l.reference ?? ""} onChange={(e) => ligne({ reference: e.target.value || null })} /></label>
-        {facture && <label><span>Quantité</span><NumInput label="Quantité" negatif value={l.quantite} onChange={(v) => ligne({ quantite: v })} /></label>}
+        {facture && <label><span>Quantité</span><NumInput label="Quantité" negatif value={l.quantite} onChange={(v) => ligne({ quantite: signe(v, avoir) })} /></label>}
         <label><span>Contenance</span><NumInput label="Contenance" value={l.contenance} placeholder="1" onChange={(v) => ligne({ contenance: v })} /></label>
         <label>
           <span>Unité</span>
@@ -522,7 +525,7 @@ const LigneVerif = memo(function LigneVerif({
         </label>
         <label><span>Prix colis</span><NumInput label="Prix du colis" value={l.prixColis} onChange={(v) => ligne({ prixColis: v })} /></label>
         <label><span>Prix /{l.unite}</span><NumInput label="Prix à l'unité" value={l.prixUnitaire} onChange={(v) => ligne({ prixUnitaire: v })} /></label>
-        {facture && <label><span>Montant</span><NumInput label="Montant de la ligne" negatif value={l.montant} onChange={(v) => ligne({ montant: v })} /></label>}
+        {facture && <label><span>Montant</span><NumInput label="Montant de la ligne" negatif value={l.montant} onChange={(v) => ligne({ montant: signe(v, avoir) })} /></label>}
       </div>
       <div className="ia-ligne-bas">
         <span className="ia-pu">{pu != null ? `= ${prixTxt(pu, l.unite)}` : "Prix manquant : la ligne sera ignorée"}</span>
@@ -566,7 +569,7 @@ function Verifier({
   type: TypeLecture; initial: DocumentLu; modele: string | null; secours: boolean; fournisseurFixe?: Fournisseur; fournisseurs: string[];
   onRetour: () => void; onEnregistrer: (doc: DocumentLu, remplacer: boolean, note: string, nouveauFournisseur: boolean) => Promise<string | null>;
 }) {
-  // « RIBERA ET FILS SAS » lu sur la facture : on reprend tout de suite « Ribera et Fils », déjà enregistré.
+  // « PRIMEURS DU MARCHE SAS » lu sur la facture : on reprend tout de suite « Primeurs du Marché », déjà enregistré.
   const fournisseurLu = initial.fournisseur;
   const [doc, setDoc] = useState<Omit<DocumentLu, "lignes"> & { lignes: LigneEcran[] }>(() => ({
     ...initial,
@@ -584,6 +587,13 @@ function Verifier({
   const [note, setNote] = useState(initial.remarque ?? "");
   const [occupe, setOccupe] = useState(false);
   const facture = type === "facture";
+  const [avoir, setAvoir] = useState(facture && ((initial.total ?? 0) < 0 || (initial.total == null && initial.lignes.length > 0 && initial.lignes.every((l) => (l.quantite ?? 0) < 0))));
+  /** Coche ou décoche « C'est un avoir » : tous les montants et quantités changent de sens. */
+  const changerAvoir = (oui: boolean) => {
+    const sens = (v: number | null) => (v == null ? null : oui ? -Math.abs(v) : Math.abs(v));
+    setAvoir(oui);
+    setDoc((d) => ({ ...d, total: sens(d.total), lignes: d.lignes.map((l) => ({ ...l, quantite: sens(l.quantite), montant: sens(l.montant) })) }));
+  };
 
   useEffect(() => {
     const nom = doc.fournisseur ?? "";
@@ -639,7 +649,7 @@ function Verifier({
   );
   const visibles = filtrees.slice(0, limite);
   const somme = doc.lignes.reduce((s, l) => s + (montantLigne(l) ?? 0), 0);
-  const ecart = facture && doc.total != null && somme > 0 && Math.abs(somme - doc.total) > Math.max(0.05, doc.total * 0.005);
+  const ecart = facture && doc.total != null && somme !== 0 && Math.abs(somme - doc.total) > Math.max(0.05, Math.abs(doc.total) * 0.005);
   const sansPrix = doc.lignes.filter((l) => l.produit.trim() && prixALUnite(l) == null).length;
   const doute = erreur?.includes("déjà enregistrée");
   const ressemble = erreur?.includes("ressemble à");
@@ -673,7 +683,7 @@ function Verifier({
         <label>
           <span className="fl-label" style={{ display: "flex", gap: 4, alignItems: "center" }}>
             Fournisseur
-            <Help title="Fournisseur" example="« RIBERA ET FILS SAS » lu sur la facture → « Ribera et Fils », déjà enregistré.">
+            <Help title="Fournisseur" example="« PRIMEURS DU MARCHE SAS » lu sur la facture → « Primeurs du Marché », déjà enregistré.">
               Le nom écrit en haut de la facture. S&apos;il ressemble à un fournisseur déjà dans RecipeLog (majuscules, accents, « SAS »,
               « SARL » mis à part), c&apos;est lui qui est repris et la facture lui est ajoutée ; sinon il est créé.
             </Help>
@@ -717,8 +727,18 @@ function Verifier({
                 Total HT (€)
                 <Help title="Total HT">Le total hors taxe écrit sur la facture. Le site le compare à la somme des lignes pour repérer un oubli.</Help>
               </span>
-              <NumInput label="Total HT" negatif value={doc.total} onChange={(v) => setDoc({ ...doc, total: v })} />
+              <NumInput label="Total HT" negatif value={doc.total} onChange={(v) => setDoc({ ...doc, total: signe(v, avoir) })} />
             </label>
+            <span style={{ display: "flex", gap: 8, alignItems: "center", alignSelf: "end", minHeight: 44 }}>
+              <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input type="checkbox" checked={avoir} onChange={(e) => changerAvoir(e.target.checked)} />
+                C&apos;est un avoir
+              </label>
+              <Help title="Avoir">
+                Un avoir, c&apos;est l&apos;inverse d&apos;une facture : le fournisseur te rend de l&apos;argent. Coche la case : les quantités, les
+                montants et le total sont comptés en moins. Tape les nombres normalement, le signe « moins » se met tout seul.
+              </Help>
+            </span>
           </>
         )}
       </div>
@@ -812,6 +832,7 @@ function Verifier({
             article={x.article}
             nouvelArticle={x.nouvelArticle}
             facture={facture}
+            avoir={avoir}
             onChange={ligne}
             onRetirer={retirer}
           />

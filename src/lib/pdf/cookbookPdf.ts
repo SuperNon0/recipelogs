@@ -28,7 +28,9 @@ export async function loadCookbookEntries(cookbook: CookbookDetail): Promise<Coo
           const entry = r.data;
           return entry.linkMode === "snapshot" && entry.snapshotData
             ? (entry.snapshotData as unknown as NonNullable<RecipeSnapshot>)
-            : buildRecipeSnapshot(entry.recipeId);
+            : entry.recipeId == null
+              ? null
+              : buildRecipeSnapshot(entry.recipeId);
         }),
       )),
     );

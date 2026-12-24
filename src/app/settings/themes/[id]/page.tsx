@@ -4,6 +4,7 @@ import { getPdfTheme } from "@/lib/pdfThemes";
 import { prisma } from "@/lib/prisma";
 import { allPdfFontsHref } from "@/lib/pdf/theme";
 import { requirePage } from "@/lib/auth/guard";
+import { visibleRecipeWhere } from "@/lib/auth/visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export default async function ThemeEditPage({ params }: { params: Promise<{ id: 
   if (!Number.isInteger(themeId)) notFound();
   const [theme, recipes] = await Promise.all([
     getPdfTheme(themeId),
-    prisma.recipe.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" }, take: 500 }),
+    prisma.recipe.findMany({ where: await visibleRecipeWhere(), select: { id: true, name: true }, orderBy: { name: "asc" }, take: 500 }),
   ]);
   if (!theme) notFound();
   // `key` : repart de l'état enregistré après un « Revenir à l'original ».

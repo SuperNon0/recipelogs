@@ -102,6 +102,7 @@ import {
   type FontKey,
 } from "@/lib/pdf/theme";
 import { demander } from "@/components/ui/demander";
+import { useQuitterSansPerdre } from "@/components/ui/quitterSansPerdre";
 
 type Props = {
   theme: {
@@ -134,12 +135,7 @@ export function ThemeEditor({ theme, recipes }: Props) {
   const dirty = JSON.stringify([name, description, format, c]) !== savedKey;
 
   // Prévient avant de quitter la page avec des modifications non enregistrées.
-  useEffect(() => {
-    if (!dirty) return;
-    const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", onLeave);
-    return () => window.removeEventListener("beforeunload", onLeave);
-  }, [dirty]);
+  useQuitterSansPerdre(dirty, "Ce thème n'est pas enregistré.");
 
   const set = <K extends keyof CookbookTheme>(k: K, v: CookbookTheme[K]) => setC((p) => ({ ...p, [k]: v }));
 
@@ -420,7 +416,7 @@ export function ThemeEditor({ theme, recipes }: Props) {
               label="Texte du pied de page (facultatif)"
               help={{ title: "Texte du pied de page", text: "Répété en bas de chaque page. Un cahier qui a son propre pied de page garde le sien." }}
             >
-              <input className="fl-input" value={c.footerText} maxLength={200} onChange={(e) => set("footerText", e.target.value)} placeholder="Ex. Noë, 2026" />
+              <input className="fl-input" value={c.footerText} maxLength={200} onChange={(e) => set("footerText", e.target.value)} placeholder="Ex. Pâtisserie des Halles, 2026" />
             </Field>
             {c.footerText.trim() && (
               <VisualChoice

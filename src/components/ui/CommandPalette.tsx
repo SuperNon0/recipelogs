@@ -24,6 +24,7 @@ import {
 import { STOP } from "./Menu";
 import { useModule } from "@/components/auth/Permissions";
 import type { ModuleCle } from "@/lib/modules";
+import { peutQuitter } from "./quitterSansPerdre";
 
 /** Événement global pour ouvrir la recherche depuis n'importe quel bouton. */
 export const OPEN_SEARCH_EVENT = "recipelog:search";
@@ -173,7 +174,7 @@ export function CommandPalette() {
   const go = (it: Item | undefined) => {
     if (!it) return;
     close();
-    router.push(it.href);
+    void peutQuitter().then((oui) => oui && router.push(it.href));
   };
 
   useEffect(() => {

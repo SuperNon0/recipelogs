@@ -19,6 +19,8 @@ type Options = {
   titre?: string;
   /** Texte du bouton qui confirme (par défaut « Confirmer »). */
   ok?: string;
+  /** Texte du bouton qui renonce (par défaut « Annuler »). */
+  annuler?: string;
   /** Bouton rouge : suppression, action qu'on ne peut pas défaire. */
   danger?: boolean;
 };
@@ -69,7 +71,7 @@ export function demander(texte: string, options: Options = {}): Promise<boolean>
               {options.ok ?? (danger ? "Oui, continuer" : "Confirmer")}
             </button>
             <button type="button" className="fl-btn fl-btn-secondary" onClick={() => fin(false)}>
-              Annuler
+              {options.annuler ?? "Annuler"}
             </button>
           </div>
         </ModalOverlay>

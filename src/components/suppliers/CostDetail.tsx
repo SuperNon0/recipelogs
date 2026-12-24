@@ -18,7 +18,7 @@ const SHOWN = 6;
 
 /**
  * Coût ingrédient par ingrédient, avec le produit dont vient le prix
- * (« Guanaja 70 % · Choframa »). Toucher un ingrédient propose tous ses
+ * (« Fèves 70 % · Chocolats du Port »). Toucher un ingrédient propose tous ses
  * produits, chez tous les fournisseurs, avec ce qu'ils coûtent dans la recette.
  */
 export function CostDetail({ lines }: { lines: AdjIngredient[] }) {

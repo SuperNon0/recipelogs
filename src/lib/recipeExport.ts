@@ -59,7 +59,7 @@ const INCLUDE = {
  * plusieurs niveaux plus bas), les sous-recettes d'abord. visible = recettes que le
  * visiteur a le droit de voir (rôle limité à certaines catégories).
  */
-export async function exportRecipes(ids: number[], opts: { sousRecettes: boolean; visible: Prisma.RecipeWhereInput }): Promise<ExportRecipe[]> {
+export async function exportRecipes(ids: number[], opts: { sousRecettes: boolean; visible: Prisma.RecipeWhereInput; prix: boolean }): Promise<ExportRecipe[]> {
   const voulues = new Set(ids);
   if (opts.sousRecettes) {
     let aVoir = [...voulues];
@@ -111,9 +111,9 @@ export async function exportRecipes(ids: number[], opts: { sousRecettes: boolean
     rating: r.rating,
     yield_count: r.yieldCount,
     yield_label: r.yieldLabel,
-    sale_coef: r.saleCoef != null ? Number(r.saleCoef) : null,
-    sale_price: r.salePrice != null ? Number(r.salePrice) : null,
-    sale_vat: r.saleVat != null ? Number(r.saleVat) : null,
+    sale_coef: opts.prix && r.saleCoef != null ? Number(r.saleCoef) : null,
+    sale_price: opts.prix && r.salePrice != null ? Number(r.salePrice) : null,
+    sale_vat: opts.prix && r.saleVat != null ? Number(r.saleVat) : null,
     mold: r.mold ?? null,
     sub_recipes: r.parentLinks.map((l) => {
       const p = l.pivotIngredientId != null ? l.child.ingredients.findIndex((i) => i.id === l.pivotIngredientId) : -1;

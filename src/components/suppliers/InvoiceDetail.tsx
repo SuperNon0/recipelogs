@@ -70,7 +70,7 @@ export function InvoiceDetail({ order }: { order: Order }) {
           </span>
         )}
         <p className="sub">
-          {order.manual ? "Prix tapé à la main le" : "Facture du"} {new Date(order.date).toLocaleDateString("fr-FR")}
+          {order.manual ? "Prix tapé à la main le" : (order.total ?? linesTotal ?? 0) < 0 ? "Avoir du" : "Facture du"} {new Date(order.date).toLocaleDateString("fr-FR")}
           {order.number ? ` · n° ${order.number}` : ""} · {order.lines.length} ligne{order.lines.length > 1 ? "s" : ""}
         </p>
       </div>

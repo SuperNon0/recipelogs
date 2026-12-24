@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Download } from "lucide-react";
-import { getCookbookDetail } from "@/lib/cookbooks";
+import { entryName, getCookbookDetail } from "@/lib/cookbooks";
 import { listPdfThemes } from "@/lib/pdfThemes";
 import { prisma } from "@/lib/prisma";
 import { recipeMass } from "@/lib/massAdjust";
@@ -42,13 +42,15 @@ export default async function CookbookDetailPage({
   const extra = new Map(
     (
       await prisma.recipe.findMany({
-        where: { id: { in: cookbook.entries.map((e) => e.recipe.id) } },
+        where: { id: { in: cookbook.entries.flatMap((e) => (e.recipe ? [e.recipe.id] : [])) } },
         select: { id: true, photoPath: true, ingredients: { select: { quantityG: true, quantityGMax: true, unit: true } } },
       })
     ).map((r) => [r.id, { photoPath: r.photoPath, massG: recipeMass(r.ingredients).avg }]),
   );
 
   const recipeCount = cookbook.entries.length;
+  // Copies figées dont la recette d'origine a été supprimée : dans le PDF, pas dans les courses.
+  const linkedCount = cookbook.entries.filter((e) => e.recipe).length;
 
   // Recettes et chapitres partagent le même ordre (position).
   const entries: Entry[] = [
@@ -58,11 +60,11 @@ export default async function CookbookDetailPage({
         type: "recipe",
         id: e.id,
         position: e.position,
-        recipeId: e.recipe.id,
-        recipeName: e.recipe.name,
-        photoPath: extra.get(e.recipe.id)?.photoPath ?? null,
-        linkedMassG: extra.get(e.recipe.id)?.massG ?? 0,
-        categories: e.recipe.categories.map((rc) => ({
+        recipeId: e.recipe?.id ?? null,
+        recipeName: entryName(e),
+        photoPath: (e.recipe && extra.get(e.recipe.id)?.photoPath) ?? null,
+        linkedMassG: (e.recipe && extra.get(e.recipe.id)?.massG) ?? 0,
+        categories: (e.recipe?.categories ?? []).map((rc) => ({
           name: rc.category.name,
           color: rc.category.color,
         })),
@@ -96,7 +98,7 @@ export default async function CookbookDetailPage({
       <div className="page-head">
         <h1 style={{ minWidth: 180 }}>{cookbook.name}</h1>
         <span className="desk-only">
-          <AddCookbookToShoppingListButton cookbookId={cookbookId} cookbookName={cookbook.name} recipeCount={recipeCount} />
+          <AddCookbookToShoppingListButton cookbookId={cookbookId} cookbookName={cookbook.name} recipeCount={linkedCount} />
         </span>
         {SHARE_ENABLED && (
           <ShareButton entityType="cookbook" entityId={cookbookId} existingToken={shareToken?.token ?? null} />
@@ -105,7 +107,7 @@ export default async function CookbookDetailPage({
           <Download size={16} /> <span className="desk-only">Télécharger le PDF</span>
           <span className="mob-only">PDF</span>
         </a>
-        <CookbookMoreButton id={cookbookId} name={cookbook.name} recipeCount={recipeCount} />
+        <CookbookMoreButton id={cookbookId} name={cookbook.name} recipeCount={linkedCount} />
         <p className="sub">
           {recipeCount} recette{recipeCount > 1 ? "s" : ""}
           {chapterCount > 0 ? ` · ${chapterCount} chapitre${chapterCount > 1 ? "s" : ""}` : ""} · {cookbook.format}

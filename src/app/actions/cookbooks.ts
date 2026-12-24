@@ -420,7 +420,8 @@ export async function refreshSnapshot(entryId: number, cookbookId: number) {
     where: { id: entryId, cookbookId },
     select: { recipeId: true, snapshotData: true },
   });
-  if (!entry) return;
+  // Recette d'origine supprimée : on garde la copie telle quelle.
+  if (!entry || entry.recipeId == null) return;
   // On garde le coefficient déjà appliqué (ex. recette figée à 800 g) au lieu
   // de revenir à la masse d'origine.
   const previous = entry.snapshotData as { multiplier?: number } | null;
@@ -441,8 +442,9 @@ export async function refreshSnapshot(entryId: number, cookbookId: number) {
 export async function convertToLinked(entryId: number, cookbookId: number) {
   await requireAccess("cookbooks.edit");
   await requireVisibleCookbook(cookbookId);
-  await prisma.cookbookRecipe.update({
-    where: { id: entryId, cookbookId },
+  await prisma.cookbookRecipe.updateMany({
+    // Sans recette d'origine, il n'y a rien à relier : la copie reste.
+    where: { id: entryId, cookbookId, recipeId: { not: null } },
     data: {
       linkMode: "linked",
       snapshotData: Prisma.JsonNull,

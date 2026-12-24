@@ -10,7 +10,7 @@
  *   change la recette (chocolat 64 % / 70 %, farine T45 / T55, sac 5 kg / 25 kg) ;
  * - `articleExistant` : « Fraises » ou « crème 35% » reprennent l'article déjà écrit
  *   « Fraise » / « Crème 35 % » ;
- * - `cleFournisseur` : « RIBERA ET FILS SAS » = « Ribera et Fils ».
+ * - `cleFournisseur` : « PRIMEURS DU MARCHE SAS » = « Primeurs du Marché ».
  * Sans base de données : utilisé à l'écran de vérification, au serveur et dans les tests.
  */
 import { articleKey } from "@/lib/suppliers";
@@ -214,7 +214,7 @@ export function articleExistant(article: string | null | undefined, existants: r
   return existants.find((a) => cleArticle(a) === cle) ?? null;
 }
 
-/** « RIBERA SAS » et « Ribera » : même nom une fois retirés la casse, les accents, la ponctuation et la forme de société. */
+/** « PRIMEURS DU MARCHE SAS » et « Primeurs du Marché » : même nom une fois retirés la casse, les accents, la ponctuation et la forme de société. */
 export function cleFournisseur(nom: string): string {
   return articleKey(nom)
     .replace(/[.,;:'’()&/-]+/g, " ")

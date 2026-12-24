@@ -547,12 +547,12 @@ function ReviewModal({
         <label className="ord-field">
           <span className="fl-label">
             Signature
-            <Help title="Signature" example="Maison Chanka">
+            <Help title="Signature" example="Pâtisserie des Halles">
               Le nom de ton entreprise, écrit à la fin du message (après « Merci ! ») et en haut du PDF. Tape-le une fois : il est
               gardé pour toutes les commandes suivantes, et tu peux le changer ici quand tu veux. Laisse vide pour ne rien signer.
             </Help>
           </span>
-          <input className="fl-input" value={signature} maxLength={200} placeholder="Maison Chanka" onChange={(e) => setSignature(e.target.value)} />
+          <input className="fl-input" value={signature} maxLength={200} placeholder="Pâtisserie des Halles" onChange={(e) => setSignature(e.target.value)} />
         </label>
         <label className="ord-field">
           <span className="fl-label">

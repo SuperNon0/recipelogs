@@ -57,7 +57,7 @@ export const ORDER_TOOLS: McpTool[] = [
       properties: {
         fournisseur_id: js.int("Id du fournisseur"),
         fournisseur: js.str("Ou son nom exact"),
-        signature: js.str("Nom de l'entreprise qui signe (« Maison Chanka »). Absent : celle des réglages ; donné : devient celle des prochaines commandes"),
+        signature: js.str("Nom de l'entreprise qui signe (« Pâtisserie des Halles »). Absent : celle des réglages ; donné : devient celle des prochaines commandes"),
         livraison: js.str("Livraison souhaitée, AAAA-MM-JJ (facultatif)"),
         remarque: js.str("Ajoutée à la fin du message"),
         lignes: {

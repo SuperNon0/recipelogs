@@ -65,21 +65,58 @@ export function devinerColonnes(entete: string[]): Colonnes {
 // Lignes de prix
 // ─────────────────────────────────────────────
 
-/** « 25 kg » → 25 kg ; « 500 g » → 0,5 kg ; « 75 cl » → 0,75 L ; « x 50 » → 50 pièces. */
-export function lireContenance(v: string): { valeur: number; unite: PriceUnit | null } | null {
-  const t = sansAccents(v).replace(/\s+/g, "");
-  const m = t.match(/^(?:x)?(\d+(?:[.,]\d+)?)(kg|g|l|cl|ml|pc|pce|pces|pieces?|u|x)?/) ?? t.match(/^x(\d+)/);
-  if (!m) return null;
-  const n = nombre(m[1]);
-  if (n == null || n <= 0) return null;
-  const u = m[2] ?? (t.startsWith("x") ? "x" : "");
-  if (u === "g") return { valeur: n / 1000, unite: "kg" };
-  if (u === "kg") return { valeur: n, unite: "kg" };
-  if (u === "cl") return { valeur: n / 100, unite: "L" };
-  if (u === "ml") return { valeur: n / 1000, unite: "L" };
-  if (u === "l") return { valeur: n, unite: "L" };
-  if (u) return { valeur: n, unite: "pièce" };
-  return { valeur: n, unite: null };
+/** Morceau « 2,5 kg » d'un conditionnement écrit sans espaces. */
+const MORCEAU = /(\d+(?:[.,]\d+)?)(?:(kg|kilos?|grs?|g|cl|ml|litres?|lt|l|pieces?|pces?|pcs?|unites?|u)(?![a-wyz]))?/y;
+
+const MESURES: Record<string, { unite: PriceUnit; facteur: number }> = {
+  kg: { unite: "kg", facteur: 1 },
+  g: { unite: "kg", facteur: 0.001 },
+  l: { unite: "L", facteur: 1 },
+  cl: { unite: "L", facteur: 0.01 },
+  ml: { unite: "L", facteur: 0.001 },
+};
+const abrege = (u: string) => (/^kilo/.test(u) ? "kg" : /^gr/.test(u) ? "g" : /^l(t|itres?)$/.test(u) ? "l" : u);
+
+export type Contenance = {
+  valeur: number;
+  unite: PriceUnit | null;
+  /** Nombre de pièces dans le colis quand il est écrit (« 5 x 2 kg » → 5). */
+  pieces?: number;
+};
+
+/**
+ * « 25 kg » → 25 kg ; « 500 g » → 0,5 kg ; « 75 cl » → 0,75 L ; « x 50 » → 50 pièces ;
+ * « 5 x 2 kg » → 10 kg (5 pièces) ; « 24 x 33 cl » → 7,92 L (24 pièces).
+ */
+export function lireContenance(v: string): Contenance | null {
+  const t = sansAccents(v).replace(/\s+/g, "").replace(/[×*]/g, "x");
+  const avantX = t.startsWith("x");
+  let i = avantX ? 1 : 0;
+  const parts: { n: number; u: string | null }[] = [];
+  for (;;) {
+    MORCEAU.lastIndex = i;
+    const m = MORCEAU.exec(t);
+    if (!m) break;
+    const n = nombre(m[1]);
+    if (n == null || n <= 0) return null;
+    parts.push({ n, u: m[2] ? abrege(m[2]) : null });
+    i = MORCEAU.lastIndex;
+    // « 5x2kg » : on continue après le « x », sauf « 50 x » tout seul.
+    if (t[i] === "x" && /\d/.test(t[i + 1] ?? "")) i++;
+    else break;
+  }
+  // « 40 x 60 cm » : des dimensions, pas une contenance.
+  if (!parts.length || /^[cm]m/.test(t.slice(i))) return null;
+  const arrondi = (x: number) => Math.round(x * 10_000) / 10_000;
+  const mesures = parts.filter((p) => p.u && MESURES[p.u]);
+  if (mesures.length > 1) return null;
+  const autres = parts.filter((p) => !mesures.includes(p)).reduce((x, p) => x * p.n, 1);
+  if (mesures.length === 1) {
+    const { unite, facteur } = MESURES[mesures[0].u!];
+    return { valeur: arrondi(autres * mesures[0].n * facteur), unite, ...(parts.length > 1 ? { pieces: arrondi(autres) } : {}) };
+  }
+  const enPieces = avantX || t[i] === "x" || parts.length > 1 || parts.some((p) => p.u);
+  return { valeur: arrondi(autres), unite: enPieces ? "pièce" : null };
 }
 
 function uniteTexte(v: string): PriceUnit | null {
@@ -102,18 +139,21 @@ export function lignesDepuisTableau(lignes: string[][], entete: number, col: Col
     if (!produit || (prix == null && prixColis == null)) continue;
     const cont = cell(l, "contenance") ? lireContenance(cell(l, "contenance")) : null;
     const unite = uniteTexte(cell(l, "unite")) ?? cont?.unite ?? uniteParDefaut;
+    // Prix à la pièce mais colis écrit en kilos ou en litres (« 5 x 2 kg », « 25 kg ») : le
+    // colis se compte alors en pièces, et la ligne est à regarder.
+    const melange = unite === "pièce" && cont != null && (cont.unite === "kg" || cont.unite === "L");
     res.push({
       produit: produit.slice(0, 200),
       reference: cell(l, "reference").slice(0, 100) || null,
       article: null,
       famille: cell(l, "famille").slice(0, 100) || null,
       quantite: null,
-      contenance: cont?.valeur ?? null,
+      contenance: melange ? (cont.pieces ?? null) : (cont?.valeur ?? null),
       unite,
       prixUnitaire: prix,
       prixColis,
       montant: null,
-      aVerifier: null,
+      aVerifier: melange ? `Prix à la pièce, mais colis écrit « ${cell(l, "contenance").slice(0, 40)} » : vérifie l'unité et la contenance` : null,
     });
   }
   return res;
