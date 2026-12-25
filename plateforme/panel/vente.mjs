@@ -59,7 +59,7 @@ const MAX_FORMULES = 12;
 export const OPTIONS = [
   { id: "claude", nom: "Claude", prix: null, texte: "Claude branché sur votre RecipeLog, avec votre propre abonnement Claude.", visible: false, modules: ["mcp"], ajoute: {} },
   { id: "lectures", nom: "50 lectures IA de plus", prix: null, texte: "50 documents de plus lus par IA chaque mois.", visible: false, modules: ["ia"], ajoute: { lectures: 50 } },
-  { id: "compte", nom: "Un compte de plus", prix: null, texte: "Une personne de plus dans votre équipe.", visible: false, modules: ["utilisateurs"], ajoute: { comptes: 1 } },
+  { id: "compte", nom: "Compte en plus", prix: null, texte: "Une personne de plus dans votre équipe.", visible: false, modules: ["utilisateurs"], ajoute: { comptes: 1 } },
 ];
 const MAX_OPTIONS = 12;
 /** Ce qu'une option peut ajouter : les nombres, pas les cases. */

@@ -1623,7 +1623,7 @@ function exceptionsDe(nom) {
 /** Ce que le client a sans ses options : ce que montrent les cases de l'onglet Modules. */
 const sansOptions = (fiche) => fiche.sansOptions ?? { modules: fiche.modules, limites: fiche.limites };
 const nomOption = (o) => (o.nb > 1 ? `${o.nb} × ${o.nom}` : o.nom);
-/** « avec Claude, 2 × Un compte de plus » ; "" = aucune option. */
+/** « avec Claude, 2 × Compte en plus » ; "" = aucune option. */
 const enPlusDe = (nom) => {
   const l = DROITS?.clients[nom]?.options ?? [];
   return l.length ? `avec ${l.map(nomOption).join(", ")}` : "";
@@ -2777,7 +2777,7 @@ function afficherQuiAQuoi() {
   const etat = (c) => (c.suspendu ? "en pause" : fiche(c).facture.etat === "lecture" ? "lecture seule" : fiche(c).facture.etat === "essai" ? `essai jusqu'au ${dateFr(c.essaiFin)}` : "");
   $("#qui-a-quoi").innerHTML = `<div class="kv">
       <div><span class="lbl-mono">Par mois</span><b>${parMois(total)}</b><small>${sansPrix.length ? `sans compter ${e(sansPrix.map((c) => c.nom).join(", "))} : prix à fixer` : `${payants.length} client${s(payants.length)}`}</small></div>
-      <div><span class="lbl-mono">Clients</span><b>${payants.length}</b><small>qui paient</small></div>
+      <div><span class="lbl-mono">Clients</span><b>${payants.length}</b><small>hors essais</small></div>
       <div><span class="lbl-mono">Essais</span><b>${essais.length}</b><small>en cours</small></div>
       <div><span class="lbl-mono">Arrêtés</span><b>${arretes.length}</b><small>pause ou lecture seule, pas comptés</small></div></div>
     <div class="tableau-sante"><table><thead><tr><th>Formule</th><th>Clients</th><th>Essais</th><th>Par mois</th></tr></thead><tbody>${formules.join("")}${options.join("")}</tbody>
