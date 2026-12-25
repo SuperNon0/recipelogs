@@ -160,8 +160,10 @@ export async function addCookbookRecipesToList(
     select: { recipeId: true },
   });
 
-  if (entries.length === 0) {
-    return { ok: false, error: "Ce cahier ne contient aucune recette." };
+  // Copie figée d'une recette supprimée : plus de recette à suivre dans une liste de courses.
+  const recipeIds = [...new Set(entries.flatMap((e) => (e.recipeId == null ? [] : [e.recipeId])))];
+  if (recipeIds.length === 0) {
+    return { ok: false, error: entries.length ? "Les recettes de ce cahier ont été supprimées : il ne reste que leurs copies." : "Ce cahier ne contient aucune recette." };
   }
 
   let listId: number;
@@ -177,8 +179,6 @@ export async function addCookbookRecipesToList(
     });
     listId = list.id;
   }
-
-  const recipeIds = [...new Set(entries.map((e) => e.recipeId))];
 
   for (const recipeId of recipeIds) {
     await prisma.shoppingListRecipe.upsert({

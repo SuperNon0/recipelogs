@@ -27,7 +27,7 @@ import { RecipePdfDialog, type PdfThemeOption } from "@/components/RecipePdfDial
 import { LinkVariantDialog, NewVariantDialog, VariantsDialog } from "./Variants";
 import type { VariantFamily } from "@/lib/variants";
 import { ProductionDialog } from "@/components/ProductionDialog";
-import { deleteRecipe, deleteRecipes, duplicateRecipe, toggleFavorite } from "@/app/actions/recipes";
+import { deleteRecipe, deleteRecipes, duplicateRecipe, recipeDeletionNote, toggleFavorite } from "@/app/actions/recipes";
 import { assignRecipesToFolder } from "@/app/actions/settings";
 import { formatG } from "@/lib/format";
 import { useCan, useModule } from "@/components/auth/Permissions";
@@ -105,7 +105,9 @@ export function useRecipeMenu(r: RecipeMenuTarget, opts: { onPage?: boolean; var
       const nv = opts.variants ? opts.variants.members.length - 1 : (r.variantCount ?? 0);
       const isRoot = opts.variants ? opts.variants.rootId === r.id : true;
       const variantNote = nv > 0 && isRoot ? "\n\nSes variantes restent reliées : la plus ancienne devient la version principale." : "";
-      if (!await demander(`Supprimer définitivement « ${r.name} » ?${variantNote}\n\nCette action est irréversible.`)) return;
+      // Sans réponse (réseau), la fenêtre s'ouvre quand même, sans ce détail.
+      const note = await recipeDeletionNote([r.id]).catch(() => "");
+      if (!await demander(`Supprimer définitivement « ${r.name} » ?${variantNote}${note ? `\n\n${note}` : ""}\n\nCette action est irréversible.`)) return;
       startTransition(async () => {
         const res = opts.onPage ? await deleteRecipe(r.id) : await deleteRecipes([r.id]);
         if (res && !res.ok) return prevenir(res.error);

@@ -31,7 +31,31 @@ describe("mercuriale CSV", () => {
     expect(lireContenance("75cl")).toEqual({ valeur: 0.75, unite: "L" });
     expect(lireContenance("x 250")).toEqual({ valeur: 250, unite: "pièce" });
     expect(lireContenance("12")).toEqual({ valeur: 12, unite: null });
+    expect(lireContenance("50 x")).toEqual({ valeur: 50, unite: "pièce" });
+    expect(lireContenance("5 lots")).toEqual({ valeur: 5, unite: null });
+    expect(lireContenance("2 litres")).toEqual({ valeur: 2, unite: "L" });
     expect(lireContenance("-")).toBeNull();
+  });
+
+  it("multiplie « 5 x 2 kg »", () => {
+    expect(lireContenance("5 x 2 kg")).toEqual({ valeur: 10, unite: "kg", pieces: 5 });
+    expect(lireContenance("5X2KG")).toEqual({ valeur: 10, unite: "kg", pieces: 5 });
+    expect(lireContenance("6 × 1 L")).toEqual({ valeur: 6, unite: "L", pieces: 6 });
+    expect(lireContenance("12 x 100 g")).toEqual({ valeur: 1.2, unite: "kg", pieces: 12 });
+    expect(lireContenance("4 x 6 x 33 cl")).toEqual({ valeur: 7.92, unite: "L", pieces: 24 });
+    expect(lireContenance("2,5 kg x 4")).toEqual({ valeur: 10, unite: "kg", pieces: 4 });
+    expect(lireContenance("6 x 4")).toEqual({ valeur: 24, unite: "pièce" });
+    expect(lireContenance("40 x 60 cm")).toBeNull();
+  });
+
+  it("signale un prix à la pièce avec un colis en kilos", () => {
+    const col = { produit: 0, contenance: 1, prix: 2, unite: 3 };
+    const l = lignesDepuisTableau([["Produit", "Cond", "Prix", "Unité"], ["Beurre", "5 x 2 kg", "19", "pièce"], ["Farine", "25 kg", "0,80", "kg"], ["Sucre", "25 kg", "20", "sac"]], 0, col);
+    expect(l[0]).toMatchObject({ contenance: 5, unite: "pièce" });
+    expect(l[0].aVerifier).toContain("5 x 2 kg");
+    expect(l[1]).toMatchObject({ contenance: 25, unite: "kg", aVerifier: null });
+    expect(l[2]).toMatchObject({ contenance: null, unite: "pièce" });
+    expect(l[2].aVerifier).toBeTruthy();
   });
 });
 

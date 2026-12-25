@@ -77,7 +77,7 @@ const frDate = (iso: string) => {
 /** Texte à coller dans un message au commercial. */
 export function orderText(o: {
   supplier: string;
-  /** Nom de l'entreprise qui signe le message (« Maison Chanka »). */
+  /** Nom de l'entreprise qui signe le message (« Pâtisserie des Halles »). */
   signature?: string | null;
   deliveryDate?: string | null;
   note?: string | null;

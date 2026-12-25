@@ -23,7 +23,7 @@ export function IngredientProducts({ choice }: { choice: ProductChoice | null })
       <div className="sect-title" style={{ marginTop: 8 }}>
         <h2>
           Produits des fournisseurs
-          <Help title="Produits des fournisseurs" example="Chocolat noir : Guanaja 70 % chez Choframa, pistoles 64 % chez Metro. Tu choisis lequel compte dans tes recettes.">
+          <Help title="Produits des fournisseurs" example="Chocolat noir : fèves 70 % chez ton chocolatier, pistoles 64 % chez Metro. Tu choisis lequel compte dans tes recettes.">
             Les produits achetés (d&apos;après tes factures) qui correspondent à cet ingrédient. Celui que tu
             choisis donne le prix d&apos;achat utilisé dans le coût de toutes les recettes, et le suit à chaque
             nouvelle facture. Relie un produit depuis « Comparer les prix » en touchant son prix.

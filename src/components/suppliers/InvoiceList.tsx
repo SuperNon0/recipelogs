@@ -21,7 +21,7 @@ export function InvoiceList({ orders, showSupplier = true }: { orders: PurchaseO
               {o.hasFile && <Paperclip size={13} style={{ color: "var(--muted)", flex: "none" }} aria-label="Fichier joint" />}
             </b>
             <small>
-              {[showSupplier ? new Date(o.date).toLocaleDateString("fr-FR") : null, o.number ? `n° ${o.number}` : null, `${o.lines} ligne${o.lines > 1 ? "s" : ""}`]
+              {[o.total != null && o.total < 0 ? "Avoir" : null, showSupplier ? new Date(o.date).toLocaleDateString("fr-FR") : null, o.number ? `n° ${o.number}` : null, `${o.lines} ligne${o.lines > 1 ? "s" : ""}`]
                 .filter(Boolean)
                 .join(" · ")}
             </small>

@@ -29,6 +29,7 @@ const PAGES_DE_SAISIE = /\/(new|edit|commande|import-[\w-]+)(\/|$)/;
  */
 export function doitRecharger(doc: Document, chemin: string): boolean {
   if (PAGES_DE_SAISIE.test(chemin)) return false;
+  if (doc.documentElement?.dataset?.saisie) return false; // saisie pas enregistrée (quitterSansPerdre.ts)
   if (doc.querySelector('[aria-modal="true"], [role="dialog"], [role="menu"], .modal-veil, .sheet-veil, .voile, .lab')) return false;
   const champ = doc.activeElement as HTMLElement | null;
   if (champ && champ.matches("input, textarea, select, [contenteditable='true']")) return false;

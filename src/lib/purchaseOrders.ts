@@ -657,6 +657,8 @@ export async function supplierDeletionInfo(id: number) {
   return {
     name: s.name,
     products: s._count.products,
+    /** Commandes passées à ce fournisseur (page Commandes) : effacées avec lui. */
+    supplierOrders: await prisma.supplierOrder.count({ where: { supplierId: id } }),
     invoices: invoices.length,
     files: invoices.filter((o) => o.filePath).length,
     manualPrices: s.orders.length - invoices.length,
@@ -666,7 +668,7 @@ export async function supplierDeletionInfo(id: number) {
 }
 
 /**
- * Supprime un fournisseur avec ses produits, ses factures et leurs prix. Les
+ * Supprime un fournisseur avec ses produits, ses factures, leurs prix et ses commandes. Les
  * ingrédients des recettes qui suivaient un de ses produits gardent leur
  * dernier prix (comme un prix tapé à la main). Renvoie les fichiers joints à effacer.
  */
@@ -903,7 +905,9 @@ export async function updatePriceLine(lineId: number, input: { price?: number; q
       data.lineTotal = null;
     }
     if (input.quantity !== undefined) {
-      data.quantity = input.quantity != null && input.quantity > 0 ? input.quantity : null;
+      if (input.quantity != null && !(Math.abs(input.quantity) <= 1_000_000)) throw new Error("Quantité invalide.");
+      // Négative : marchandise rendue, sur la ligne d'un avoir (jamais pour un prix tapé à la main).
+      data.quantity = input.quantity && (input.quantity > 0 || !l.order.manual) ? input.quantity : null;
       data.lineTotal = null;
     }
     await tx.purchaseOrderLine.update({ where: { id: lineId }, data });
@@ -956,7 +960,8 @@ export async function updatePurchaseOrder(
       data.number = number;
     }
     if (input.total !== undefined) {
-      if (input.total != null && (!(input.total >= 0) || input.total > 10_000_000)) throw new Error("Total invalide.");
+      // Négatif : un avoir (le fournisseur rend de l'argent).
+      if (input.total != null && !(Math.abs(input.total) <= 10_000_000)) throw new Error("Total invalide.");
       data.total = input.total;
     }
     if (input.note !== undefined) data.note = cleanText(input.note, 2000);

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getCookbookDetail, listCookbooks } from "@/lib/cookbooks";
+import { entryName, getCookbookDetail, listCookbooks } from "@/lib/cookbooks";
 import {
   addChapter,
   addMultipleRecipesToCookbook,
@@ -37,7 +37,7 @@ export const COOKBOOK_TOOLS: McpTool[] = [
     name: "voir_cahier",
     title: "Voir un cahier",
     description:
-      "Donne le contenu d'un cahier dans l'ordre : chapitres et recettes (entree_id sert à retirer une recette). Mode « lie » = suit la recette, « fige » = copie figée à une date.",
+      "Donne le contenu d'un cahier dans l'ordre : chapitres et recettes (entree_id sert à retirer une recette). Mode « lie » = suit la recette, « fige » = copie figée à une date (recette.id vide : la recette d'origine a été supprimée, seule la copie reste).",
     inputSchema: { type: "object", properties: cookbookIdJs, required: ["cahier_id"] },
     annotations: READ,
     run: async (args) => {
@@ -49,7 +49,7 @@ export const COOKBOOK_TOOLS: McpTool[] = [
           position: e.position,
           type: "recette",
           entree_id: e.id,
-          recette: { id: e.recipe.id, nom: e.recipe.name },
+          recette: { id: e.recipe?.id ?? null, nom: entryName(e) },
           mode: e.linkMode === "snapshot" ? "fige" : "lie",
         })),
       ].sort((x, y) => x.position - y.position);
@@ -127,11 +127,11 @@ export const COOKBOOK_TOOLS: McpTool[] = [
       const a = parseArgs(z.object({ cahier_id: id, entree_id: id }), args);
       const entry = await prisma.cookbookRecipe.findFirst({
         where: { id: a.entree_id, cookbookId: a.cahier_id },
-        select: { recipe: { select: { name: true } } },
+        select: { snapshotData: true, recipe: { select: { name: true } } },
       });
       if (!entry) throw new Error("cette entrée n'est pas dans ce cahier");
       await runAction(() => removeFromCookbook(a.entree_id, a.cahier_id));
-      return text({ retiree: entry.recipe.name });
+      return text({ retiree: entryName(entry) });
     },
   },
 

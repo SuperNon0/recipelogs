@@ -1,6 +1,7 @@
 "use server";
 
 import { requireAccess } from "@/lib/auth/guard";
+import { visibleRecipeWhere } from "@/lib/auth/visibility";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -8,13 +9,6 @@ import type { ActionResult } from "@/lib/actionResult";
 import { ensureIngredientBases } from "@/lib/ingredientBases";
 import { cleanAllergens } from "@/lib/allergens";
 import { isPriceUnit } from "@/lib/cost";
-import {
-  recipePdfSettingsSchema,
-  parseRecipePdfSettings,
-  DEFAULT_RECIPE_PDF_SETTINGS,
-  type RecipePdfSettings,
-} from "@/lib/pdf/theme";
-
 
 /** Couleur saisie, limitée au format hexadécimal (#abc ou #aabbcc). */
 function parseColor(raw: FormDataEntryValue | null): string {
@@ -48,33 +42,6 @@ async function relinkIngredients(
     SET name = ${toName}, ingredient_base_id = ${toId}
     WHERE LOWER(name) = LOWER(${fromName}) AND ingredient_base_id IS NULL
   `;
-}
-
-const RECIPE_PDF_KEY = "recipePdfSettings";
-
-export async function getRecipePdfSettings(): Promise<RecipePdfSettings> {
-  await requireAccess("read");
-  const row = await prisma.setting.findUnique({ where: { key: RECIPE_PDF_KEY } });
-  if (!row) return DEFAULT_RECIPE_PDF_SETTINGS;
-  return parseRecipePdfSettings(row.value);
-}
-
-export async function saveRecipePdfSettings(
-  raw: unknown,
-): Promise<ActionResult> {
-  await requireAccess("pdf.export");
-  const parsed = recipePdfSettingsSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { ok: false, error: "Réglages invalides." };
-  }
-  const value = parsed.data as unknown as Prisma.InputJsonValue;
-  await prisma.setting.upsert({
-    where: { key: RECIPE_PDF_KEY },
-    update: { value },
-    create: { key: RECIPE_PDF_KEY, value },
-  });
-  revalidatePath("/settings");
-  return { ok: true };
 }
 
 export async function createCategory(formData: FormData): Promise<ActionResult> {
@@ -513,7 +480,8 @@ export async function assignRecipesToFolder(
   }
 
   const result = await prisma.recipe.updateMany({
-    where: { id: { in: ids } },
+    // Rôle limité à certaines catégories : seulement les recettes qu'il voit.
+    where: { AND: [{ id: { in: ids } }, await visibleRecipeWhere()] },
     data: { folderId },
   });
 

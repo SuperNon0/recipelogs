@@ -1097,8 +1097,8 @@ function MultiplierCard({
         >
           Agrandit ou réduit toute la recette sans la modifier. Trois façons de le régler :
           <br />• <b>Coef.</b> : tu tapes le multiplicateur.
-          <br />• <b>Masse</b> : tu tapes la masse voulue des ingrédients
-          {hasSubRecipes ? " (hors sous-recettes)" : ""}.
+          <br />• <b>Masse</b> : tu tapes la masse totale voulue
+          {hasSubRecipes ? ", sous-recettes comprises (une sous-recette verrouillée garde sa quantité)" : ""}.
           <br />• <b>Pivot</b> : tu fixes la quantité d&apos;un ingrédient.
           {yieldInfo && (
             <>

@@ -21,6 +21,7 @@ import { copyRecipe } from "@/lib/recipeCopy";
 import { verifierRecettes } from "@/lib/limites";
 import { hasCycle } from "@/lib/subRecipes";
 import { matchPivotIngredient } from "@/lib/pivotIdentity";
+import { deletionImpactText, linkedEntriesWhere, recipeDeletionImpact } from "@/lib/recipeDeletion";
 
 /**
  * Vrai si le contenu des étapes est exploitable (pas vide après strip HTML).
@@ -392,12 +393,27 @@ async function prepareDeletion(ids: number[]): Promise<string | null> {
   return null;
 }
 
+/** Ce que la suppression change ailleurs (cahiers, courses, production, notes), en clair. "" : rien. */
+export async function recipeDeletionNote(ids: number[]): Promise<string> {
+  await requireAccess("recipes.delete");
+  const cleanIds = [...new Set(ids)].filter((n) => Number.isInteger(n) && n > 0).slice(0, 5000);
+  for (const id of cleanIds) await requireVisibleRecipe(id);
+  return cleanIds.length ? deletionImpactText(await recipeDeletionImpact(cleanIds), cleanIds.length) : "";
+}
+
+/**
+ * Supprime une recette. Les cahiers où elle est « liée » la perdent ; ceux où elle est
+ * « figée » gardent leur copie (la ligne reste, sans lien vers la recette).
+ */
 export async function deleteRecipe(id: number): Promise<{ ok: false; error: string } | void> {
   await requireAccess("recipes.delete");
   await requireVisibleRecipe(id);
   const error = await prepareDeletion([id]);
   if (error) return { ok: false, error };
-  await prisma.recipe.delete({ where: { id } });
+  await prisma.$transaction([
+    prisma.cookbookRecipe.deleteMany({ where: linkedEntriesWhere([id]) }),
+    prisma.recipe.delete({ where: { id } }),
+  ]);
   revalidatePath("/");
   revalidatePath("/favorites");
   redirect("/");
@@ -419,9 +435,10 @@ export async function deleteRecipes(
   }
   const error = await prepareDeletion(cleanIds);
   if (error) return { ok: false, error };
-  const { count } = await prisma.recipe.deleteMany({
-    where: { id: { in: cleanIds } },
-  });
+  const [, { count }] = await prisma.$transaction([
+    prisma.cookbookRecipe.deleteMany({ where: linkedEntriesWhere(cleanIds) }),
+    prisma.recipe.deleteMany({ where: { id: { in: cleanIds } } }),
+  ]);
   revalidatePath("/");
   revalidatePath("/favorites");
   return { ok: true, count };

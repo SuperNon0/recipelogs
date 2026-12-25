@@ -72,6 +72,7 @@ import { ThemeThumb } from "./ThemeThumb";
 import { CookbookPreview, useCookbookPreview } from "./CookbookPreview";
 import { DeleteCookbookButton } from "./DeleteCookbookButton";
 import { demander } from "@/components/ui/demander";
+import { useQuitterSansPerdre } from "@/components/ui/quitterSansPerdre";
 
 /** Thème PDF enregistré, proposé dans « Thème ». */
 export type CookbookThemeOption = {
@@ -150,12 +151,7 @@ export function CookbookConfigForm({
   const dirty = JSON.stringify([name, description, hasCover, hasToc, format, footer, theme]) !== savedKey;
 
   // Prévient avant de quitter la page avec des modifications non enregistrées.
-  useEffect(() => {
-    if (!dirty) return;
-    const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", onLeave);
-    return () => window.removeEventListener("beforeunload", onLeave);
-  }, [dirty]);
+  useQuitterSansPerdre(dirty, "La mise en page de ce cahier n'est pas enregistrée.");
 
   const preview = useCookbookPreview(cookbookId, {
     name,

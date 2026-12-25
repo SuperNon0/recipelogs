@@ -60,7 +60,8 @@ export type RecipeEntry = {
   type: "recipe";
   id: number;
   position: number;
-  recipeId: number;
+  /** Vide : la recette d'origine a été supprimée, seule la copie figée reste. */
+  recipeId: number | null;
   recipeName: string;
   photoPath: string | null;
   categories: { name: string; color: string }[];
@@ -266,7 +267,7 @@ export function CookbookEntriesTable({
       {dialog?.kind === "add" && (
         <AddRecipesToCookbookModal
           cookbookId={cookbookId}
-          existingRecipeIds={entries.filter((e): e is RecipeEntry => e.type === "recipe").map((e) => e.recipeId)}
+          existingRecipeIds={entries.flatMap((e) => (e.type === "recipe" && e.recipeId != null ? [e.recipeId] : []))}
           onClose={closeDialog}
         />
       )}
@@ -292,6 +293,10 @@ function LinkHelp() {
       <br />
       Menu de la ligne : « Figer » prend une copie maintenant ; « Relier à la recette » abandonne la
       copie.
+      <br />
+      <br />
+      Si tu supprimes la recette d&apos;origine, une recette liée quitte le cahier ; une recette figée
+      y reste, avec sa copie.
     </Help>
   );
 }
@@ -336,9 +341,11 @@ type RowProps = {
 
 function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDialog, run }: RowProps & { entry: RecipeEntry; no: number }) {
   const linked = entry.linkMode === "linked";
+  const orphan = entry.recipeId == null;
   const color = entry.categories[0]?.color ?? "#3b475e";
   const sub = [
     !linked && entry.snapshotDate ? `Figée le ${fmtDate(entry.snapshotDate)}` : null,
+    orphan ? "recette d'origine supprimée" : null,
     ...entry.categories.slice(0, 3).map((c) => c.name),
   ]
     .filter(Boolean)
@@ -370,7 +377,10 @@ function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDi
       icon: Trash2,
       danger: true,
       onSelect: async () => {
-        if (await demander(`Retirer « ${entry.recipeName} » du cahier ? La recette elle-même n'est pas supprimée.`)) {
+        const suite = orphan
+          ? "La recette d'origine a déjà été supprimée : sa copie sera perdue."
+          : "La recette elle-même n'est pas supprimée.";
+        if (await demander(`Retirer « ${entry.recipeName} » du cahier ? ${suite}`)) {
           run(() => removeFromCookbook(entry.id, cookbookId));
         }
       },
@@ -378,16 +388,18 @@ function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDi
     return {
       title: entry.recipeName,
       icon: linked ? Link2 : Pin,
-      quick: [open, linked ? freeze : { ...relink, label: "Relier" }, { ...section, label: "Section" }],
+      quick: orphan
+        ? [{ ...section, label: "Section" }]
+        : [open, linked ? freeze : { ...relink, label: "Relier" }, { ...section, label: "Section" }],
       items: [
-        open,
-        { separator: true },
+        ...(orphan ? [] : [open, { separator: true } as const]),
         ...(linked
           ? [freeze]
           : [
               { label: "Modifier la masse figée…", icon: Scale, onSelect: () => onDialog({ kind: "mass", entry }) },
-              { label: "Rafraîchir la copie", icon: RefreshCw, onSelect: () => run(() => refreshSnapshot(entry.id, cookbookId)) },
-              relink,
+              ...(orphan
+                ? []
+                : [{ label: "Rafraîchir la copie", icon: RefreshCw, onSelect: () => run(() => refreshSnapshot(entry.id, cookbookId)) }, relink]),
             ]),
         section,
         { separator: true },
@@ -400,6 +412,32 @@ function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDi
   };
 
   const ModeIcon = linked ? Link2 : Pin;
+  const body = (
+    <>
+      <span className="cb-no desk-only">{no}</span>
+      <span className="rthumb" style={{ "--c": color } as React.CSSProperties}>
+        <Layers size={16} style={{ opacity: 0.5 }} />
+      </span>
+      <span className="rname">
+        <b>{entry.recipeName}</b>
+        {sub && <small>{sub}</small>}
+      </span>
+      <span className="cb-mode desk-only" data-mode={entry.linkMode}>
+        <ModeIcon size={14} /> {linked ? "Liée" : "Figée"}
+      </span>
+      <span className="cb-mass num desk-only">
+        {entry.snapshotMassG !== null
+          ? formatG(Math.round(entry.snapshotMassG))
+          : entry.linkedMassG > 0
+            ? formatG(Math.round(entry.linkedMassG))
+            : <span style={{ color: "var(--muted)" }}>—</span>}
+      </span>
+      <span className="cb-mode mob-only" data-mode={entry.linkMode} aria-label={linked ? "Liée" : "Figée"}>
+        {(entry.snapshotMassG ?? entry.linkedMassG) > 0 && <span className="num" style={{ color: "var(--soft)" }}>{formatG(Math.round(entry.snapshotMassG ?? entry.linkedMassG))}</span>}
+        <ModeIcon size={15} />
+      </span>
+    </>
+  );
 
   return (
     <>
@@ -410,30 +448,13 @@ function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDi
       )}
       <ContextArea spec={getSpec} className="cb-row">
         <Grip handle={handle} />
-        <Link href={`/recipes/${entry.recipeId}`} className="cb-link">
-          <span className="cb-no desk-only">{no}</span>
-          <span className="rthumb" style={{ "--c": color } as React.CSSProperties}>
-            <Layers size={16} style={{ opacity: 0.5 }} />
-          </span>
-          <span className="rname">
-            <b>{entry.recipeName}</b>
-            {sub && <small>{sub}</small>}
-          </span>
-          <span className="cb-mode desk-only" data-mode={entry.linkMode}>
-            <ModeIcon size={14} /> {linked ? "Liée" : "Figée"}
-          </span>
-          <span className="cb-mass num desk-only">
-            {entry.snapshotMassG !== null
-              ? formatG(Math.round(entry.snapshotMassG))
-              : entry.linkedMassG > 0
-                ? formatG(Math.round(entry.linkedMassG))
-                : <span style={{ color: "var(--muted)" }}>—</span>}
-          </span>
-          <span className="cb-mode mob-only" data-mode={entry.linkMode} aria-label={linked ? "Liée" : "Figée"}>
-            {(entry.snapshotMassG ?? entry.linkedMassG) > 0 && <span className="num" style={{ color: "var(--soft)" }}>{formatG(Math.round(entry.snapshotMassG ?? entry.linkedMassG))}</span>}
-            <ModeIcon size={15} />
-          </span>
-        </Link>
+        {orphan ? (
+          <div className="cb-link">{body}</div>
+        ) : (
+          <Link href={`/recipes/${entry.recipeId}`} className="cb-link">
+            {body}
+          </Link>
+        )}
         <MoreButton spec={getSpec} label={`Actions pour ${entry.recipeName}`} />
       </ContextArea>
     </>

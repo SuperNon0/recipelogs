@@ -33,6 +33,7 @@ import { IngredientNameInput } from "./IngredientNameInput";
 import { htmlToPlainText } from "@/lib/stepsText";
 import { AddSubRecipeDialog, type PickedSubRecipe } from "./AddSubRecipeModal";
 import { demander } from "@/components/ui/demander";
+import { useQuitterSansPerdre } from "@/components/ui/quitterSansPerdre";
 
 /** Une sous-recette déjà liée (modification d'une recette), affichée pour mémoire. */
 type ExistingSubRecipe = { label: string; childName: string; calcMode: string; calcValue: number };
@@ -165,12 +166,7 @@ export function RecipeForm({
   };
 
   // Prévient avant de quitter la page avec des modifications non enregistrées.
-  useEffect(() => {
-    if (!dirty || submitting) return;
-    const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", onLeave);
-    return () => window.removeEventListener("beforeunload", onLeave);
-  }, [dirty, submitting]);
+  useQuitterSansPerdre(dirty && !submitting, "Cette recette n'est pas enregistrée.");
 
   // Place le curseur dans le nom d'un ingrédient qu'on vient d'ajouter.
   useEffect(() => {

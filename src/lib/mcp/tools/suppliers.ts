@@ -29,12 +29,17 @@ import { attachInvoiceFile, createUploadLink, removeInvoiceFile } from "@/lib/in
 import { currentOrigin } from "@/lib/auth/service";
 import { deletePendingInvoice, finishPendingInvoice, getPendingInvoice, listPendingInvoices, readPendingPage } from "@/lib/pendingInvoices";
 import { DELETE, READ, WRITE, id, js, parseArgs, text, type McpTool } from "./helpers";
-import { JOURS, jourDepuisTexte } from "@/lib/orderDays";
+import { JOURS, aujourdHui, jourDepuisTexte } from "@/lib/orderDays";
 import type { McpToolResult } from "../protocol";
 import { texteDuPdf } from "@/lib/pdfTexte";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date au format AAAA-MM-JJ");
 const money = z.number().min(0).max(10_000_000);
+/** Total ou montant d'une ligne : négatif sur un avoir. */
+const signedMoney = z.number().min(-10_000_000).max(10_000_000);
+/** Quantité : négative pour une marchandise rendue (avoir), jamais zéro. */
+const signedQty = z.number().min(-1_000_000).max(1_000_000).refine((n) => n !== 0, "la quantité ne peut pas être 0");
+const AVOIR_HELP = "Avoir (le fournisseur rembourse) : total, quantite et montant_ligne en négatif, prix toujours positifs.";
 
 function refresh() {
   revalidatePath("/", "layout");
@@ -60,12 +65,12 @@ const lineSchema = z.object({
   reference: z.string().trim().max(100).optional(),
   article: z.string().trim().max(200).optional(),
   famille: z.string().trim().max(80).optional(),
-  quantite: z.number().positive().max(1_000_000).optional(),
+  quantite: signedQty.optional(),
   contenance: z.number().positive().max(1_000_000).optional(),
   unite_prix: z.enum(PRICE_UNITS).default("kg"),
   prix_unitaire: money.optional(),
   prix_colis: money.optional(),
-  montant_ligne: money.optional(),
+  montant_ligne: signedMoney.optional(),
   ingredient: z.union([z.number().int().positive(), z.string().trim().min(1).max(200)]).optional(),
   conditionnement: z.string().trim().max(40).optional(),
 });
@@ -126,15 +131,16 @@ export const SUPPLIER_TOOLS: McpTool[] = [
       "produit = la désignation exacte écrite sur la facture (garde l'origine : « Fraise Espagne cat I »). article = nom commun court qui REGROUPE les variantes d'un même produit et sert à comparer entre fournisseurs : sans origine, calibre, catégorie ni taille de barquette (« Fraise », « Tomate », « Citron vert »), mais en gardant ce qui change la recette (« Chocolat noir 64 % », « Crème 35 % », « Farine T45 », « Boîte pâtissière 20 × 8 »). Réutilise TOUJOURS l'article existant, même orthographe (voir voir_fournisseur et comparer_prix_fournisseurs) : les variantes d'un article ont un seul historique de prix, et l'ingrédient des recettes relié suit le dernier prix payé pour l'article. En cas de doute entre deux articles, demande à l'utilisateur avant d'enregistrer. " +
       `${FAMILIES_HELP} ` +
       "ingredient = nom exact (ou id) d'un ingrédient des recettes auquel ce produit correspond (voir lister_ingredients) : il prend alors ce prix s'il n'avait pas encore de produit choisi. Ne crée JAMAIS d'ingrédient pour un produit qui ne sert pas en recette, et ne mets jamais les prix avec regler_fiches_ingredients. " +
+      `${AVOIR_HELP} ` +
       "Réponse : nouveaux produits, prix qui ont changé (avant → après), variantes_regroupees (nouvelle variante d'un article déjà acheté, avec l'évolution), ingrédients mis à jour, lignes à vérifier. À montrer à l'utilisateur. Ensuite, joins le PDF ou la photo de la facture avec joindre_fichier_facture. " +
       "Facture prise en photo sur le site (voir lister_factures_a_traiter) : passe son id dans facture_a_traiter_id, ses photos sont alors jointes toutes seules et elle quitte la liste « À traiter ».",
     inputSchema: {
       type: "object",
       properties: {
-        fournisseur: js.str("Nom du fournisseur (Metro, Promocash, Choframa…)"),
+        fournisseur: js.str("Nom du fournisseur (Metro, Promocash…)"),
         date: js.str("Date de la facture, AAAA-MM-JJ"),
         numero: js.str("Numéro de la facture ou du bon (évite les doublons)"),
-        total: js.num("Total HT de la facture en €, s'il est écrit"),
+        total: js.num("Total HT de la facture en €, s'il est écrit (négatif pour un avoir)"),
         note: js.str("Remarque libre"),
         remplacer: js.bool("true pour remplacer une facture déjà enregistrée avec le même numéro"),
         facture_a_traiter_id: js.int("Id d'une facture « à traiter » (lister_factures_a_traiter) : ses photos sont jointes et elle sort de la liste"),
@@ -149,12 +155,12 @@ export const SUPPLIER_TOOLS: McpTool[] = [
               reference: js.str("Référence / code article du fournisseur"),
               article: js.str("Nom commun pour comparer entre fournisseurs"),
               famille: js.str("Famille (Chocolat, Crèmerie et œufs, Emballages…)"),
-              quantite: js.num("Nombre de colis ou d'unités achetés"),
+              quantite: js.num("Nombre de colis ou d'unités achetés (négatif si rendus, sur un avoir)"),
               contenance: js.num("Contenance d'un colis dans l'unité de prix (25 pour 25 kg)"),
               unite_prix: js.enum(PRICE_UNITS, "Unité du prix : kg (défaut), L ou pièce"),
               prix_unitaire: js.num("Prix en € HT par unité de prix (par kg, L ou pièce)"),
               prix_colis: js.num("Ou prix d'un colis en € HT"),
-              montant_ligne: js.num("Montant HT de la ligne en €"),
+              montant_ligne: js.num("Montant HT de la ligne en € (négatif sur un avoir)"),
               conditionnement: js.str("Ce qu'on commande : carton, sac, seau, kg… (facultatif)"),
               ingredient: { type: ["string", "integer"], description: "Ingrédient des recettes correspondant (nom exact ou id), facultatif" },
             },
@@ -170,7 +176,7 @@ export const SUPPLIER_TOOLS: McpTool[] = [
           fournisseur: z.string().trim().min(1).max(200),
           date: day,
           numero: z.string().trim().max(100).optional(),
-          total: money.optional(),
+          total: signedMoney.optional(),
           note: z.string().trim().max(2000).optional(),
           remplacer: z.boolean().default(false),
           facture_a_traiter_id: id.optional(),
@@ -869,6 +875,7 @@ export const SUPPLIER_TOOLS: McpTool[] = [
         factures: info.invoices,
         fichiers_joints: info.files,
         prix_tapes_a_la_main: info.manualPrices,
+        commandes_passees: info.supplierOrders,
         ingredients_qui_gardent_leur_dernier_prix: info.ingredients,
       };
       if (!a.confirmer) return text({ a_confirmer: true, ...resume, message: "Rien n'est supprimé. Demande confirmation, puis rappelle avec confirmer=true." });
@@ -1020,7 +1027,7 @@ export const SUPPLIER_TOOLS: McpTool[] = [
       );
       const o = await addManualPrice(a.produit_id, {
         price: a.prix,
-        date: a.date ?? new Date().toISOString().slice(0, 10),
+        date: a.date ?? aujourdHui().date,
         quantity: a.quantite,
       });
       refresh();
@@ -1038,7 +1045,7 @@ export const SUPPLIER_TOOLS: McpTool[] = [
       properties: {
         ligne_id: js.int("Id de la ligne (historique_prix → ligne_id, voir_facture → lignes[].id)"),
         prix: js.num("Bon prix en € HT par unité de prix"),
-        quantite: js.num("Nombre de colis achetés"),
+        quantite: js.num("Nombre de colis achetés (négatif si rendus, sur un avoir)"),
         date: js.str("Nouvelle date, AAAA-MM-JJ (prix tapé à la main seulement)"),
       },
       required: ["ligne_id"],
@@ -1046,7 +1053,7 @@ export const SUPPLIER_TOOLS: McpTool[] = [
     annotations: WRITE,
     run: async (args) => {
       const a = parseArgs(
-        z.object({ ligne_id: id, prix: money.optional(), quantite: z.number().positive().max(1_000_000).optional(), date: day.optional() }),
+        z.object({ ligne_id: id, prix: money.optional(), quantite: signedQty.optional(), date: day.optional() }),
         args,
       );
       await updatePriceLine(a.ligne_id, { price: a.prix, quantity: a.quantite, date: a.date });
@@ -1081,7 +1088,7 @@ export const SUPPLIER_TOOLS: McpTool[] = [
         id: js.int("Id de la facture"),
         date: js.str("AAAA-MM-JJ"),
         numero: js.str("Numéro (texte vide pour l'effacer)"),
-        total: js.num("Total HT en €"),
+        total: js.num("Total HT en € (négatif pour un avoir)"),
         note: js.str("Remarque (texte vide pour l'effacer)"),
       },
       required: ["id"],
@@ -1089,7 +1096,7 @@ export const SUPPLIER_TOOLS: McpTool[] = [
     annotations: WRITE,
     run: async (args) => {
       const a = parseArgs(
-        z.object({ id, date: day.optional(), numero: z.string().max(100).optional(), total: money.optional(), note: z.string().max(2000).optional() }),
+        z.object({ id, date: day.optional(), numero: z.string().max(100).optional(), total: signedMoney.optional(), note: z.string().max(2000).optional() }),
         args,
       );
       await updatePurchaseOrder(a.id, { date: a.date, number: a.numero, total: a.total, note: a.note });

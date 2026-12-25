@@ -276,7 +276,7 @@ function NouvelleFactureModal({
           <>
             <p className="sub" style={{ margin: 0, display: "flex", alignItems: "center", gap: 4 }}>
               Scanne la mercuriale (une photo par page), choisis son PDF, ou un tableau Excel.
-              <Help title="Importer une mercuriale" example="La mercuriale Soframa de 13 pages reçue par e-mail : « Choisir un PDF ou des photos », puis « Garder pour Claude ».">
+              <Help title="Importer une mercuriale" example="Une mercuriale de 13 pages reçue par e-mail : « Choisir un PDF ou des photos », puis « Garder pour Claude ».">
                 Photo ou PDF : le site la garde, puis tu choisis « Analyser par l&apos;IA » (l&apos;IA lit les prix tout de suite) ou
                 « Garder pour Claude (MCP) » (elle attend dans « À traiter » et tu demandes à Claude de la remplir). Une photo par page, jusqu&apos;à{" "}
                 {maxPages} pages. Excel ou CSV : lu directement par le site, sans IA ; tu choisis les colonnes puis tu vérifies.
@@ -306,7 +306,7 @@ function NouvelleFactureModal({
           <>
             <p className="sub" style={{ margin: 0, display: "flex", alignItems: "center", gap: 4 }}>
               Prends la facture en photo, bien à plat et éclairée, ou choisis-la dans ta galerie.
-              <Help title="Nouvelle facture" example="Une facture Ribera de 2 pages : prends la page 1, touche « Ajouter une page », prends la page 2.">
+              <Help title="Nouvelle facture" example="Une facture de 2 pages : prends la page 1, touche « Ajouter une page », prends la page 2.">
                 Le site garde la photo, puis te demande si l&apos;IA doit la lire tout de suite. Une facture de plusieurs pages : ajoute une photo par
                 page (jusqu&apos;à {maxPages}). Un PDF reçu par e-mail marche aussi, depuis « Choisir dans la galerie ». Les photos sont réduites
                 avant l&apos;envoi pour aller vite, même en 4G.
@@ -366,7 +366,7 @@ function NouvelleFactureModal({
                 value={note}
                 maxLength={500}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder={merc ? "Ex. Mercuriale décembre" : "Ex. Ribera, livraison de mardi"}
+                placeholder={merc ? "Ex. Mercuriale décembre" : "Ex. Primeur, livraison de mardi"}
               />
             </label>
 

@@ -59,8 +59,8 @@ export async function limitesFactures(): Promise<LimitesFactures> {
 export type PendingKind = "facture" | "mercuriale";
 
 /**
- * Une mercuriale fait souvent plus de pages qu'une facture (13 pages chez
- * Soframa) : elle peut toujours en avoir jusqu'au plafond absolu.
+ * Une mercuriale fait souvent plus de pages qu'une facture (13 pages
+ * ou plus) : elle peut toujours en avoir jusqu'au plafond absolu.
  */
 export function pagesMax(kind: PendingKind, limites: LimitesFactures): number {
   return kind === "mercuriale" ? (limites.mercuriale ?? PAGES_MERCURIALE_DEFAUT) : limites.pages;

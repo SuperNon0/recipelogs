@@ -29,7 +29,24 @@ type Result = { ok: true } | { ok: false; error: string };
 /** « 12,5 » ou « 12.5 » → 12.5 ; vide → null ; texte → NaN. */
 export const parseNumber = (v: string) => (v.trim() === "" ? null : Number(v.trim().replace(/\s/g, "").replace(",", ".")));
 const show = (n: number | null | undefined) => (n == null ? "" : String(n).replace(".", ","));
-const today = () => new Date().toISOString().slice(0, 10);
+/** Aujourd'hui sur cet appareil (pas à l'heure de Londres : juste après minuit, la date serait celle d'hier). */
+const today = () => {
+  const d = new Date();
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+};
+
+/** Case « Avoir » : les nombres se tapent sans signe « moins » (le clavier du téléphone n'en a pas). */
+function CreditCheck({ checked, onChange, label, help }: { checked: boolean; onChange: (v: boolean) => void; label: string; help: { title: string; text: string } }) {
+  return (
+    <span style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
+      <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        {label}
+      </label>
+      <Help title={help.title}>{help.text}</Help>
+    </span>
+  );
+}
 
 /** Libellé de champ avec son « ? ». */
 function Field({ label, help, children }: { label: string; help?: { title: string; text: React.ReactNode; example?: React.ReactNode }; children: React.ReactNode }) {
@@ -229,7 +246,7 @@ export function SupplierFormModal({
         help={{
           title: "Nom du fournisseur",
           text: "Le nom affiché dans le tableau des prix et sur les factures. Si tu le renommes, ses produits, ses prix et ses factures restent les mêmes.",
-          example: "Metro, Promocash, Ribera et Fils",
+          example: "Metro, Promocash, Primeurs du Marché",
         }}
       >
         <input className="fl-input" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!supplier} required maxLength={120} />
@@ -348,6 +365,7 @@ export function DeleteSupplierModal({ id, onClose, onDeleted }: { id: number; on
               {info.files ? ` (dont ${plural(info.files, "photo ou PDF joint", "photos ou PDF joints")})` : ""}
             </li>
             {info.manualPrices > 0 && <li>{plural(info.manualPrices, "prix tapé à la main", "prix tapés à la main")}</li>}
+            {info.supplierOrders > 0 && <li>{plural(info.supplierOrders, "commande passée", "commandes passées")}</li>}
           </ul>
           {info.ingredients.length > 0 && (
             <p>
@@ -592,7 +610,9 @@ export function PriceFormModal({
 }) {
   const [value, setValue] = useState(show(price?.price));
   const [date, setDate] = useState(price?.date ?? today());
-  const [qty, setQty] = useState(show(price?.quantity));
+  // Ligne d'un avoir : quantité gardée en négatif, tapée sans signe.
+  const [returned, setReturned] = useState((price?.quantity ?? 0) < 0);
+  const [qty, setQty] = useState(show(price?.quantity == null ? null : Math.abs(price.quantity)));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const dateEditable = !price || price.manual;
 
@@ -625,9 +645,10 @@ export function PriceFormModal({
         const p = parseNumber(value);
         if (p == null || !(p >= 0)) return { ok: false, error: "Tape un prix." };
         const q = parseNumber(qty);
-        if (q != null && !(q > 0)) return { ok: false, error: "Quantité invalide." };
-        if (!price) return addPrice(productId!, { price: p, date, quantity: q });
-        return editPrice(price.lineId, { price: p, quantity: q, ...(dateEditable ? { date } : {}) });
+        if (q != null && !(Math.abs(q) > 0)) return { ok: false, error: "Quantité invalide." };
+        const signed = q == null ? null : returned ? -Math.abs(q) : Math.abs(q);
+        if (!price) return addPrice(productId!, { price: p, date, quantity: signed });
+        return editPrice(price.lineId, { price: p, quantity: signed, ...(dateEditable ? { date } : {}) });
       }}
     >
       <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
@@ -652,6 +673,14 @@ export function PriceFormModal({
       <Field label="Quantité achetée" help={HELP.qty}>
         <input className="fl-input" inputMode="decimal" value={qty} placeholder="Facultatif" onChange={(e) => setQty(e.target.value)} />
       </Field>
+      {price && !price.manual && (
+        <CreditCheck
+          checked={returned}
+          onChange={setReturned}
+          label="Marchandise rendue (avoir)"
+          help={{ title: "Marchandise rendue", text: "Coche si le fournisseur t'a remboursé cette ligne. Tape la quantité et le prix normalement : le montant est retiré du total au lieu d'être ajouté." }}
+        />
+      )}
     </FormModal>
   );
 }
@@ -670,7 +699,8 @@ export function InvoiceFormModal({
 }) {
   const [date, setDate] = useState(order.date);
   const [number, setNumber] = useState(order.number ?? "");
-  const [total, setTotal] = useState(show(order.total));
+  const [credit, setCredit] = useState((order.total ?? 0) < 0);
+  const [total, setTotal] = useState(show(order.total == null ? null : Math.abs(order.total)));
   const [note, setNote] = useState(order.note ?? "");
   return (
     <FormModal
@@ -678,8 +708,8 @@ export function InvoiceFormModal({
       onClose={onClose}
       onSubmit={async () => {
         const t = parseNumber(total);
-        if (t != null && !(t >= 0)) return { ok: false, error: "Total invalide." };
-        return editInvoice(order.id, { date, number, total: t, note });
+        if (t != null && !Number.isFinite(t)) return { ok: false, error: "Total invalide." };
+        return editInvoice(order.id, { date, number, total: t == null ? null : credit ? -Math.abs(t) : Math.abs(t), note });
       }}
     >
       <div style={two}>
@@ -699,6 +729,12 @@ export function InvoiceFormModal({
       >
         <input className="fl-input" inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} />
       </Field>
+      <CreditCheck
+        checked={credit}
+        onChange={setCredit}
+        label="C'est un avoir"
+        help={{ title: "Avoir", text: "Un avoir, c'est l'inverse d'une facture : le fournisseur te rend de l'argent. Coche la case et tape le total normalement, il sera compté en moins. Pour une ligne, touche son crayon puis « Marchandise rendue »." }}
+      />
       <Field label="Remarque" help={{ title: "Remarque", text: "Ce que tu veux retenir sur cette facture (livraison incomplète, avoir…)." }}>
         <textarea className="fl-input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />
       </Field>

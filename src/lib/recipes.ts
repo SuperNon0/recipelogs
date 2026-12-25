@@ -149,7 +149,8 @@ export async function listAllFolders() {
     orderBy: { name: "asc" },
     include: {
       // Les variantes sont rangées sous leur recette : elles ne comptent pas dans le dossier.
-      _count: { select: { recipes: { where: { variantTargets: { none: {} } } } } },
+      // Rôle limité à certaines catégories : seulement les recettes qu'il voit.
+      _count: { select: { recipes: { where: { AND: [{ variantTargets: { none: {} } }, await visibleRecipeWhere()] } } } },
     },
   });
 }
@@ -399,6 +400,7 @@ export async function listIngredientPrices() {
 
 export async function listAllTags(): Promise<string[]> {
   const rows = await prisma.tag.findMany({
+    where: { recipe: await visibleRecipeWhere() },
     distinct: ["name"],
     select: { name: true },
     orderBy: { name: "asc" },
