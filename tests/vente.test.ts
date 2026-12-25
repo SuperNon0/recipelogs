@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as vente from "../plateforme/panel/vente.mjs";
+import { CLES } from "../plateforme/panel/droits.mjs";
 
 const opts = { domaine: "recipelog.cc", cssUrl: "https://admin.recipelog.cc/panel.css" };
 
@@ -25,11 +26,9 @@ describe("vente : réglages", () => {
         {
           nom: "Solo",
           prix: "19.5",
-          utilisateurs: 1,
-          lectures: 10,
-          mcp: 1,
           texte: "",
-          modules: { coupes: ["roles", "inconnu", "roles"], limites: { recettes: 200, cahiers: -1, marquePdf: true } },
+          modules: ["mcp", "cahiers", "cahiers"],
+          limites: { recettes: 200, comptes: 1, cahiers: null, marquePdf: true },
         },
       ],
       enVigueur: "2026-12-01",
@@ -39,11 +38,9 @@ describe("vente : réglages", () => {
     expect(v.offres[0]).toEqual({
       nom: "Solo",
       prix: 19.5,
-      utilisateurs: 1,
-      lectures: 10,
-      mcp: true,
       texte: "",
-      modules: { coupes: ["roles"], limites: { recettes: 200, marquePdf: true } },
+      modules: ["cahiers", "mcp"],
+      limites: { recettes: 200, comptes: 1, marquePdf: true },
     });
     expect(v.manques).toEqual([]);
     expect(JSON.parse(readFileSync(join(d, "vente", "vente.json"), "utf8")).essai).toBe(14);
@@ -51,6 +48,26 @@ describe("vente : réglages", () => {
     expect(() => vente.nettoyer({ ...v, identite: { siren: "abc" } })).toThrow(/SIREN/);
     expect(() => vente.nettoyer({ ...v, offres: [{ nom: "" }] })).toThrow(/nom/);
     expect(() => vente.nettoyer({ ...v, tva: "x" })).toThrow(/TVA/);
+    expect(() => vente.nettoyer({ ...v, offres: [{ nom: "Solo", modules: ["inconnu"] }] })).toThrow(/Solo : Module inconnu/);
+    expect(() => vente.nettoyer({ ...v, offres: [{ nom: "Solo", modules: [], limites: { cahiers: -1 } }] })).toThrow(/Cahiers au plus/);
+  });
+
+  it("comprend les offres d'avant les fiches de droits", async () => {
+    const d = mkdtempSync(join(tmpdir(), "vente-"));
+    mkdirSync(join(d, "vente"));
+    const offres = [
+      { nom: "Essentiel", prix: 29, utilisateurs: 3, lectures: 30, mcp: false, texte: "", modules: { coupes: ["cahiers", "import-json", "import-video", "import-recipekeeper"], limites: { recettes: 200 } } },
+      { nom: "Main", prix: 19, utilisateurs: 1, lectures: 0, mcp: true, texte: "" },
+      { nom: "Sur mesure", prix: null, utilisateurs: 0, lectures: 0, mcp: true, texte: "" },
+    ];
+    writeFileSync(join(d, "vente", "vente.json"), JSON.stringify({ offres }));
+    const v = await vente.lire(d);
+    const sans = (o: { modules: string[] }) => CLES.filter((k: string) => !o.modules.includes(k));
+    expect(v.offres.map(sans)).toEqual([["imports", "cahiers", "mcp"], ["ia"], []]);
+    expect(v.offres.map((o: { limites: object }) => o.limites)).toEqual([{ recettes: 200, comptes: 3, lectures: 30 }, { comptes: 1 }, {}]);
+    expect(v.offres[0]).not.toHaveProperty("utilisateurs");
+    const h = vente.page("tarifs", v, opts);
+    for (const t of ["Jusqu'à 3 utilisateurs", "30 lectures de factures par IA par mois", "Saisie des factures à la main", "Lectures de factures par IA selon le besoin", "Accès pour Claude"]) expect(h).toContain(t);
   });
 });
 

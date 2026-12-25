@@ -10,13 +10,16 @@
 //             ou :streamGenerateContent?alt=sse (en continu : une longue lecture n'est pas coupée)
 //
 // Fichiers (dossier /ia, partagé avec le moteur du panel) :
-//   reglages.json        écrit par le panel : { defaut: 30, clients: { maison: 100 },
-//                        factures: { defaut: { attente: 30, pages: 10 }, clients: { maison: { attente: 50, pages: 10 } } },
-//                        analyse: { defaut: "les-deux", clients: { maison: "mcp" } } }
-//                        analyse = comment le client fait lire ses factures et mercuriales :
-//                        « ia » (l'IA de la plateforme), « mcp » (Claude par le connecteur RecipeLog,
-//                        sans IA de la plateforme : aucune lecture n'est relayée), « les-deux » ou « aucun »
-//                        (ni IA ni MCP). L'appli coupe aussi son accès MCP en « ia » et « aucun ».
+//   droits.json          la fiche de chaque client (modules.mjs) : modules « ia » et « mcp », limites
+//                        lectures, facturesAttente et facturesPages (absente = le nombre par défaut).
+//   reglages.json        écrit par le panel : les nombres par défaut,
+//                        { defaut: 30, factures: { defaut: { attente: 30, pages: 10 } } }.
+//                        clients, factures.clients et analyse : réglages d'avant les fiches de droits,
+//                        lus seulement tant que droits.json n'existe pas.
+//   analyse (réponse de /v1/ia/quota) : comment le client fait lire ses factures et mercuriales, pour les
+//                        applis d'avant : « ia » (l'IA de la plateforme), « mcp » (Claude par le connecteur
+//                        RecipeLog, aucune lecture relayée), « les-deux » ou « aucun ». Ces applis coupent
+//                        aussi leur accès MCP en « ia » et « aucun ».
 //   usage/<client>.json  écrit ici : { "2026-11": { lectures, entree, sortie, cout, ratees, coutRate } }
 //   etat.json            écrit ici au démarrage : la clé d'installation est-elle réglée ? (le panel l'affiche)
 //   cle.json             écrit par le panel (Factures par IA → « Clé d'IA ») :
@@ -28,7 +31,7 @@
 //                        au prix du modèle du moment : changer d'IA en cours de mois reste juste.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { modulesPour } from "./modules.mjs";
+import { ficheDe, modulesPour } from "./modules.mjs";
 
 const RACINE = process.env.IA_DIR || "/ia";
 const CLE_INSTALLATION = (process.env.IA_ANTHROPIC_CLE || "").trim();
@@ -110,8 +113,8 @@ export async function noterEtat() {
 }
 
 export async function limite(client) {
-  const r = await lireJson(`${RACINE}/reglages.json`, {});
-  const v = r?.clients?.[client];
+  const [r, fiche] = await Promise.all([lireJson(`${RACINE}/reglages.json`, {}), ficheDe(client)]);
+  const v = fiche ? fiche.limites.lectures : r?.clients?.[client];
   if (typeof v === "number" && v >= 0) return Math.floor(v);
   return typeof r?.defaut === "number" && r.defaut >= 0 ? Math.floor(r.defaut) : QUOTA_DEFAUT;
 }
@@ -122,11 +125,11 @@ const FACTURES_DEFAUT = { attente: 30, pages: 10 };
 const PAGES_MAX = 20;
 
 export async function limitesFactures(client) {
-  const r = await lireJson(`${RACINE}/reglages.json`, {});
+  const [r, fiche] = await Promise.all([lireJson(`${RACINE}/reglages.json`, {}), ficheDe(client)]);
   const f = r?.factures ?? {};
   const ok = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null);
   const d = { attente: ok(f.defaut?.attente, 10_000) ?? FACTURES_DEFAUT.attente, pages: ok(f.defaut?.pages, PAGES_MAX) ?? FACTURES_DEFAUT.pages };
-  const c = f.clients?.[client] ?? {};
+  const c = fiche ? { attente: fiche.limites.facturesAttente, pages: fiche.limites.facturesPages } : (f.clients?.[client] ?? {});
   return { attente: ok(c.attente, 10_000) ?? d.attente, pages: Math.max(1, ok(c.pages, PAGES_MAX) ?? d.pages) };
 }
 
@@ -134,6 +137,11 @@ export const MODES_ANALYSE = ["les-deux", "ia", "mcp", "aucun"];
 
 /** Ce que le client a le droit d'utiliser pour lire ses documents (réglé dans le panel). */
 export async function analyse(client) {
+  const fiche = await ficheDe(client);
+  if (fiche) {
+    const [ia, mcp] = ["ia", "mcp"].map((m) => fiche.modules.includes(m));
+    return ia ? (mcp ? "les-deux" : "ia") : mcp ? "mcp" : "aucun";
+  }
   const r = await lireJson(`${RACINE}/reglages.json`, {});
   const a = r?.analyse ?? {};
   const c = a.clients?.[client];

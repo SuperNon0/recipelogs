@@ -13,6 +13,7 @@ let SANTE = null;
 let SUPPORT = [];
 let ANNONCES = null;
 let IA = null;
+let DROITS = null; // fiches des modules, droits et version de chaque client, nombres par défaut (droits.mjs)
 let VENTE = null;
 let PLATEFORME = null; // version installée, nouveautés sur GitHub, dernière mise à jour (plateforme.mjs)
 let NOTIFS = null; // notifications pour toi : liste, non lues, réglages (notifications.mjs)
@@ -497,13 +498,14 @@ function calculerAFaire() {
       if (s && !s.ok) l.push({ niveau: "ko", icone: "alert", titre: `${nom} ne répond plus`, texte: `Depuis le ${heureFr(s.depuis)}.`, bouton: ["Voir la santé", "#sante"] });
     }
   }
-  if (IA) {
+  if (IA && DROITS) {
     for (const c of CLIENTS) {
-      const lim = typeof IA.clients[c.nom] === "number" ? IA.clients[c.nom] : IA.defaut ?? 30;
+      const lim = lecturesDe(c.nom);
       const u = IA.usage[c.nom]?.mois?.lectures ?? 0;
-      if (lim > 0 && u >= lim) l.push({ niveau: "acc", icone: "sparkle", client: c.nom, titre: `${c.nom} a utilisé toutes ses lectures IA du mois`, texte: `${u} sur ${lim}. Elles reviennent le 1er du mois.`, bouton: ["Régler", "#ia"] });
+      if (lim > 0 && u >= lim) l.push({ niveau: "acc", icone: "sparkle", client: c.nom, titre: `${c.nom} a utilisé toutes ses lectures IA du mois`, texte: `${u} sur ${lim}. Elles reviennent le 1er du mois.`, bouton: ["Régler", `#client/${c.nom}/modules`] });
     }
   }
+  for (const m of modulesARanger()) l.push({ niveau: "acc", icone: "alert", titre: `Un module attend d'être rangé : ${m.nom}`, texte: "Il est éteint chez tout le monde tant qu'il n'est ni dans une offre, ni chez un client.", bouton: ["Voir les offres", "#vente"] });
   for (const [canal, k] of Object.entries(MAJ?.canaux ?? {})) {
     const n = k.aMettreAJour.length;
     if (n) l.push({ niveau: "acc", icone: "refresh", titre: `Nouvelle version ${nomCanal(canal)} : ${n} client${n > 1 ? "s" : ""} à mettre à jour`, texte: `${k.aMettreAJour.slice(0, 4).join(", ")}${n > 4 ? "…" : ""} · ${k.changements[0]?.titre ?? ""}`, bouton: ["Voir", () => fenetreMajCanal(canal)] });
@@ -966,13 +968,13 @@ function ongletResume(c, z) {
   const s = c.sauvegarde?.derniere;
   const sv = sauvegardeKo(c);
   const u = IA?.usage?.[c.nom]?.mois?.lectures ?? 0;
-  const lim = IA ? (typeof IA.clients[c.nom] === "number" ? IA.clients[c.nom] : IA.defaut ?? 30) : null;
+  const lim = IA && DROITS ? lecturesDe(c.nom) : null;
   const plein = c.places?.max && c.places.membres >= c.places.max;
   const tuiles = [
     ["Places", places(c), c.connexion !== "authentik" ? "connexion par Cloudflare" : plein ? "complet" : c.places?.max ? `${c.places.max - c.places.membres} de libre${c.places.max - c.places.membres > 1 ? "s" : ""}` : "pas de limite"],
     ["Version", `${e(c.version ?? "—")} <span class="canal">${e(nomCanal(c.canal))}</span>`, c.versionBloquee ? "dernière mise à jour ratée" : majDispo(c) > 0 ? `nouvelle version : ${c.maj.enRetard} changement${c.maj.enRetard > 1 ? "s" : ""}` : majDispo(c) === 0 && !c.suspendu ? "à jour" : "version installée"],
     ["Sauvegarde", s ? e(dateSauv(s.id).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) : "aucune", sv === "test" ? "test de restauration raté" : c.sauvegarde?.test ? `testée le ${dateFr(c.sauvegarde.test.date)}` : "pas encore testée"],
-    ["Offre", c.essaiFin ? (joursRestants(c.essaiFin) >= 0 ? `Essai : ${joursRestants(c.essaiFin)} j` : "Essai fini") : "Client", c.essaiFin ? `jusqu'au ${dateFr(c.essaiFin)}` : `depuis le ${dateFr(c.creeLe)}`],
+    ["Offre", DROITS?.clients[c.nom]?.offre ? e(DROITS.clients[c.nom].offre) : c.essaiFin ? (joursRestants(c.essaiFin) >= 0 ? `Essai : ${joursRestants(c.essaiFin)} j` : "Essai fini") : "Client", c.essaiFin ? `jusqu'au ${dateFr(c.essaiFin)}` : `depuis le ${dateFr(c.creeLe)}`],
     ["Lectures IA", lim === null ? "—" : lim === 0 ? "coupées" : `${u} / ${lim}`, "ce mois-ci"],
     ["Accès MCP", c.mcp ? "permis" : "coupé", c.mcp ? (c.mcpCle === false ? "connexion par compte seulement" : "compte ou clé secrète") : "réglable dans Modules"],
     ["Disponibilité", SANTE ? pct(SANTE.disponibilite?.[`client:${c.nom}`] ?? 100) : "—", "sur 30 jours"],
@@ -1137,6 +1139,9 @@ const NOMS_ACTIONS = {
   "maintenance-prevue": "a programmé une maintenance :",
   "maintenance-finie": "a terminé la maintenance :",
   "maintenance-annulee": "a annulé la maintenance :",
+  droits: "a changé la fiche de droits de",
+  "ia-defauts": "a changé les nombres par défaut (factures et IA) pour",
+  // Actions d'avant les fiches de droits, encore dans le journal.
   "ia-quota": "a changé les lectures par IA de",
   "ia-factures": "a changé les factures en photo de",
   modules: "a changé les modules de",
@@ -1148,6 +1153,10 @@ const NOMS_ACTIONS = {
   message: "a écrit à",
 };
 let JOURNAL = [];
+const resumeDroitsJournal = (d) => {
+  const t = [d.offre ? `offre : ${d.offre}` : "", d.ajoutes ? `+ ${d.ajoutes}` : "", d.retires ? `− ${d.retires}` : "", d.limites ?? ""].filter(Boolean).join(" ; ");
+  return t ? ` (${e(t)})` : "";
+};
 function afficherJournal() {
   if (!JOURNAL.length) {
     $("#journal").innerHTML = `<div class="ligne"><span>Aucune action pour l'instant.</span></div>`;
@@ -1156,7 +1165,7 @@ function afficherJournal() {
   $("#journal").innerHTML = JOURNAL.slice(0, 40)
     .map((l, i) => {
       const d = l.details ?? {};
-      const plus = d.ia !== undefined ? ` (${e(d.ia)}${d.fin ? `, clé …${e(d.fin)}` : ""})` : d.fin !== undefined ? ` (…${e(d.fin)})` : d.texte !== undefined ? ` (${d.texte ? `« ${e(d.texte)} »` : "retiré"})` : d.sauvegarde ? ` (${e(dateSauv(d.sauvegarde).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))})` : d.email ? ` (${e(d.email)})` : d.max !== undefined ? ` (${d.max || "pas de plafond"})` : d.jours !== undefined ? ` (${d.jours ? `${d.jours} j` : "fin"})` : d.mcp !== undefined || d.mcpCle !== undefined ? ` (${[d.mcp !== undefined ? `MCP ${d.mcp ? "permis" : "coupé"}` : "", d.mcpCle !== undefined ? `clé secrète ${d.mcpCle ? "permise" : "coupée"}` : ""].filter(Boolean).join(", ")})` : "";
+      const plus = l.action === "droits" ? resumeDroitsJournal(d) : d.ia !== undefined ? ` (${e(d.ia)}${d.fin ? `, clé …${e(d.fin)}` : ""})` : d.fin !== undefined ? ` (…${e(d.fin)})` : d.texte !== undefined ? ` (${d.texte ? `« ${e(d.texte)} »` : "retiré"})` : d.sauvegarde ? ` (${e(dateSauv(d.sauvegarde).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))})` : d.email ? ` (${e(d.email)})` : d.max !== undefined ? ` (${d.max || "pas de plafond"})` : d.jours !== undefined ? ` (${d.jours ? `${d.jours} j` : "fin"})` : d.mcp !== undefined || d.mcpCle !== undefined ? ` (${[d.mcp !== undefined ? `MCP ${d.mcp ? "permis" : "coupé"}` : "", d.mcpCle !== undefined ? `clé secrète ${d.mcpCle ? "permise" : "coupée"}` : ""].filter(Boolean).join(", ")})` : "";
       return `<div class="ligne"><time>${heureFr(l.date)}</time><span class="qui">${e(l.qui)}</span>
         <span>${e(NOMS_ACTIONS[l.action] ?? l.action)} <b>${e(l.client)}</b>${plus} ${l.ok ? "" : `<span class="etiquette ko">échec</span>`}</span>
         <button type="button" data-journal="${i}">Détails</button></div>`;
@@ -1171,10 +1180,11 @@ document.addEventListener("click", (ev) => {
 });
 
 async function charger(options = {}) {
-  const [c, j, v, sa, su, an, ia, ve, pf, nv, nt, ar] = await Promise.all([api("GET", "/clients"), api("GET", "/journal"), api("GET", "/vitrine"), api("GET", "/mesures"), api("GET", "/support"), api("GET", "/annonces"), api("GET", "/ia"), api("GET", "/vente"), api("GET", "/plateforme"), api("GET", "/nouveautes"), api("GET", "/notifications"), api("GET", "/archives")]);
+  const [c, j, v, sa, su, an, ia, ve, pf, nv, nt, ar, dr] = await Promise.all([api("GET", "/clients"), api("GET", "/journal"), api("GET", "/vitrine"), api("GET", "/mesures"), api("GET", "/support"), api("GET", "/annonces"), api("GET", "/ia"), api("GET", "/vente"), api("GET", "/plateforme"), api("GET", "/nouveautes"), api("GET", "/notifications"), api("GET", "/archives"), api("GET", "/droits")]);
   ARCHIVES = ar.archives ? ar : null;
   afficherSupprimes();
   IA = ia.usage ? ia : null;
+  DROITS = dr.fiches ? dr : null;
   VENTE = ve.offres ? ve : null;
   PLATEFORME = "maj" in pf ? pf : null;
   MAJ = nv.canaux ? nv : null;
@@ -1488,68 +1498,89 @@ function fenetreEffacer(a) {
   });
 }
 
-// ------------------------------------------------------------ modules en option (modules.mjs)
-// Une ligne par module, les sous-modules en retrait sous leur parent. La flèche ▸ d'une ligne
-// ouvre ses réglages juste en dessous (limites, comptes, lectures IA…). Décocher un parent grise
-// ses sous-modules (coupés aussi) sans toucher à leurs cases. Le même arbre sert dans l'onglet
-// Modules d'un client et dans chaque offre de « Tarifs » (offres toutes prêtes).
-let MODS = null; // { modules, limites } : la liste vient du moteur
-async function chargerMods() {
-  if (MODS) return MODS;
-  const r = await api("GET", "/modules");
-  if (r.modules) MODS = r;
-  return r;
-}
-// Lignes toujours là (pas de case) mais avec des réglages.
-const TOUJOURS = [
-  { cle: "recettes", nom: "Recettes", aide: "Toujours là, avec les dossiers, catégories, ingrédients, favoris et historique." },
-  { cle: "fichiers", nom: "Fichiers et photos", aide: "Toujours là : les factures, mercuriales et photos envoyées sur son site." },
-];
+// ------------------------------------------------------------ fiche de droits (droits.mjs)
+// Un groupe de cases par famille, dans l'ordre des fiches (fiches.json, fabriqué par l'appli). La
+// flèche ▸ d'une ligne ouvre ses réglages. Un module qui a besoin d'un autre est grisé quand l'autre
+// est éteint, sans perdre sa case. Les mêmes cases servent dans l'onglet Modules d'un client et dans
+// chaque offre de « Tarifs ».
 
-/**
- * HTML de l'arbre. etat = { coupes: Set, limites: {} } ; extra(cle) = réglages en plus sous la
- * flèche d'une ligne (comptes, IA…) ; mcp = ligne « Accès Claude (MCP) » (onglet d'un client).
- */
-function arbreModules(px, etat, extra = () => "", mcp = null) {
-  const lims = (ligne) =>
-    MODS.limites
-      .filter((l) => l.ligne === ligne)
-      .map((l) =>
-        l.type === "case"
-          ? `<div class="champ"><label class="case"><input type="checkbox" data-limite="${e(l.cle)}" ${etat.limites[l.cle] ? "checked" : ""}> ${e(l.nom)} ${aide(`${px}-l-${l.cle}`, e(l.aide))}</div>`
-          : `<div class="champ"><label>${e(l.nom)} ${aide(`${px}-l-${l.cle}`, e(l.aide))}<div class="suffixe"><input type="number" min="0" max="${l.max}" data-limite="${e(l.cle)}" value="${etat.limites[l.cle] ?? ""}" placeholder="${l.cle === "mercurialePages" ? "20" : "sans limite"}"><span>${e(l.unite)}</span></div></div>`,
-      )
-      .join("");
-  const ligne = (m, { toujours = false, sous = false } = {}) => {
-    const reglages = lims(m.cle) + extra(m.cle);
-    const fleche = reglages ? `<button class="fleche" type="button" data-fleche="${px}-r-${e(m.cle)}" aria-expanded="false" aria-label="Réglages de ${e(m.nom)}">▸</button>` : `<span class="fleche sans"></span>`;
-    const tete = toujours
-      ? `<label class="case"><span class="etiquette ok petite">toujours là</span> <b>${e(m.nom)}</b> ${aide(`${px}-a-${m.cle}`, e(m.aide))}`
-      : `<label class="case"><input type="checkbox" data-module="${e(m.cle)}" ${etat.coupes.has(m.cle) ? "" : "checked"}> ${sous ? e(m.nom) : `<b>${e(m.nom)}</b>`} ${aide(`${px}-a-${m.cle}`, e(m.aide))}`;
-    return `<div class="module${sous ? " sous" : ""}" data-parent="${e(m.parent ?? "")}"><div class="module-tete">${fleche}<div class="champ">${tete}</div></div>
+/** Lectures par IA du mois comprises pour ce client (0 = aucune). */
+function lecturesDe(nom) {
+  const f = DROITS.clients[nom];
+  if (!f) return DROITS.defauts.lectures;
+  if (!f.modules.includes("ia") || manque(f.modules, "ia")) return 0;
+  return f.limites.lectures ?? DROITS.defauts.lectures;
+}
+
+const ficheModule = (cle) => DROITS.fiches.modules.find((m) => m.cle === cle);
+
+/** Ce qui manque à ce module pour marcher, en toutes lettres (« Fournisseurs », « Factures ou Mercuriales ») ; "" = rien. */
+function manque(modules, cle) {
+  const m = ficheModule(cle);
+  const la = (k) => modules.includes(k) && !manque(modules, k);
+  const absents = (m.besoins ?? []).filter((k) => !la(k));
+  if (absents.length) return absents.map((k) => ficheModule(k).nom).join(" et ");
+  return m.unSuffit && !m.unSuffit.some(la) ? m.unSuffit.map((k) => ficheModule(k).nom).join(" ou ") : "";
+}
+
+/** Nouveaux modules qui ne sont ni dans une offre, ni chez un client. */
+function modulesARanger() {
+  if (!DROITS || !VENTE || !CLIENTS.length) return [];
+  const ranges = new Set([...VENTE.offres, ...Object.values(DROITS.clients)].flatMap((x) => x.modules));
+  return DROITS.fiches.modules.filter((m) => !ranges.has(m.cle));
+}
+
+/** Les cases et les réglages. etat = { modules: [], limites: {} } ; site = ce que la version du client connaît (ou null). */
+function arbreModules(px, etat, site = null) {
+  const limite = (l) => {
+    const v = etat.limites[l.cle];
+    const q = aide(`${px}-l-${l.cle}`, `${e(l.aide)}${l.defaut ? ` Vide = le nombre par défaut (${DROITS.defauts[l.cle]}).${l.cle === "facturesPages" ? "" : " 0 = aucun."}` : ""}`);
+    return l.type === "case"
+      ? `<div class="champ"><label class="case"><input type="checkbox" data-limite="${e(l.cle)}" ${v ? "checked" : ""}> ${e(l.nom)} ${q}</div>`
+      : `<div class="champ"><label for="${px}-v-${e(l.cle)}">${e(l.nom)} ${q}<div class="suffixe"><input id="${px}-v-${e(l.cle)}" type="number" min="0" max="${l.max}" data-limite="${e(l.cle)}" value="${v ?? ""}" placeholder="${l.defaut ? `par défaut : ${DROITS.defauts[l.cle]}` : l.cle === "mercurialePages" ? "20" : "sans limite"}"><span>${e(l.unite)}</span></div></div>`;
+  };
+  const ligne = (m) => {
+    const reglages = (m.limites ?? []).map(limite).join("");
+    const inconnu = site && !site.modules.includes(m.cle);
+    return `<div class="module${inconnu ? " inconnu" : ""}" data-ligne="${e(m.cle)}"><div class="module-tete">
+        ${reglages ? `<button class="fleche" type="button" data-fleche="${px}-r-${e(m.cle)}" aria-expanded="false" aria-label="Réglages de ${e(m.nom)}">▸</button>` : `<span class="fleche sans"></span>`}
+        <div class="champ"><label class="case"><input type="checkbox" data-module="${e(m.cle)}" ${etat.modules.includes(m.cle) ? "checked" : ""}> <b>${e(m.nom)}</b> <small class="module-note"${inconnu ? "" : " hidden"}>${inconnu ? "pas encore dans sa version" : ""}</small> ${aide(`${px}-a-${m.cle}`, e(m.aide))}</div></div>
       ${reglages ? `<div class="module-reglages" id="${px}-r-${e(m.cle)}" hidden>${reglages}</div>` : ""}</div>`;
   };
-  return `<div class="arbre-modules" data-px="${px}">
-    ${TOUJOURS.map((m) => ligne(m, { toujours: true })).join("")}
-    ${MODS.modules.map((m) => ligne(m, { sous: Boolean(m.parent) })).join("")}
-    ${mcp ? ligne({ cle: "mcp", nom: "Accès Claude (MCP)", aide: "Permet au client de brancher Claude sur son RecipeLog (connecteur RecipeLog dans claude.ai). Changer cette case redémarre son site (environ une minute)." }).replace('data-module="mcp"', `id="${px}-mcp"`).replace(etat.coupes.has("mcp") ? "" : "checked", mcp.actif ? "checked" : "") : ""}
+  return `<div class="arbre-modules">
+    <div class="deux">${DROITS.fiches.site.map(limite).join("")}</div>
+    ${DROITS.fiches.groupes.map((g) => [g, DROITS.fiches.modules.filter((m) => m.groupe === g)]).filter(([, l]) => l.length).map(([g, l]) => `<h4>${e(g)}</h4>${l.map(ligne).join("")}`).join("")}
   </div>`;
 }
 
-/** Branche la flèche et le grisé des sous-modules. */
+/** Ce que disent les cases. limites : un champ vide ou décoché n'y est pas. */
+function lireArbre(racine) {
+  const limites = {};
+  for (const i of racine.querySelectorAll("[data-limite]")) {
+    if (i.type === "checkbox") {
+      if (i.checked) limites[i.dataset.limite] = true;
+    } else if (i.value.trim() !== "") limites[i.dataset.limite] = Number(i.value);
+  }
+  return { modules: [...racine.querySelectorAll("[data-module]")].filter((i) => i.checked).map((i) => i.dataset.module), limites };
+}
+
+/** Branche les flèches et le grisé des modules à qui il manque quelque chose. Rend de quoi le refaire. */
 function brancherArbre(racine) {
   const griser = () => {
-    for (const d of racine.querySelectorAll(".module.sous")) {
-      const p = racine.querySelector(`[data-module="${d.dataset.parent}"]`);
-      d.classList.toggle("eteint", Boolean(p && !p.checked));
+    const { modules } = lireArbre(racine);
+    for (const d of racine.querySelectorAll("[data-ligne]:not(.inconnu)")) {
+      const quoi = manque(modules, d.dataset.ligne);
+      const note = d.querySelector(".module-note");
+      d.classList.toggle("eteint", Boolean(quoi));
+      note.hidden = !quoi;
+      note.textContent = quoi ? `éteint : il a besoin de ${quoi}` : "";
     }
   };
   griser();
   racine.addEventListener("change", griser);
   racine.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-fleche]");
-    if (!b) return;
-    const r = document.getElementById(b.dataset.fleche);
+    const r = b && document.getElementById(b.dataset.fleche);
     if (!r) return;
     r.hidden = !r.hidden;
     b.setAttribute("aria-expanded", String(!r.hidden));
@@ -1558,159 +1589,78 @@ function brancherArbre(racine) {
   return griser;
 }
 
-/** Ce que l'arbre dit : modules décochés et limites (nombre vide = 0 = pas de limite). */
-function lireArbre(racine) {
-  const coupes = [...racine.querySelectorAll("[data-module]")].filter((i) => !i.checked).map((i) => i.dataset.module);
-  const limites = {};
-  for (const i of racine.querySelectorAll("[data-limite]")) limites[i.dataset.limite] = i.type === "checkbox" ? i.checked : Number(i.value || 0);
-  return { coupes, limites };
-}
-
-/** Remplit l'arbre avec une offre (modules, limites). */
+/** Remplit les cases avec une offre. */
 function remplirArbre(racine, o) {
-  const coupes = new Set(o.coupes ?? []);
-  for (const i of racine.querySelectorAll("[data-module]")) i.checked = !coupes.has(i.dataset.module);
+  for (const i of racine.querySelectorAll("[data-module]")) i.checked = o.modules.includes(i.dataset.module);
   for (const i of racine.querySelectorAll("[data-limite]")) {
-    const v = o.limites?.[i.dataset.limite];
+    const v = o.limites[i.dataset.limite];
     if (i.type === "checkbox") i.checked = v === true;
-    else i.value = v ? String(v) : "";
+    else i.value = v ?? "";
   }
 }
 
-const MODES_ANALYSE = [
-  ["", "Comme le réglage par défaut"],
-  ["les-deux", "IA et Claude (MCP), au choix"],
-  ["ia", "IA seulement"],
-  ["mcp", "Claude (MCP) seulement"],
-  ["aucun", "Aucun (saisie à la main)"],
-];
-
-// Modules, limites, offres et analyse des documents ne marchent chez le client qu'à partir de
-// cette version de l'appli : avant, ses réglages sont gardés mais son site les ignore.
+// Ce que le site du client sait faire de sa fiche. Un site à jour annonce sa version et ses modules ;
+// un site d'avant ne dit rien (et avant la V2.27, il ignore tout).
 const VERSION_MODULES = [2, 27];
-function avantModules(c) {
+function avertirVersion(c) {
+  if (DROITS.sites[c.nom]) return "";
   const m = /V?(\d+)\.(\d+)/.exec(c.version ?? "");
   if (!m) return "";
   const [a, b] = [Number(m[1]), Number(m[2])];
-  if (a > VERSION_MODULES[0] || (a === VERSION_MODULES[0] && b >= VERSION_MODULES[1])) return "";
-  const v = `V${VERSION_MODULES.join(".")}`;
-  return `<div class="pf-alertes" style="margin-bottom:14px"><b>${ic("alert", "s16")}Pas encore actif chez ${e(c.nom)}</b><ul><li>Son site est en <strong>${e(c.version)}</strong> (canal ${e(nomCanal(c.canal))}). Les modules, les limites, les offres et l'analyse des documents n'y marchent qu'à partir de la <strong>${v}</strong>. Ce que tu enregistres ici est gardé et s'appliquera tout seul dès qu'il aura cette version (${c.canal === "instance" ? "quand la bêta sera passée en standard, puis mise à jour chez lui" : "mets-le à jour"}).</li></ul></div>`;
+  const sourd = a < VERSION_MODULES[0] || (a === VERSION_MODULES[0] && b < VERSION_MODULES[1]);
+  const texte = sourd
+    ? `Les modules et les limites n'y marchent qu'à partir de la <strong>V${VERSION_MODULES.join(".")}</strong>.`
+    : "Les modules et les limites y marchent déjà. Rallumer Claude ou changer sa clé secrète ne marchera qu'après sa mise à jour.";
+  return `<div class="pf-alertes"><b>${ic("alert", "s16")}${sourd ? "Pas encore actif chez" : "À mettre à jour :"} ${e(c.nom)}</b><ul><li>Son site est en <strong>${e(c.version)}</strong> (canal ${e(nomCanal(c.canal))}). ${texte} Tout ce que tu enregistres ici est gardé en attendant.</li></ul></div>`;
 }
 
-async function ongletModules(c, z) {
-  const moi = vue();
-  z.innerHTML = `<p class="attente"><span class="rond"></span>Chargement…</p>`;
-  const [r, m] = await Promise.all([api("GET", "/modules"), chargerMods()]);
-  if (moi !== jetonVue) return;
-  if (!r.modules || !m.modules) {
-    z.innerHTML = `<p class="erreur">${e(r.message ?? m.message ?? "Modules indisponibles.")}</p>`;
+function ongletModules(c, z) {
+  vue();
+  const f = DROITS?.clients[c.nom];
+  if (!f) {
+    z.innerHTML = `<p class="erreur">${DROITS ? "Sa fiche de droits n'est pas encore faite : la connexion (Authentik) ne répond pas. Réessaie dans une minute." : "Modules indisponibles (le moteur ne répond pas)."}</p>`;
     return;
   }
-  const coupes = new Set(Object.keys(r.clients?.[c.nom] ?? {}));
-  const limites = r.valeurs?.[c.nom] ?? {};
-  const offre = r.offres?.[c.nom] ?? null;
-  // Réglages d'ailleurs, montrés sous la flèche de leur module.
-  const max = c.places?.max ?? 0;
-  const iaLim = typeof IA?.clients?.[c.nom] === "number" ? IA.clients[c.nom] : null;
-  const fac = IA?.factures?.clients?.[c.nom] ?? {};
-  const ana = IA?.analyse?.clients?.[c.nom] ?? "";
-  const defIA = IA ? { lectures: IA.defaut ?? 30, attente: IA.factures?.defaut?.attente ?? 30, pages: IA.factures?.defaut?.pages ?? 10, analyse: IA.analyse?.defaut ?? "les-deux" } : null;
-  const extra = (cle) => {
-    if (cle === "utilisateurs" && c.connexion === "authentik")
-      return `<div class="champ"><label for="mo-max">Nombre de comptes ${aide("mo-a-max", "Combien de personnes de son équipe peuvent se connecter (le responsable compte). 0 = pas de limite. Baisser sous le nombre actuel ne retire personne : il ne pourra juste plus inviter.")}<input id="mo-max" type="number" min="0" max="10000" value="${max}"></div>`;
-    if (cle === "factures" && defIA)
-      return `<div class="champ"><label for="mo-ana">Analyse des documents ${aide("mo-a-ana", "Comment le client fait lire ses factures et mercuriales : par l'IA de la plateforme, par Claude (connecteur RecipeLog), au choix, ou pas du tout (saisie à la main). « IA seulement » et « Aucun » coupent aussi son accès Claude (MCP).")}
-          <select id="mo-ana">${MODES_ANALYSE.map(([k, t]) => `<option value="${k}" ${k === ana ? "selected" : ""}>${e(t)}${k === "" ? ` (${e(MODES_ANALYSE.find(([x]) => x === defIA.analyse)?.[1] ?? defIA.analyse)})` : ""}</option>`).join("")}</select></div>
-        <div class="deux">
-          <div class="champ"><label for="mo-lec">Lectures IA par mois ${aide("mo-a-lec", `Factures et mercuriales lues par l'IA de la plateforme chaque mois. Vide = le défaut (${defIA.lectures}). 0 = pas de lecture par IA.`)}<input id="mo-lec" type="number" min="0" max="100000" value="${iaLim ?? ""}" placeholder="${defIA.lectures}"></div>
-          <div class="champ"><label for="mo-att">Factures en attente ${aide("mo-a-att", `Factures prises en photo qui peuvent attendre d'être lues en même temps. Vide = le défaut (${defIA.attente}). 0 = « Nouvelle facture » coupée.`)}<input id="mo-att" type="number" min="0" max="10000" value="${fac.attente ?? ""}" placeholder="${defIA.attente}"></div>
-          <div class="champ"><label for="mo-pag">Pages par facture ${aide("mo-a-pag", `Photos par facture. Vide = le défaut (${defIA.pages}). 20 au plus.`)}<input id="mo-pag" type="number" min="1" max="20" value="${fac.pages ?? ""}" placeholder="${defIA.pages}"></div>
-        </div>`;
-    if (cle === "mcp")
-      return `<div class="champ"><label class="case"><input id="mo-mcp-cle" type="checkbox" ${c.mcpCle !== false ? "checked" : ""}> Clé secrète MCP ${aide("mo-a-mcp-cle", "Ancienne façon de brancher Claude : une clé à copier dans claude.ai (utile pour Claude Code). Décoché : la section Clé secrète disparaît chez le client et une ancienne clé ne marche plus ; Claude se branche seulement avec un compte du client. Changer cette case redémarre son site (environ une minute).")}</div>`;
-    return "";
-  };
+  const site = DROITS.sites[c.nom] ?? null;
   const offres = VENTE?.offres ?? [];
-  z.innerHTML = `${avantModules(c)}<form id="f-modules" class="formulaire" novalidate>
+  z.innerHTML = `${avertirVersion(c)}<form id="f-modules" class="formulaire" novalidate>
       <div class="aide-ligne"><b>Offre</b> <button class="aide" type="button" data-aide="mo-a-offre" aria-label="Aide sur les offres">?</button>
-        <select id="mo-offre"><option value="">${offre ? `Offre actuelle : ${e(offre)}` : "Choisir une offre toute prête…"}</option>${offres.map((o, i) => `<option value="${i}">${e(o.nom)}</option>`).join("")}</select>
+        <select id="mo-offre"><option value="">${f.offre ? `Offre actuelle : ${e(f.offre)}` : "Choisir une offre toute prête…"}</option>${offres.map((o, i) => `<option value="${i}">${e(o.nom)}</option>`).join("")}</select>
         <button class="btn petit" type="button" id="mo-appliquer">Appliquer</button></div>
-      <p class="texte-aide" id="mo-a-offre">Remplit d'un coup les cases et les réglages ci-dessous avec ce que comprend l'offre (réglée une fois dans <a href="#vente">Tarifs</a> : nombre de comptes, lectures IA, accès Claude, modules et limites). Tu peux ensuite retoucher à la main ; rien ne change chez le client avant « Enregistrer ».</p>
-      <div class="aide-ligne"><b>Modules de ${e(c.nom)}</b> <button class="aide" type="button" data-aide="mo-a-tout" aria-label="Aide sur les modules">?</button>
+      <p class="texte-aide" id="mo-a-offre">Remplit d'un coup les cases et les réglages ci-dessous avec ce que comprend l'offre (réglée une fois dans <a href="#vente">Tarifs</a>). Tu peux ensuite retoucher à la main ; rien ne change chez le client avant « Enregistrer ».</p>
+      <div class="aide-ligne"><b>Ce que ${e(c.nom)} peut utiliser</b> <button class="aide" type="button" data-aide="mo-a-tout" aria-label="Aide sur les modules">?</button>
         <span class="droite"><button class="btn petit" type="button" data-m-tout="1">Tout activer</button> <button class="btn petit" type="button" data-m-tout="0">Tout couper</button></span></div>
-      <p class="texte-aide" id="mo-a-tout">Un module coupé disparaît des menus de son RecipeLog, ses pages renvoient vers l'accueil et ses outils Claude (MCP) ne sont plus proposés. <b>Ses données ne sont jamais effacées</b> : en le recochant, tout revient. Couper un module en gras coupe aussi ses sous-modules (en gris) ; ils gardent leur case et reviennent comme avant. La flèche ▸ ouvre les réglages d'une ligne (limites, comptes, lectures IA…) : une limite vide ou à 0 = pas de limite. Modules et limites changent sur son site en une minute environ, sans le redémarrer.</p>
-      ${arbreModules("mo", { coupes, limites }, extra, { actif: c.mcp })}
+      <p class="texte-aide" id="mo-a-tout">Coché = compris dans son RecipeLog. Un module décoché disparaît de ses menus, ses pages renvoient vers l'accueil et Claude ne s'en sert plus. <b>Ses données ne sont jamais effacées</b> : en le recochant, tout revient. Un module grisé a besoin d'un autre, qui est éteint ; il garde sa case et revient avec lui. La flèche ▸ ouvre les réglages d'une ligne (limites, comptes, lectures…). Tout est enregistré d'un coup et arrive sur son site en une minute environ, sans le redémarrer.</p>
+      ${arbreModules("mo", f, site)}
       <p class="erreur" id="m-erreur"></p>
       <div class="pied"><button class="btn principal" type="submit">Enregistrer</button></div>
     </form>`;
-  const f = $("#f-modules");
-  const racine = f.querySelector(".arbre-modules");
+  const form = $("#f-modules");
+  const racine = form.querySelector(".arbre-modules");
   const griser = brancherArbre(racine);
-  let offreChoisie;
-  f.addEventListener("click", (ev) => {
+  let offre = f.offre;
+  form.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-m-tout]");
     if (!b) return;
-    const oui = b.dataset.mTout === "1";
-    for (const i of f.querySelectorAll("[data-module], #mo-mcp")) i.checked = oui;
+    for (const i of racine.querySelectorAll("[data-module]")) i.checked = b.dataset.mTout === "1";
     griser();
   });
   $("#mo-appliquer").addEventListener("click", () => {
-    const o = offres[Number($("#mo-offre").value)];
-    if (!o || $("#mo-offre").value === "") return ($("#m-erreur").textContent = "Choisis d'abord une offre.");
-    remplirArbre(racine, o.modules ?? {});
-    if ($("#mo-max")) $("#mo-max").value = String(o.utilisateurs ?? 0);
-    if ($("#mo-lec")) $("#mo-lec").value = String(o.lectures ?? 0);
-    $("#mo-mcp").checked = Boolean(o.mcp);
-    offreChoisie = o.nom;
+    const o = $("#mo-offre").value === "" ? null : offres[Number($("#mo-offre").value)];
+    if (!o) return ($("#m-erreur").textContent = "Choisis d'abord une offre.");
+    remplirArbre(racine, o);
+    offre = o.nom;
     griser();
     $("#m-erreur").textContent = `Offre « ${o.nom} » appliquée ci-dessous : vérifie puis Enregistrer.`;
   });
-  f.addEventListener("submit", async (ev) => {
+  form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const lu = lireArbre(racine);
-    const modules = {};
-    for (const cle of MODS.modules.map((x) => x.cle)) {
-      const avant = !coupes.has(cle);
-      const apres = !lu.coupes.includes(cle);
-      if (avant !== apres) modules[cle] = apres;
-    }
-    const lim = {};
-    for (const [k, v] of Object.entries(lu.limites)) {
-      const avant = limites[k] ?? (typeof v === "boolean" ? false : 0);
-      if (v !== avant) lim[k] = v === 0 || v === false ? null : v;
-    }
-    const etapes = [];
-    if (Object.keys(modules).length || Object.keys(lim).length || offreChoisie) {
-      etapes.push(["Modules et limites", () => api("POST", "/modules", { client: c.nom, modules, limites: lim, ...(offreChoisie ? { offre: offreChoisie } : {}) }).then((x) => ({ ...x, ok: Boolean(x.modules) }))]);
-    }
-    if ($("#mo-max")) {
-      const n = Number($("#mo-max").value || 0);
-      if (n !== max) etapes.push(["Comptes", () => api("POST", `/clients/${c.nom}/quota`, { max: n })]);
-    }
-    if ($("#mo-lec")) {
-      const v = $("#mo-lec").value === "" ? null : Number($("#mo-lec").value);
-      if (v !== iaLim) etapes.push(["Lectures IA", () => api("POST", "/ia/quota", { client: c.nom, limite: v })]);
-      const att = $("#mo-att").value === "" ? null : Number($("#mo-att").value);
-      const pag = $("#mo-pag").value === "" ? null : Number($("#mo-pag").value);
-      const an = $("#mo-ana").value || null;
-      if (att !== (fac.attente ?? null) || pag !== (fac.pages ?? null) || (an ?? "") !== ana) etapes.push(["Factures", () => api("POST", "/ia/factures", { client: c.nom, attente: att, pages: pag, analyse: an })]);
-    }
-    const nMcp = $("#mo-mcp").checked;
-    const nCle = $("#mo-mcp-cle").checked;
-    const opt = {};
-    if (nMcp !== c.mcp) opt.mcp = nMcp;
-    if (nCle !== (c.mcpCle !== false)) opt.mcpCle = nCle;
-    if (Object.keys(opt).length) etapes.push(["Accès Claude (MCP)", () => api("POST", `/clients/${c.nom}/options`, opt)]);
-    if (!etapes.length) return ($("#m-erreur").textContent = "Rien n'a changé.");
+    const pareil = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+    if (offre === f.offre && lu.modules.join() === f.modules.join() && pareil(lu.limites, f.limites)) return ($("#m-erreur").textContent = "Rien n'a changé.");
     await executer(`Modules de ${c.nom}`, async () => {
-      const sorties = [];
-      let ok = true;
-      for (const [nom, fn] of etapes) {
-        const x = await fn();
-        ok = ok && x.ok;
-        sorties.push(`${nom} : ${x.ok ? x.sortie || "enregistré" : x.sortie || x.message || "échec"}`);
-      }
-      return { ok, sortie: sorties.join("\n") };
+      const r = await api("POST", "/droits", { client: c.nom, ...lu, offre });
+      return r.fiches ? { ok: true, sortie: "Enregistré. Son site suit dans la minute." } : { ok: false, sortie: r.message ?? "Rien n'a été changé." };
     });
   });
 }
@@ -2334,61 +2284,51 @@ document.addEventListener("change", (ev) => {
 const nombreFr = (n) => Number(n || 0).toLocaleString("fr-FR");
 const dollars = (n) => `${Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
 
-// Comment le client fait lire ses factures et mercuriales.
-const NOMS_ANALYSE = { "les-deux": "IA et Claude (MCP)", ia: "IA seulement", mcp: "Claude (MCP) seulement", aucun: "Aucun (saisie à la main)" };
-
 function afficherIA() {
   const zone = $("#ia");
-  if (!IA) {
+  if (!IA || !DROITS) {
     zone.innerHTML = `<div class="vide">Indisponible (le moteur ne répond pas).</div>`;
     return;
   }
-  const defaut = IA.defaut ?? 30;
-  const fDef = { attente: IA.factures?.defaut?.attente ?? 30, pages: IA.factures?.defaut?.pages ?? 10 };
-  const fClient = (nom) => {
-    const c = IA.factures?.clients?.[nom] ?? {};
-    return { attente: c.attente ?? fDef.attente, pages: c.pages ?? fDef.pages, propre: c.attente != null || c.pages != null };
+  const def = DROITS.defauts;
+  // Comment ce client fait lire ses factures et mercuriales, d'après sa fiche.
+  const analyse = (nom) => {
+    const la = (m) => DROITS.clients[nom]?.modules.includes(m) && !manque(DROITS.clients[nom].modules, m);
+    return la("ia") ? (la("mcp") ? "IA et Claude" : "IA") : la("mcp") ? "Claude" : "à la main";
   };
-  const aDef = IA.analyse?.defaut ?? "les-deux";
-  const aClient = (nom) => IA.analyse?.clients?.[nom] ?? null;
   const noms = [...new Set([...CLIENTS.map((c) => c.nom), ...Object.keys(IA.usage)])].sort();
   let total = { lectures: 0, cout: 0 };
   const lignes = noms
     .map((nom) => {
       const u = IA.usage[nom] ?? { mois: { lectures: 0, entree: 0, sortie: 0, cout: 0 }, precedent: { lectures: 0, cout: 0 } };
-      const propre = typeof IA.clients[nom] === "number";
-      const limite = propre ? IA.clients[nom] : defaut;
+      const f = DROITS.clients[nom]?.limites ?? {};
+      const limite = lecturesDe(nom);
+      const attente = f.facturesAttente ?? def.facturesAttente;
       total = { lectures: total.lectures + u.mois.lectures, cout: total.cout + u.mois.cout };
       const pct = limite > 0 ? Math.min(100, Math.round((u.mois.lectures / limite) * 100)) : 0;
       const plein = limite > 0 && u.mois.lectures >= limite;
       return `<tr><td><b>${e(nom)}</b></td>
         <td>${limite === 0 ? `<span class="etiquette pause">coupée</span>` : `${nombreFr(u.mois.lectures)} / ${nombreFr(limite)} ${plein ? `<span class="etiquette ko">plein</span>` : ""}<div class="jauge"><span class="j${pct > 0 ? Math.max(5, Math.round(pct / 5) * 5) : 0}"></span></div>`}</td>
-        <td>${propre ? "à part" : "défaut"}</td>
-        <td>${e(NOMS_ANALYSE[aClient(nom) ?? aDef] ?? "")}${aClient(nom) ? " (à part)" : ""}</td>
-        <td>${(() => { const f = fClient(nom); return f.attente === 0 ? `<span class="etiquette pause">coupées</span>` : `${nombreFr(f.attente)} · ${nombreFr(f.pages)} p.${f.propre ? " (à part)" : ""}`; })()}</td>
+        <td>${analyse(nom)}</td>
+        <td>${attente === 0 ? `<span class="etiquette pause">coupées</span>` : `${nombreFr(attente)} · ${nombreFr(f.facturesPages ?? def.facturesPages)} p.`}</td>
         <td>${nombreFr(u.mois.entree)} / ${nombreFr(u.mois.sortie)}</td>
         <td>${dollars(u.mois.cout)}${u.mois.ratees ? `<small>dont ${nombreFr(u.mois.ratees)} ratée${u.mois.ratees > 1 ? "s" : ""} : ${dollars(u.mois.coutRate)}</small>` : ""}</td>
         <td>${nombreFr(u.precedent.lectures)} · ${dollars(u.precedent.cout)}</td>
-        <td><button class="btn petit" type="button" data-ia="${e(nom)}">Régler</button></td></tr>`;
+        <td>${DROITS.clients[nom] && CLIENTS.some((c) => c.nom === nom) ? `<a class="btn petit" href="#client/${e(nom)}/modules">Régler</a>` : ""}</td></tr>`;
     })
     .join("");
   zone.innerHTML = `<div class="barre serree">
       <span class="etiquette ${IA.cle ? "ok" : "pause"}">${IA.cle ? `IA de la plateforme : ${e(nomModeleIA(IA.cleInfo))}${IA.cleInfo?.fin ? ` (clé ${e(IA.cleInfo.fin)})` : IA.cleInfo?.source === "installation" ? " (clé de l'installation)" : ""}` : "Pas de clé d'IA : les clients doivent mettre la leur"}</span>
       <button class="btn${IA.cle ? "" : " principal"}" type="button" id="ia-cle">${IA.cle ? "Changer l'IA ou la clé" : "Mettre une clé d'IA"}</button>
-      <span class="sub">Par défaut : <b>${nombreFr(defaut)}</b> lectures par mois, <b>${nombreFr(fDef.attente)}</b> factures en attente de <b>${nombreFr(fDef.pages)}</b> pages au plus, analyse : <b>${e(NOMS_ANALYSE[aDef])}</b></span>
+      <span class="sub">Par défaut : <b>${nombreFr(def.lectures)}</b> lectures par mois, <b>${nombreFr(def.facturesAttente)}</b> documents en attente, <b>${nombreFr(def.facturesPages)}</b> pages par facture</span>
       <button class="btn" type="button" id="ia-defaut">Changer le défaut</button>
       <button class="aide" type="button" data-aide="ia-a" aria-label="Aide">?</button></div>
-    <p class="texte-aide" id="ia-a">Dans leur RecipeLog, tes clients prennent une facture en photo ou en PDF et l'IA la recopie en lignes de prix à vérifier. Avec ta clé d'IA (Claude, Gemini ou ChatGPT, bouton « Mettre une clé d'IA » ou « Changer l'IA ou la clé »), chaque lecture compte dans leur quota du mois, remis à zéro le 1er. 0 = lecture par IA coupée pour ce client. Le coût est une estimation, au prix du modèle utilisé au moment de chaque lecture (réglé dans « Changer l'IA ou la clé ») ; les lectures d'avant ce réglage sont estimées au prix de Claude Opus 5.5. « Ratée » : l'IA s'est arrêtée avant la fin (document trop long, coupure). Le client n'est pas décompté, mais le fournisseur d'IA te la facture quand même : elle est comprise dans le coût. Colonne « Factures en photo » : avec « Nouvelle facture », le client prend une facture en photo depuis son téléphone et peut la garder « à traiter » pour plus tard ; le premier nombre dit combien peuvent attendre en même temps (0 = fonction coupée), le second combien de pages (photos) par facture. Ces photos prennent de la place sur la machine jusqu'à ce qu'elles soient lues. Colonne « Analyse » : ce que le client peut utiliser pour lire ses factures et mercuriales. « IA seulement » : l'IA de la plateforme (dans son quota), sans accès MCP. « Claude (MCP) seulement » : il garde ses documents « à traiter » et les fait remplir par Claude avec le connecteur RecipeLog, sans IA de la plateforme. « IA et Claude (MCP) » : il a les deux et choisit à chaque dépôt. « Aucun » : ni IA ni MCP, saisie à la main.</p>
-    <div class="tableau-sante"><table><thead><tr><th>Client</th><th>Lectures ce mois-ci (${e(IA.mois)})</th><th>Quota</th><th>Analyse</th><th>Factures en photo</th><th>Jetons lus / écrits</th><th>Coût estimé</th><th>Mois dernier</th><th></th></tr></thead>
-    <tbody>${lignes || `<tr><td colspan="9">Aucun client.</td></tr>`}</tbody>
-    <tfoot><tr><td>Total</td><td>${nombreFr(total.lectures)}</td><td></td><td></td><td></td><td></td><td>${dollars(total.cout)}</td><td></td><td></td></tr></tfoot></table></div>`;
-  $("#ia-defaut").addEventListener("click", () => fenetreQuotaIA("*", defaut, { ...fDef, analyse: aDef }));
+    <p class="texte-aide" id="ia-a">Dans leur RecipeLog, tes clients prennent une facture en photo ou en PDF et l'IA la recopie en lignes de prix à vérifier. Avec ta clé d'IA (Claude, Gemini ou ChatGPT, bouton « Mettre une clé d'IA » ou « Changer l'IA ou la clé »), chaque lecture compte dans leur quota du mois, remis à zéro le 1er. « Régler » ouvre l'onglet Modules du client : c'est là que se choisissent la lecture par IA, Claude et leurs limites. Le coût est une estimation, au prix du modèle utilisé au moment de chaque lecture (réglé dans « Changer l'IA ou la clé ») ; les lectures d'avant ce réglage sont estimées au prix de Claude Opus 5.5. « Ratée » : l'IA s'est arrêtée avant la fin (document trop long, coupure). Le client n'est pas décompté, mais le fournisseur d'IA te la facture quand même : elle est comprise dans le coût. Colonne « Factures en photo » : avec « Nouvelle facture », le client prend une facture en photo depuis son téléphone et peut la garder « à traiter » pour plus tard ; le premier nombre dit combien peuvent attendre en même temps (0 = fonction coupée), le second combien de pages (photos) par facture. Ces photos prennent de la place sur la machine jusqu'à ce qu'elles soient lues. Colonne « Lues par » : ce que sa fiche comprend. « IA » : l'IA de la plateforme, dans son quota. « Claude » : il garde ses documents « à traiter » et les fait remplir par Claude avec le connecteur RecipeLog. « IA et Claude » : il a les deux et choisit à chaque dépôt.</p>
+    <div class="tableau-sante"><table><thead><tr><th>Client</th><th>Lectures ce mois-ci (${e(IA.mois)})</th><th>Lues par</th><th>Factures en photo</th><th>Jetons lus / écrits</th><th>Coût estimé</th><th>Mois dernier</th><th></th></tr></thead>
+    <tbody>${lignes || `<tr><td colspan="8">Aucun client.</td></tr>`}</tbody>
+    <tfoot><tr><td>Total</td><td>${nombreFr(total.lectures)}</td><td></td><td></td><td></td><td>${dollars(total.cout)}</td><td></td><td></td></tr></tfoot></table></div>`;
+  $("#ia-defaut").addEventListener("click", fenetreDefautsIA);
   $("#ia-cle").addEventListener("click", fenetreCleIA);
-  zone.querySelectorAll("[data-ia]").forEach((b) =>
-    b.addEventListener("click", () =>
-      fenetreQuotaIA(b.dataset.ia, typeof IA.clients[b.dataset.ia] === "number" ? IA.clients[b.dataset.ia] : null, { ...(IA.factures?.clients?.[b.dataset.ia] ?? {}), analyse: IA.analyse?.clients?.[b.dataset.ia] ?? null }),
-    ),
-  );
 }
 
 // IA de la plateforme : choix de l'IA (Claude, Gemini, ChatGPT), du modèle et de la clé.
@@ -2525,49 +2465,31 @@ function fenetreCleIA() {
     });
 }
 
-function fenetreQuotaIA(client, actuel, factures = {}) {
-  const tous = client === "*";
-  const fDef = { attente: IA.factures?.defaut?.attente ?? 30, pages: IA.factures?.defaut?.pages ?? 10 };
+/** Nombres donnés aux clients dont la fiche n'en a pas un à elle. */
+function fenetreDefautsIA() {
+  const champ = (id, nom, texte, unite, valeur, min, max) => `<div class="champ"><label for="${id}">${nom} ${aide(`${id}-a`, texte)}
+        <div class="suffixe"><input id="${id}" type="number" min="${min}" max="${max}" step="1" value="${valeur}"><span>${unite}</span></div></div>`;
+  const d = DROITS.defauts;
   ouvrir(
-    tous ? "Factures et IA : défaut" : `Factures et IA : ${client}`,
+    "Factures et IA : par défaut",
     `<form id="f-ia" novalidate>
-      <div class="champ"><label for="ia-analyse">Analyse des documents ${aide("ia-a-an", "Ce que le client peut utiliser pour lire ses factures et mercuriales. IA seulement : l'IA de la plateforme, dans son quota de lectures ; son accès MCP (Claude) est coupé. Claude (MCP) seulement : il dépose ses documents « à traiter » et demande à Claude (connecteur RecipeLog) de les remplir ; aucune lecture par l'IA de la plateforme. IA et Claude (MCP) : il a les deux ; à chaque dépôt, il choisit « Analyser par l'IA » ou « Garder pour Claude (MCP) », et le bouton mis en avant se règle dans Réglages → Lecture des factures. Aucun : ni IA ni MCP ; il saisit ses factures et ses prix à la main (les mercuriales Excel ou CSV restent lisibles)." + (tous ? "" : " « Défaut » : il suit le réglage par défaut."))}
-        <select id="ia-analyse">${tous ? "" : `<option value="">Défaut (${e(NOMS_ANALYSE[IA.analyse?.defaut ?? "les-deux"])})</option>`}${Object.entries(NOMS_ANALYSE).map(([v, n]) => `<option value="${v}"${factures.analyse === v ? " selected" : ""}>${e(n)}</option>`).join("")}</select></div>
-      <div class="champ"><label for="ia-limite">Lectures par mois ${aide("ia-a-l", tous ? "Ce que reçoit chaque client qui n'a pas de réglage à part. Une lecture = une facture ou une mercuriale lue par l'IA. 0 = coupée pour tous." : "Une lecture = une facture ou une mercuriale lue par l'IA. 0 = coupée pour ce client. Vide : il suit le nombre par défaut.")}
-        <div class="suffixe"><input id="ia-limite" type="number" min="0" max="100000" step="1" value="${actuel ?? ""}" placeholder="${tous ? "30" : `défaut (${IA.defaut ?? 30})`}"><span>par mois</span></div></div>
-      <div class="champ"><label for="ia-attente">Factures en attente ${aide("ia-a-at", "Factures prises en photo (« Nouvelle facture ») et gardées « à traiter » en même temps, en attendant d'être lues par l'IA ou remplies par Claude. Une fois la liste pleine, le client doit en analyser ou en supprimer avant d'en ajouter. 0 = bouton « Nouvelle facture » coupé." + (tous ? "" : " Vide : il suit le défaut."))}
-        <div class="suffixe"><input id="ia-attente" type="number" min="0" max="10000" step="1" value="${tous ? fDef.attente : (factures.attente ?? "")}" placeholder="${tous ? "30" : `défaut (${fDef.attente})`}"><span>factures</span></div></div>
-      <div class="champ"><label for="ia-pages">Pages par facture ${aide("ia-a-pg", "Nombre de photos qu'on peut prendre pour une seule facture (une par page), de 1 à 20. Elles sont réduites dans le téléphone avant l'envoi (300 à 700 Ko chacune) et réunies en un PDF une fois la facture enregistrée." + (tous ? "" : " Vide : il suit le défaut."))}
-        <div class="suffixe"><input id="ia-pages" type="number" min="1" max="20" step="1" value="${tous ? fDef.pages : (factures.pages ?? "")}" placeholder="${tous ? "10" : `défaut (${fDef.pages})`}"><span>pages</span></div></div>
+      <p class="sub">Pour chaque client dont la fiche (onglet Modules) laisse ces cases vides.</p>
+      ${champ("ia-limite", "Lectures par mois", "Une lecture = une facture ou une mercuriale lue par l'IA de la plateforme. 0 = aucune.", "par mois", d.lectures, 0, 100000)}
+      ${champ("ia-attente", "Documents en attente", "Factures prises en photo (« Nouvelle facture ») et gardées « à traiter » en même temps, en attendant d'être lues par l'IA ou remplies par Claude. Une fois la liste pleine, le client doit en analyser ou en supprimer avant d'en ajouter. 0 = bouton « Nouvelle facture » coupé.", "documents", d.facturesAttente, 0, 10000)}
+      ${champ("ia-pages", "Pages par facture", "Nombre de photos qu'on peut prendre pour une seule facture (une par page), de 1 à 20. Elles sont réduites dans le téléphone avant l'envoi (300 à 700 Ko chacune) et réunies en un PDF une fois la facture enregistrée.", "pages", d.facturesPages, 1, 20)}
       <p class="erreur" id="ia-erreur"></p>
-      <div class="pied">${tous ? "" : `<button class="btn" type="button" id="ia-reset">Tout remettre au défaut</button>`}<button class="btn principal" type="submit">Enregistrer</button></div>
+      <div class="pied"><button class="btn principal" type="submit">Enregistrer</button></div>
     </form>`,
     charger,
   );
-  const envoyer = async (limite, attente, pages, analyse) => {
-    let r = await api("POST", "/ia/quota", tous && limite === null ? { client, limite: IA.defaut ?? 30 } : { client, limite });
-    if (!r.usage) return ($("#ia-erreur").textContent = r.message || "Échec.");
-    r = await api("POST", "/ia/factures", { client, attente, pages, analyse });
-    if (!r.usage) return ($("#ia-erreur").textContent = r.message || "Échec.");
-    IA = r;
-    $("#fenetre-corps").innerHTML = `<p class="etiquette ok">Enregistré</p><p class="sub">Pris en compte tout de suite pour ${tous ? "tous les clients sans réglage à part" : e(client)}.</p>`;
-  };
-  const nombre = (id) => {
-    const v = $(id).value.trim();
-    if (v === "") return null;
-    return /^\d+$/.test(v) ? Number(v) : NaN;
-  };
-  $("#f-ia").addEventListener("submit", (ev) => {
+  $("#f-ia").addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const limite = nombre("#ia-limite");
-    const attente = nombre("#ia-attente");
-    const pages = nombre("#ia-pages");
-    if ([limite, attente, pages].some((n) => Number.isNaN(n))) return ($("#ia-erreur").textContent = "Écris des nombres entiers (0 pour couper).");
-    if (tous && (limite === null || attente === null || pages === null)) return ($("#ia-erreur").textContent = "Remplis les trois nombres par défaut.");
-    if (pages !== null && (pages < 1 || pages > 20)) return ($("#ia-erreur").textContent = "Pages par facture : de 1 à 20.");
-    envoyer(limite, attente, pages, $("#ia-analyse").value || null);
+    const [lectures, attente, pages] = ["#ia-limite", "#ia-attente", "#ia-pages"].map((id) => ($(id).value.trim() === "" ? NaN : Number($(id).value)));
+    if (![lectures, attente, pages].every(Number.isInteger)) return ($("#ia-erreur").textContent = "Remplis les trois cases avec des nombres entiers.");
+    const r = await api("POST", "/ia/defauts", { lectures, attente, pages });
+    if (!r.fiches) return ($("#ia-erreur").textContent = r.message || "Échec.");
+    $("#fenetre-corps").innerHTML = `<p class="etiquette ok">Enregistré</p><p class="sub">Pris en compte tout de suite pour les clients sans nombre à eux.</p>`;
   });
-  if (!tous) $("#ia-reset").addEventListener("click", () => envoyer(null, null, null, null));
 }
 
 // ------------------------------------------------------------ vente (lot 8)
@@ -2584,7 +2506,7 @@ function afficherVente() {
   const liens = Object.entries(PAGES_VENTE)
     .map(([k, t]) => `<a href="https://${e(DOMAINE)}/${k}" target="_blank" rel="noopener">${e(t)} ↗</a>`)
     .join("");
-  const offres = v.offres.map((o) => `<li><b>${e(o.nom)}</b> · ${e(euros(o.prix))}${o.utilisateurs ? ` · ${o.utilisateurs} utilisateurs` : ""}${o.lectures ? ` · ${o.lectures} lectures IA` : ""}${o.mcp ? " · MCP" : ""}</li>`).join("");
+  const offres = v.offres.map((o) => `<li><b>${e(o.nom)}</b> · ${e(euros(o.prix))}${o.limites.comptes ? ` · ${o.limites.comptes} comptes` : ""}${o.modules.includes("ia") ? ` · ${o.limites.lectures ?? DROITS?.defauts.lectures ?? 30} lectures IA` : ""}${o.modules.includes("mcp") ? " · Claude" : ""}</li>`).join("");
   zone.innerHTML = `<div class="carte-vente">
     <div class="barre serree">
       <span class="etiquette ${v.publie ? "ok" : "pause"}">${v.publie ? "Publié" : "Brouillon (pages marquées « brouillon », non indexées)"}</span>
@@ -2594,10 +2516,7 @@ function afficherVente() {
     ${v.manques.length ? `<p class="sub">Il manque encore : ${e(v.manques.join(", "))}.</p>` : `<p class="sub">Toutes les informations obligatoires sont remplies.</p>`}
     <ul class="liste-offres">${offres || "<li>Aucune offre.</li>"}</ul>
     <p class="liens-vente">${liens}</p></div>`;
-  $("#vente-modifier").addEventListener("click", async () => {
-    await chargerMods().catch(() => null);
-    fenetreVente();
-  });
+  $("#vente-modifier").addEventListener("click", fenetreVente);
 }
 
 const CHAMPS_VENTE = [
@@ -2619,14 +2538,11 @@ function ligneOffre(o, i) {
     <div class="deux">
       <div class="champ"><label>Nom</label><input type="text" data-k="nom" maxlength="40" value="${e(o.nom)}"></div>
       <div class="champ"><label>Prix par mois ${aide(`vo-p${i}`, "En euros. Vide = « Sur devis ».")}<div class="suffixe"><input type="number" data-k="prix" min="0" step="0.01" value="${o.prix ?? ""}" placeholder="sur devis"><span>€</span></div></div>
-      <div class="champ"><label>Utilisateurs ${aide(`vo-u${i}`, "Nombre de comptes compris. 0 = selon le besoin. Mis au client quand tu appliques l'offre (onglet Modules).")}<input type="number" data-k="utilisateurs" min="0" value="${o.utilisateurs ?? 0}"></div>
-      <div class="champ"><label>Lectures IA par mois ${aide(`vo-l${i}`, "Lectures de factures par IA comprises avec ta clé. 0 = pas de lecture par IA. Affiché sur la page Tarifs, et mis au client quand tu appliques l'offre (onglet Modules).")}<input type="number" data-k="lectures" min="0" value="${o.lectures ?? 0}"></div>
     </div>
     <div class="champ"><label>Description</label><input type="text" data-k="texte" maxlength="200" value="${e(o.texte ?? "")}"></div>
-    <div class="champ"><label class="case"><input type="checkbox" data-k="mcp" ${o.mcp ? "checked" : ""}> Accès MCP (Claude) compris</label></div>
-    ${MODS ? `<details class="offre-modules"><summary>Modules et limites compris</summary>
-      <p class="sub">Ce que « Appliquer » (onglet Modules d'un client) coche et règle d'un coup. Une limite vide = pas de limite.</p>
-      ${arbreModules(`vo${i}`, { coupes: new Set(o.modules?.coupes ?? []), limites: o.modules?.limites ?? {} })}</details>` : ""}
+    ${DROITS ? `<details class="offre-modules"><summary>Ce qu'elle comprend : modules, comptes, lectures IA, Claude</summary>
+      <p class="sub">Affiché sur la page Tarifs, et mis d'un coup dans la fiche d'un client par « Appliquer » (son onglet Modules).</p>
+      ${arbreModules(`vo${i}`, o)}</details>` : ""}
     <button class="btn petit" type="button" data-retirer="${i}">Retirer cette offre</button></fieldset>`;
 }
 
@@ -2661,15 +2577,13 @@ function fenetreVente() {
     [...document.querySelectorAll("[data-offre]")].map((f) => {
       const val = (k) => f.querySelector(`[data-k="${k}"]`);
       const arbre = f.querySelector(".arbre-modules");
-      const mods = arbre ? lireArbre(arbre) : null;
-      if (mods) mods.limites = Object.fromEntries(Object.entries(mods.limites).filter(([, v]) => v));
-      return { nom: val("nom").value.trim(), prix: val("prix").value === "" ? null : Number(val("prix").value), utilisateurs: Number(val("utilisateurs").value || 0), lectures: Number(val("lectures").value || 0), texte: val("texte").value.trim(), mcp: val("mcp").checked, modules: mods ?? f._modules };
+      return { nom: val("nom").value.trim(), prix: val("prix").value === "" ? null : Number(val("prix").value), texte: val("texte").value.trim(), ...(arbre ? lireArbre(arbre) : f._droits) };
     });
   const dessiner = () => {
     $("#ve-offres").innerHTML = offres.map(ligneOffre).join("");
-    // Sans la liste des modules (moteur injoignable), on garde ceux déjà réglés tels quels.
+    // Sans la liste des modules, on garde ceux déjà réglés tels quels.
     document.querySelectorAll("[data-offre]").forEach((f, i) => {
-      f._modules = offres[i]?.modules;
+      f._droits = { modules: offres[i].modules, limites: offres[i].limites };
       const a = f.querySelector(".arbre-modules");
       if (a) brancherArbre(a);
     });
@@ -2680,7 +2594,7 @@ function fenetreVente() {
   tva();
   $("#ve-tva").addEventListener("change", tva);
   $("#ve-ajouter").addEventListener("click", () => {
-    offres = [...lireOffres(), { nom: "", prix: null, utilisateurs: 0, lectures: 0, mcp: false, texte: "" }];
+    offres = [...lireOffres(), { nom: "", prix: null, texte: "", modules: [], limites: {} }];
     dessiner();
   });
   $("#ve-offres").addEventListener("click", (ev) => {

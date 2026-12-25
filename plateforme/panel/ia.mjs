@@ -1,10 +1,10 @@
-// Lecture des factures par IA (lot 7), côté panel : nombre de lectures par
-// mois de chaque client (reglages.json, lu par la passerelle) et compteurs
-// tenus par la passerelle (usage/<client>.json). Le moteur sert ces routes :
-//   GET  /ia          état de la clé, quotas, lectures du mois et du mois d'avant
-//   POST /ia/quota    { client: "maison" | "*", limite: 50 | null }  (null = revenir au défaut)
-//   POST /ia/factures { client: "maison" | "*", attente: 30 | null, pages: 10 | null }
-//                     factures prises en photo dans l'appli : combien en attente, pages par facture
+// Lecture des factures par IA (lot 7), côté panel : la clé d'IA de la plateforme, les nombres par
+// défaut (reglages.json, lu par la passerelle) et les compteurs tenus par la passerelle
+// (usage/<client>.json). Ce que chaque client a le droit de faire est dans sa fiche (droits.mjs).
+// Le moteur sert ces routes :
+//   GET  /ia          état de la clé, lectures du mois et du mois d'avant
+//   POST /ia/defauts  { lectures: 30, attente: 30, pages: 10 }  pour les clients sans nombre à eux :
+//                     lectures par mois, documents en attente, pages par facture
 //   POST /ia/cle      { fournisseur: "anthropic"|"gemini"|"openai", modele, cle, prix: { entree, sortie, ensuite? } }
 //                     prix.ensuite = { des: "2027-01-01", entree, sortie } : le prix change tout seul ce jour-là ;
 //                     règle l'IA de la plateforme (clé et modèle essayés avant) ; cle vide = garder celle
@@ -80,7 +80,7 @@ const masquer = (c) => `…${c.slice(-4)}`;
 
 export async function resume(donnees) {
   const d = dossier(donnees);
-  const [etat, reglages, fichierCle] = await Promise.all([lire(`${d}/etat.json`, {}), lire(`${d}/reglages.json`, {}), lire(`${d}/cle.json`, null)]);
+  const [etat, fichierCle] = await Promise.all([lire(`${d}/etat.json`, {}), lire(`${d}/cle.json`, null)]);
   const clePanel = typeof fichierCle?.cle === "string" && fichierCle.cle.trim() ? fichierCle.cle.trim() : null;
   const maintenant = moisDe(new Date());
   const avant = moisPrecedent();
@@ -120,16 +120,6 @@ export async function resume(donnees) {
     modeles: Array.isArray(etat.modeles) ? etat.modeles : [],
     passerelleVue: typeof etat.depuis === "string" ? etat.depuis : null,
     mois: maintenant,
-    defaut: typeof reglages.defaut === "number" ? reglages.defaut : null,
-    clients: reglages.clients && typeof reglages.clients === "object" ? reglages.clients : {},
-    factures: {
-      defaut: { attente: reglages.factures?.defaut?.attente ?? null, pages: reglages.factures?.defaut?.pages ?? null },
-      clients: reglages.factures?.clients && typeof reglages.factures.clients === "object" ? reglages.factures.clients : {},
-    },
-    analyse: {
-      defaut: MODES_ANALYSE.includes(reglages.analyse?.defaut) ? reglages.analyse.defaut : "les-deux",
-      clients: reglages.analyse?.clients && typeof reglages.analyse.clients === "object" ? reglages.analyse.clients : {},
-    },
     usage,
   };
 }
@@ -143,89 +133,19 @@ async function ecrireReglages(donnees, r) {
   await rename(tmp, f);
 }
 
-/**
- * Comment le client fait lire ses factures et mercuriales : « ia » (IA de la plateforme),
- * « mcp » (Claude par le connecteur RecipeLog), « les-deux » (il choisit dans son RecipeLog)
- * ou « aucun » (ni l'un ni l'autre : saisie à la main). « ia » et « aucun » coupent aussi son accès MCP.
- */
-export const MODES_ANALYSE = ["les-deux", "ia", "mcp", "aucun"];
-
-/** Factures prises en photo (« Nouvelle facture ») : nombre en attente et pages par facture. null = suivre le défaut. */
-export async function reglerFactures(donnees, corps) {
-  const client = corps?.client;
-  if (client !== "*" && !(typeof client === "string" && NOM_RE.test(client))) throw new RefusIA("Client inconnu.");
-  const verifier = (v, max, quoi) => {
-    if (v === null || v === undefined) return null;
-    if (!(Number.isInteger(v) && v >= 0 && v <= max)) throw new RefusIA(`${quoi} : un entier de 0 à ${max.toLocaleString("fr-FR")}.`);
+/** Les nombres par défaut, pour les clients dont la fiche (droits.mjs) n'en donne pas un à elle. */
+export async function reglerDefauts(donnees, corps) {
+  const verifier = (v, min, max, quoi) => {
+    if (!(Number.isInteger(v) && v >= min && v <= max)) throw new RefusIA(`${quoi} : un entier de ${min} à ${max.toLocaleString("fr-FR")}.`);
     return v;
   };
-  const attente = verifier(corps?.attente, 10_000, "Factures en attente");
-  const pages = verifier(corps?.pages, 20, "Pages par facture");
-  if (pages === 0) throw new RefusIA("Pages par facture : 1 au moins (mets 0 en attente pour couper la fonction).");
-  if (client === "*" && (attente === null || pages === null)) throw new RefusIA("Donne les deux nombres par défaut.");
-  // analyse absent : ne pas y toucher (ancien panel) ; null : suivre le défaut.
-  const analyse = corps?.analyse;
-  if (analyse !== undefined && analyse !== null && !MODES_ANALYSE.includes(analyse)) throw new RefusIA("Analyse des documents : IA, Claude (MCP), les deux ou aucun.");
-  if (client === "*" && analyse === null) throw new RefusIA("Choisis l'analyse des documents par défaut.");
+  const lectures = verifier(corps?.lectures, 0, 100_000, "Lectures par mois");
+  const attente = verifier(corps?.attente, 0, 10_000, "Documents en attente");
+  const pages = verifier(corps?.pages, 1, 20, "Pages par facture");
   const r = await lire(`${dossier(donnees)}/reglages.json`, {});
-  if (analyse !== undefined) {
-    r.analyse = r.analyse && typeof r.analyse === "object" ? r.analyse : {};
-    r.analyse.clients = r.analyse.clients && typeof r.analyse.clients === "object" ? r.analyse.clients : {};
-    if (client === "*") r.analyse.defaut = analyse;
-    else if (analyse === null) delete r.analyse.clients[client];
-    else r.analyse.clients[client] = analyse;
-  }
-  r.factures = r.factures && typeof r.factures === "object" ? r.factures : {};
-  r.factures.clients = r.factures.clients && typeof r.factures.clients === "object" ? r.factures.clients : {};
-  if (client === "*") r.factures.defaut = { attente, pages };
-  else if (attente === null && pages === null) delete r.factures.clients[client];
-  else r.factures.clients[client] = { ...(attente === null ? {} : { attente }), ...(pages === null ? {} : { pages }) };
+  r.defaut = lectures;
+  r.factures = { ...(r.factures && typeof r.factures === "object" ? r.factures : {}), defaut: { attente, pages } };
   await ecrireReglages(donnees, r);
-  return r;
-}
-
-export async function reglerQuota(donnees, corps) {
-  const client = corps?.client;
-  const limite = corps?.limite;
-  if (client !== "*" && !(typeof client === "string" && NOM_RE.test(client))) throw new RefusIA("Client inconnu.");
-  if (limite !== null && !(Number.isInteger(limite) && limite >= 0 && limite <= 100_000)) throw new RefusIA("Le nombre de lectures doit être un entier de 0 à 100 000.");
-  if (client === "*" && limite === null) throw new RefusIA("Donne un nombre de lectures par défaut.");
-  const d = dossier(donnees);
-  const f = `${d}/reglages.json`;
-  const r = await lire(f, {});
-  r.clients = r.clients && typeof r.clients === "object" ? r.clients : {};
-  if (client === "*") r.defaut = limite;
-  else if (limite === null) delete r.clients[client];
-  else r.clients[client] = limite;
-  await mkdir(d, { recursive: true });
-  const tmp = `${f}.${randomBytes(4).toString("hex")}.tmp`;
-  await writeFile(tmp, JSON.stringify(r, null, 1), { mode: 0o644 });
-  await rename(tmp, f);
-  return r;
-}
-
-// Où un client peut avoir un réglage à lui dans reglages.json.
-const REGLAGES_CLIENT = { quota: (r) => r.clients, factures: (r) => r.factures?.clients, analyse: (r) => r.analyse?.clients };
-
-/** Client supprimé : on oublie ses réglages et on les rend, pour les garder dans son archive. */
-export async function oublier(donnees, client) {
-  const r = await lire(`${dossier(donnees)}/reglages.json`, {});
-  const gardes = {};
-  for (const [k, ou] of Object.entries(REGLAGES_CLIENT)) {
-    const c = ou(r);
-    if (c && typeof c === "object" && Object.hasOwn(c, client)) {
-      gardes[k] = c[client];
-      delete c[client];
-    }
-  }
-  if (Object.keys(gardes).length) await ecrireReglages(donnees, r);
-  return gardes;
-}
-
-/** Client revenu d'une archive : il retrouve ses réglages (ce que « oublier » avait rendu). */
-export async function remettre(donnees, client, gardes) {
-  if (Number.isInteger(gardes?.quota)) await reglerQuota(donnees, { client, limite: gardes.quota });
-  if (gardes?.factures || gardes?.analyse) await reglerFactures(donnees, { client, attente: gardes.factures?.attente ?? null, pages: gardes.factures?.pages ?? null, analyse: gardes.analyse ?? null });
 }
 
 const ANTHROPIC = (process.env.IA_ANTHROPIC_URL || "https://api.anthropic.com").replace(/\/+$/, "");

@@ -219,15 +219,35 @@ D'où vient l'IA (Réglages → **Lecture des factures par IA**, réservé à l'
   ChatGPT, et le modèle) avec **ta** clé (**Factures par IA → Mettre une clé d'IA**, ou en
   secours la clé Claude `IA_ANTHROPIC_CLE`), que les clients ne voient jamais, et compte les lectures. Dans le
   panel, partie **Lecture des factures par IA** : lectures du mois de chaque client, coût
-  estimé, et le nombre de lectures par mois (30 par défaut, un nombre à part par client,
-  0 = coupé). Le compteur revient à zéro le 1er du mois.
+  estimé, et les nombres par défaut (30 lectures par mois au départ). Le compteur revient à
+  zéro le 1er du mois.
 - Pas de clé d'IA du client sur la plateforme pour l'instant.
-- **Analyse des documents** (même fenêtre « Régler ») : IA seulement, Claude (MCP) seulement,
-  les deux, ou aucun. « IA seulement » et « Aucun » coupent aussi l'accès MCP du client ;
-  « Claude (MCP) seulement » et « Aucun » coupent l'IA (aucune lecture relayée).
+- Ce que chaque client peut utiliser se choisit dans son **onglet Modules** : « Lecture par IA »
+  et « Claude » sont deux modules comme les autres, avec leurs limites (lectures par mois,
+  documents en attente, clé secrète). Voir [Modules et fiches de droits](#modules-et-fiches-de-droits).
 
 Une lecture tourne en arrière-plan (20 s à 2 min) : pas de coupure Cloudflare au bout de
 100 s. Fichiers : `/srv/recipelog/ia/` (réglages écrits par le panel, compteurs par la passerelle).
+
+## Modules et fiches de droits
+
+Tout ce qu'un client peut utiliser est dans **une seule fiche**, réglée dans son onglet
+**Modules** et enregistrée d'un seul coup : ses modules, ses limites, son nombre de comptes, ses
+lectures par IA et l'accès de Claude. Son site suit en une minute, sans redémarrer.
+
+- La fiche note ce qui est **compris**. Un module ajouté plus tard à l'appli reste donc éteint chez
+  tout le monde ; l'accueil du panel prévient qu'il « attend d'être rangé » tant qu'il n'est ni dans
+  une offre, ni chez un client. Exception : un morceau détaché d'un module existant est donné à ceux
+  qui avaient ce module.
+- Un module qui a besoin d'un autre est grisé quand l'autre est éteint, et revient avec lui. Aucune
+  donnée n'est jamais effacée.
+- Chaque site annonce sa version et les modules qu'elle connaît : le panel grise les autres.
+- Une offre de **Tarifs** se remplit avec les mêmes cases ; « Appliquer » les recopie chez un client.
+
+Fichiers, dans `/srv/recipelog/ia/` : `droits.json` (les fiches, écrites par le moteur, lues par la
+passerelle), `sites/<client>.json` (ce que chaque site annonce), `reglages.json` (nombres par
+défaut). La liste des modules, `panel/fiches.json`, est fabriquée par l'appli (`pnpm fiches` sur
+`beta-instance`) : après un changement, la recopier ici telle quelle.
 
 ## Vente : tarifs et textes légaux (lot 8)
 
@@ -237,7 +257,7 @@ touché) : **recipelog.cc/tarifs**, **/mentions-legales**, **/cgv**, **/confiden
 partie **Vente : tarifs et textes légaux** → **Modifier** :
 
 - ton entreprise (nom, statut, SIREN, adresse, e-mail, téléphone, ville du tribunal, TVA) ;
-- les offres (nom, prix par mois ou « sur devis », utilisateurs, lectures IA, MCP), l'essai
+- les offres (nom, prix par mois ou « sur devis », modules et limites), l'essai
   gratuit et les mois offerts à l'année. Au départ : **prix d'exemple** (29 €, 59 €, sur
   devis), à changer quand tu auras décidé ;
 - la date d'entrée en vigueur et la case **Publier**.
@@ -333,6 +353,7 @@ prix, vente).
 
 | Date | Lot | Ce qui a été fait | Ce qu'il te reste à faire |
 |---|---|---|---|
+| 2026-12-25 | Modules, une fiche par client | Deuxième lot de « RecipeLog en modules », côté plateforme. **Une seule fiche de droits par client** : modules, limites, nombre de comptes, lectures par IA et accès de Claude étaient réglés à quatre endroits, ils sont maintenant dans l'onglet Modules et enregistrés d'un seul coup (tout passe, ou rien ne change). « Lecture par IA » et « Claude » deviennent des modules comme les autres : le réglage « Analyse des documents » disparaît, et changer l'accès de Claude ne redémarre plus le site. La fiche note ce qui est **compris** : un nouveau module reste éteint tant qu'il n'est dans aucune offre, et l'accueil prévient. Un module à qui il en manque un autre est grisé avec la raison. Chaque site annonce sa version et ses modules : le panel grise ce qu'il ne connaît pas encore. Les offres de Tarifs se remplissent avec les mêmes cases. Le journal dit ce qui a changé (« + Cahiers, − Claude »). Au premier démarrage, les réglages de chaque client sont repris tels quels ; les anciens fichiers restent sur le disque. Essayé avec le vrai panel, la vraie passerelle et un vrai site branchés ensemble (Docker et Authentik imités), pas sur ta machine. | Rien de spécial : mettre la plateforme à jour, puis chaque client quand tu veux (dans l'ordre que tu veux). Ensuite, regarder l'onglet Modules de tes deux clients : tout doit y être coché comme avant. |
 | 2026-12-24 | Modules, corrections | Premier paquet des choix de « RecipeLog en modules », côté plateforme. **Clients supprimés** (en bas de la page Clients) : chaque archive, sa taille, la date où elle s'efface ; **Restaurer** remet le client à la même adresse avec ses données, ses sauvegardes, ses modules, ses limites et ses places ; **Garder 30 jours de plus** ; **Effacer**. Durée de garde réglable (30 jours, 3 ou 6 mois, 6 mois au départ, comme tes conditions de vente ; avant : 1 an, et seulement après un « Tout mettre à jour »). Le nettoyage passe chaque nuit et rien ne s'efface sans une notification 7 jours avant. Un essai fini depuis plus de 30 jours est rappelé dans « À faire », jamais supprimé tout seul. **Coût de l'IA** : une lecture ratée reste gratuite pour le client mais son coût apparaît chez toi ; un prix peut changer à une date (Gemini 3.8 Flash double le 1er janvier 2027 d'après les annonces : rempli d'avance si tu es resté au prix conseillé). La passerelle ne paie plus l'IA pour un client dont l'offre ne comprend ni factures ni mercuriales. Un client supprimé ne laisse plus ses réglages IA à un futur client du même nom. Connexion : une vingtaine de personnes du même labo peuvent se connecter d'un coup. Journal du panel : 12 mois gardés. Aide de « Tout mettre à jour » corrigée. La page Tarifs dit « vous », comme la vitrine. Essayé avec Docker (vraie base PostgreSQL, fausse connexion Authentik) et dans un navigateur, ordinateur et téléphone. | Mettre la plateforme à jour. Créer `recipelog_archive` dans BotPanel ([A-FAIRE.md](A-FAIRE.md), étape F1). Vérifier le prix de Gemini chez Google si tu l'utilises. |
 | 2026-11-25 | Cohérence du panel | Les mises à jour des clients (un client, tous les clients, passage Bêta/Standard), la création d'un client et la mise à jour de la vitrine ont maintenant la même console que la plateforme : grandes étapes, barre, alertes, retour arrière signalé, détail technique replié ; pour « tous les clients », une ligne par client. « Mettre à jour » sur la fiche d'un client montre d'abord ce qui va changer et demande confirmation. Onglet Modules : avertissement quand le site du client est trop ancien pour les modules (avant V2.27). « Version et nouveautés » montre aussi la version de chaque client. Formulaire de la vitrine : plus d'email, le message reste dans le panel et part sur Discord. | Mettre la plateforme à jour (la nouvelle console sert dès la mise à jour suivante d'un client), puis mettre la vitrine à jour. |
 | 2026-11-18 | Notifications plus lisibles | Les notifications Discord sont plus courtes et rangées en champs (client, durée, email, clients concernés…) au lieu d'un long texte. Panne en rouge, retour à la normale en vert (notification BotPanel `recipelog_panne_ok`). Nom court pour les services (« Accès depuis internet »), nouvelle version résumée en 3 lignes par partie. | Mettre la plateforme à jour. Les modèles BotPanel sont mis à jour par Claude. |

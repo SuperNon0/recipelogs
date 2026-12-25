@@ -1,0 +1,237 @@
+{
+  "groupes": [
+    "Recettes",
+    "Organisation",
+    "Prix et marges",
+    "Achats",
+    "En plus"
+  ],
+  "site": [
+    {
+      "cle": "recettes",
+      "type": "nombre",
+      "nom": "Recettes au plus",
+      "unite": "recettes",
+      "max": 1000000,
+      "aide": "Nombre de recettes (variantes et sous-recettes comprises). Atteint : il ne peut plus en créer, mais garde et modifie les siennes. Vide = pas de limite."
+    },
+    {
+      "cle": "fichiersMo",
+      "type": "nombre",
+      "nom": "Place pour les fichiers",
+      "unite": "Mo",
+      "max": 10000000,
+      "aide": "Place pour les factures, mercuriales et photos (1 024 Mo = 1 Go). Pleine : il ne peut plus en envoyer, sans rien perdre. Vide = pas de limite."
+    }
+  ],
+  "modules": [
+    {
+      "cle": "imports",
+      "nom": "Imports et exports",
+      "groupe": "Recettes",
+      "aide": "Faire entrer des recettes venues d'ailleurs (Recipe Keeper, fichier JSON, vidéos et pages web lues par Claude), et en sortir pour les mettre dans un autre RecipeLog.",
+      "limites": [
+        {
+          "cle": "videosMois",
+          "type": "nombre",
+          "nom": "Liens lus par mois",
+          "unite": "liens",
+          "max": 100000,
+          "aide": "Nombre de vidéos et de pages de recette que Claude peut lire par mois pour ce client. Vide = pas de limite."
+        }
+      ]
+    },
+    {
+      "cle": "cahiers",
+      "nom": "Cahiers de recettes",
+      "groupe": "Organisation",
+      "aide": "Plusieurs recettes rassemblées dans un beau PDF à imprimer.",
+      "limites": [
+        {
+          "cle": "cahiers",
+          "type": "nombre",
+          "nom": "Cahiers au plus",
+          "unite": "cahiers",
+          "max": 100000,
+          "aide": "Nombre de cahiers de recettes. Vide = pas de limite."
+        }
+      ]
+    },
+    {
+      "cle": "themes",
+      "nom": "Thèmes PDF personnalisés",
+      "groupe": "Organisation",
+      "aide": "Créer ses propres thèmes (couleurs, polices, mise en page) pour les PDF. Éteint : la page Thèmes PDF disparaît, les PDF gardent les thèmes déjà faits.",
+      "limites": [
+        {
+          "cle": "themes",
+          "type": "nombre",
+          "nom": "Thèmes au plus",
+          "unite": "thèmes",
+          "max": 1000,
+          "aide": "Nombre de thèmes PDF qu'il peut créer, en plus du thème de base. Vide = pas de limite."
+        },
+        {
+          "cle": "marquePdf",
+          "type": "case",
+          "nom": "« Fait avec RecipeLog » en bas des PDF",
+          "aide": "Ajoute une petite ligne « Fait avec RecipeLog » en bas de chaque page des PDF. Utile pour un essai ou une petite formule."
+        }
+      ]
+    },
+    {
+      "cle": "courses",
+      "nom": "Listes de courses",
+      "groupe": "Organisation",
+      "aide": "Les listes de courses faites à partir des recettes et des cahiers."
+    },
+    {
+      "cle": "production",
+      "nom": "Production",
+      "groupe": "Organisation",
+      "aide": "La page Production : ce qu'il y a à faire, les quantités et la fiche de production à imprimer."
+    },
+    {
+      "cle": "ventes",
+      "nom": "Produits vendus et marges",
+      "groupe": "Prix et marges",
+      "aide": "Le prix de vente, la TVA et la marge de chaque recette, et la page Produits vendus. A besoin du coût de revient, donc des prix fournisseurs.",
+      "besoins": [
+        "fournisseurs"
+      ]
+    },
+    {
+      "cle": "fournisseurs",
+      "nom": "Fournisseurs",
+      "groupe": "Achats",
+      "aide": "Les fournisseurs, leurs produits, l'historique des prix et le coût de revient des recettes. Éteint : Factures, Mercuriales, Commandes et Produits vendus s'éteignent aussi."
+    },
+    {
+      "cle": "factures",
+      "nom": "Factures",
+      "groupe": "Achats",
+      "aide": "Enregistrer les factures (photo, PDF ou à la main) et suivre les prix payés.",
+      "besoins": [
+        "fournisseurs"
+      ],
+      "limites": [
+        {
+          "cle": "facturesAttente",
+          "type": "nombre",
+          "nom": "Documents en attente",
+          "unite": "documents",
+          "max": 10000,
+          "defaut": true,
+          "aide": "Factures et mercuriales prises en photo qui peuvent attendre d'être lues en même temps."
+        },
+        {
+          "cle": "facturesPages",
+          "type": "nombre",
+          "nom": "Pages par facture",
+          "unite": "pages",
+          "max": 20,
+          "defaut": true,
+          "aide": "Nombre de photos par facture, 20 au plus."
+        }
+      ]
+    },
+    {
+      "cle": "mercuriales",
+      "nom": "Mercuriales",
+      "groupe": "Achats",
+      "aide": "Importer les mercuriales (listes de prix) des fournisseurs.",
+      "besoins": [
+        "fournisseurs"
+      ],
+      "limites": [
+        {
+          "cle": "mercurialePages",
+          "type": "nombre",
+          "nom": "Pages par mercuriale",
+          "unite": "pages",
+          "max": 50,
+          "aide": "Nombre de photos (pages) d'une mercuriale scannée. Vide = 20 ; 50 au plus."
+        }
+      ]
+    },
+    {
+      "cle": "commandes",
+      "nom": "Commandes fournisseurs",
+      "groupe": "Achats",
+      "aide": "Préparer un bon de commande, avec l'historique et les rappels « À commander aujourd'hui ».",
+      "besoins": [
+        "fournisseurs"
+      ]
+    },
+    {
+      "cle": "utilisateurs",
+      "nom": "Équipe",
+      "groupe": "En plus",
+      "aide": "Plusieurs comptes : le responsable invite son équipe. Éteint : seul le responsable se connecte (les comptes déjà là restent, mais ne peuvent plus être gérés).",
+      "limites": [
+        {
+          "cle": "comptes",
+          "type": "nombre",
+          "nom": "Comptes au plus",
+          "unite": "comptes",
+          "max": 10000,
+          "aide": "Combien de personnes peuvent se connecter, le responsable compris. Baisser ce nombre ne retire personne : il ne pourra juste plus inviter. Vide = pas de limite."
+        }
+      ]
+    },
+    {
+      "cle": "roles",
+      "nom": "Rôles personnalisés",
+      "groupe": "En plus",
+      "aide": "Créer ses propres rôles (Apprenti, Chef…) en cochant ce que chacun peut faire et voir. Éteint : il ne reste qu'Administrateur et Membre.",
+      "besoins": [
+        "utilisateurs"
+      ],
+      "limites": [
+        {
+          "cle": "roles",
+          "type": "nombre",
+          "nom": "Rôles au plus",
+          "unite": "rôles",
+          "max": 1000,
+          "aide": "Nombre de rôles qu'il peut créer, en plus d'Administrateur. Vide = pas de limite."
+        }
+      ]
+    },
+    {
+      "cle": "ia",
+      "nom": "Lecture par IA",
+      "groupe": "En plus",
+      "aide": "Les factures et les mercuriales sont lues toutes seules par l'IA de la plateforme. Chaque lecture te coûte un peu. Éteint : il les remplit à la main, ou avec Claude s'il l'a.",
+      "unSuffit": [
+        "factures",
+        "mercuriales"
+      ],
+      "limites": [
+        {
+          "cle": "lectures",
+          "type": "nombre",
+          "nom": "Lectures par mois",
+          "unite": "lectures",
+          "max": 100000,
+          "defaut": true,
+          "aide": "Factures et mercuriales lues par l'IA de la plateforme chaque mois."
+        }
+      ]
+    },
+    {
+      "cle": "mcp",
+      "nom": "Claude",
+      "groupe": "En plus",
+      "aide": "Le client branche Claude sur son RecipeLog avec son propre abonnement. Claude ne voit que les modules allumés.",
+      "limites": [
+        {
+          "cle": "mcpCle",
+          "type": "case",
+          "nom": "Clé secrète",
+          "aide": "Ancienne façon de brancher Claude : une clé à copier (utile pour Claude Code). Décoché : Claude se branche seulement avec un compte du client."
+        }
+      ]
+    }
+  ]
+}

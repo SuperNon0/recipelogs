@@ -9,8 +9,8 @@ import { timingSafeEqual, randomBytes } from "node:crypto";
 import { alerter, canauxAlerte, disponibilites, etatCourant, machine, pannesParJour, taille, verifier } from "./surveillance.mjs";
 import { courrielRegle, envoyerCourriel } from "./courriel.mjs";
 import { RefusNotif, marquer as marquerNotifs, regler as reglerNotifs, resume as resumeNotifs, vider as viderNotifs } from "./notifications.mjs";
-import { RefusIA, completerPrix, oublier as oublierIA, reglerCle, reglerFactures, reglerQuota, remettre as remettreIA, resume as resumeIA } from "./ia.mjs";
-import { RefusModules, oublier as oublierModules, regler as reglerModules, remettre as remettreModules, resume as resumeModules } from "./modules.mjs";
+import { RefusIA, completerPrix, reglerCle, reglerDefauts, resume as resumeIA } from "./ia.mjs";
+import { CLES as MODULES, RefusDroits, aPreparer, differences, ficheDe, oublier as oublierFiche, preparer, regler as reglerDroits, remettre as remettreFiche, resume as resumeDroits } from "./droits.mjs";
 import { PREAVIS, RefusArchive, garder as garderArchive, lireDroits, nomDe as nomArchive, noterDroits, regler as reglerArchives, resume as resumeArchives, tour as tourArchives } from "./archives.mjs";
 import { RefusVente, lire as lireVente, manques as manquesVente, regler as reglerVente } from "./vente.mjs";
 import { demarrer as demarrerPlateforme, etat as etatPlateforme, oublierNouveautes } from "./plateforme.mjs";
@@ -241,8 +241,25 @@ async function parPaquets(liste, n, f) {
   for (let i = 0; i < liste.length; i += n) await Promise.all(liste.slice(i, i + n).map(f));
 }
 
+// Chaque client a sa fiche de droits (droits.mjs). La première fois, elle est faite avec les anciens
+// réglages ; ensuite, avec chaque client créé en ligne de commande. Sans réponse d'Authentik on ne
+// fait rien (le nombre de comptes manquerait) : on réessaie au tour suivant.
+async function preparerDroits() {
+  const bruts = await clientsBruts();
+  if (!(await aPreparer(DONNEES, bruts))) return;
+  const r = await passerelle("resume");
+  if (!r.ok) throw new Error(`comptes illisibles (${r.sortie})`);
+  const comptes = Object.fromEntries(Object.entries(JSON.parse(r.stdout)).map(([nom, p]) => [nom, p.max]));
+  const { nouveaux } = await preparer(DONNEES, bruts, comptes);
+  if (nouveaux.length) console.log(`Fiches de droits faites : ${nouveaux.join(", ")}.`);
+}
+async function droitsPrets() {
+  await preparerDroits().catch((e) => console.error("Fiches de droits :", e.message));
+  return resumeDroits(DONNEES);
+}
+
 async function clients() {
-  const [bruts, resume, cont] = await Promise.all([clientsBruts(), passerelle("resume"), conteneurs()]);
+  const [bruts, resume, cont, droits] = await Promise.all([clientsBruts(), passerelle("resume"), conteneurs(), droitsPrets()]);
   const tous = bruts.map((c) => ({ ...c }));
   let places = {};
   try {
@@ -254,6 +271,9 @@ async function clients() {
     const etat = cont.etats[`rl-${c.nom}`];
     c.version = c.suspendu || (etat !== "healthy" && etat !== "running") ? null : await versionDe(c.nom, cont.cles[`rl-${c.nom}`]);
     c.places = places[c.nom] ?? null;
+    // L'accès de Claude est dans sa fiche ; celui noté dans son instance ne sert qu'aux applis d'avant.
+    const fiche = droits.clients[c.nom];
+    if (fiche) Object.assign(c, { mcp: fiche.modules.includes("mcp"), mcpCle: fiche.limites.mcpCle === true });
     c.sauvegarde = await resumeSauvegardes(c.nom);
     c.occupe = occupe(c.nom);
     c.revision = cont.revisions[`rl-${c.nom}`] ?? null;
@@ -580,24 +600,6 @@ async function action(qui, nom, act, corps) {
         args.push("--essai", String(corps.essai));
       }
       break;
-    case "quota":
-      exiger(entier(corps.max, 0, 10000), "Nombre de places invalide.");
-      details = { max: corps.max };
-      args = ["quota", nom, String(corps.max)];
-      break;
-    case "options":
-      exiger(typeof corps.mcp === "boolean" || typeof corps.mcpCle === "boolean", "Option MCP manquante.");
-      details = {};
-      args = ["options", nom];
-      if (typeof corps.mcp === "boolean") {
-        details.mcp = corps.mcp;
-        args.push("--mcp", corps.mcp ? "oui" : "non");
-      }
-      if (typeof corps.mcpCle === "boolean") {
-        details.mcpCle = corps.mcpCle;
-        args.push("--mcp-cle", corps.mcpCle ? "oui" : "non");
-      }
-      break;
     case "canal":
       exiger(CANAUX.includes(corps.canal), "Canal inconnu.");
       details = { canal: corps.canal };
@@ -635,28 +637,17 @@ async function action(qui, nom, act, corps) {
       throw new Refus(404, "Action inconnue.");
   }
   return enTache(act, nom, async (suivi) => {
-    // Places du client : elles sont dans la connexion, effacées avec lui.
-    const max = act === "supprimer" ? await placesDe(nom) : null;
     const r = await outilLong(args, suivi);
     // Client supprimé : ses droits partent dans son archive, et un nouveau client du même nom
     // n'en hérite pas.
     if (act === "supprimer" && r.ok) {
-      const droits = { max, modules: await oublierModules(DONNEES, nom).catch(() => ({})), ia: await oublierIA(DONNEES, nom).catch(() => ({})) };
-      await noterDroits(DONNEES, nom, droits).catch((e) => console.error("Droits de l'archive :", e.message));
+      await oublierFiche(DONNEES, nom)
+        .then((fiche) => noterDroits(DONNEES, nom, { fiche }))
+        .catch((e) => console.error("Droits de l'archive :", e.message));
     }
     await noter(qui, act, nom, r, details);
     return r;
   });
-}
-
-// Nombre de places d'un client (0 = pas de plafond), lu dans la connexion.
-async function placesDe(nom) {
-  const r = await passerelle("resume");
-  try {
-    return (r.ok && JSON.parse(r.stdout)[nom]?.max) || 0;
-  } catch {
-    return 0;
-  }
 }
 
 // ------------------------------------------------------------ clients supprimés (archives.mjs)
@@ -678,22 +669,24 @@ async function actionArchive(qui, id, act, corps) {
   exiger(act === "restaurer", "Action inconnue.");
   exiger(!(await clientsBruts()).some((c) => c.nom === nom), `Un client « ${nom} » existe déjà : supprime-le d'abord.`);
   return enTache("archive-restaurer", nom, async (suivi) => {
-    const droits = await lireDroits(DONNEES, id);
-    const args = ["restaurer-archive", id, "--oui", "--max", String(entier(droits.max, 0, 10000) ? droits.max : 0)];
-    if (corps.inviter === true) args.push("--inviter");
     // Ses droits d'abord : son site les lit dès qu'il démarre.
-    await remettreModules(DONNEES, nom, droits.modules).catch((e) => console.error("Modules :", e.message));
-    await remettreIA(DONNEES, nom, droits.ia).catch((e) => console.error("Réglages IA :", e.message));
+    let droits = await lireDroits(DONNEES, id);
+    if (!droits.fiche) {
+      // Archive d'avant les fiches de droits : l'accès de Claude n'est noté que dans son instance.
+      const conf = (await lancer("tar", ["-xzOf", `${DONNEES}/archives/${id}/fichiers.tar.gz`, "./instance.conf"], 10 * 60 * 1000)).stdout;
+      droits = { ...droits, mcp: !/^MCP=non$/m.test(conf), mcpCle: !/^MCP_CLE=non$/m.test(conf) };
+    }
+    await remettreFiche(DONNEES, nom, droits);
+    const max = (await ficheDe(DONNEES, nom))?.limites.comptes ?? 0;
+    const args = ["restaurer-archive", id, "--oui", "--max", String(max)];
+    if (corps.inviter === true) args.push("--inviter");
     const r = await outilLong(args, suivi);
     if (!r.ok) await oublierDroits(nom);
     await noter(qui, "archive-restaurer", nom, r, { archive: id, invitations: corps.inviter === true });
     return r;
   });
 }
-const oublierDroits = async (nom) => {
-  await oublierModules(DONNEES, nom).catch((e) => console.error("Modules :", e.message));
-  await oublierIA(DONNEES, nom).catch((e) => console.error("Réglages IA :", e.message));
-};
+const oublierDroits = (nom) => oublierFiche(DONNEES, nom).catch((e) => console.error("Fiche de droits :", e.message));
 
 function creer(qui, c) {
   exiger(NOM_RE.test(c.nom ?? ""), "Nom invalide : 2 à 32 caractères, minuscules, chiffres et tirets.");
@@ -708,9 +701,13 @@ function creer(qui, c) {
   if (c.mcp === false) args.push("--sans-mcp");
   if (c.mcpCle === true) args.push("--mcp-cle");
   return enTache("creer", c.nom, async (suivi) => {
-    // Restes d'un ancien client du même nom, supprimé en ligne de commande.
-    if (!(await clientsBruts()).some((x) => x.nom === c.nom)) await oublierDroits(c.nom);
+    await preparerDroits();
+    const nouveau = !(await clientsBruts()).some((x) => x.nom === c.nom);
+    // Sa fiche d'abord : son site la lit dès qu'il démarre. Elle remplace celle d'un ancien client
+    // du même nom, supprimé en ligne de commande.
+    if (nouveau) await reglerDroits(DONNEES, { client: c.nom, modules: MODULES.filter((m) => m !== "mcp" || c.mcp !== false), limites: { comptes: c.max || null, mcpCle: c.mcpCle === true } });
     const r = await outilLong(args, suivi);
+    if (!r.ok && nouveau && !(await clientsBruts()).some((x) => x.nom === c.nom)) await oublierDroits(c.nom);
     await noter(qui, "creer", c.nom, r, { responsable: c.responsable || null, max: c.max || null, essai: c.essai || null, canal, mcp: c.mcp !== false, mcpCle: c.mcpCle === true });
     return r;
   });
@@ -856,21 +853,21 @@ createServer(async (req, res) => {
         throw e;
       }
     }
-    // Lecture des factures par IA (lot 7) : quotas par client et lectures du mois.
-    // Modules en option de chaque client (modules.mjs).
-    if (req.method === "GET" && url.pathname === "/modules") return repondre(res, 200, await resumeModules(DONNEES));
-    if (req.method === "POST" && url.pathname === "/modules") {
+    // Fiche de droits de chaque client : ses modules et ses limites, d'un seul coup (droits.mjs).
+    if (req.method === "GET" && url.pathname === "/droits") return repondre(res, 200, await droitsPrets());
+    if (req.method === "POST" && url.pathname === "/droits") {
       const corps = await lireCorps(req);
-      let apres;
+      exiger((await clientsBruts()).some((c) => c.nom === corps.client), "Client inconnu.");
+      await preparerDroits();
+      let r;
       try {
-        apres = await reglerModules(DONNEES, corps);
+        r = await reglerDroits(DONNEES, corps);
       } catch (e) {
-        if (e instanceof RefusModules) throw new Refus(400, e.message);
+        if (e instanceof RefusDroits) throw new Refus(400, e.message);
         throw e;
       }
-      const lim = Object.entries(apres.limites).map(([k, v]) => `${k}=${v}`).join(", ");
-      await noter(qui, "modules", corps.client, { ok: true, sortie: "" }, { coupes: Object.keys(apres.coupes).join(", ") || "aucun", limites: lim || "aucune", ...(corps.offre ? { offre: corps.offre } : {}) });
-      return repondre(res, 200, await resumeModules(DONNEES));
+      await noter(qui, "droits", corps.client, { ok: true, sortie: "" }, differences(r.avant, r.apres));
+      return repondre(res, 200, await resumeDroits(DONNEES));
     }
     // Clients supprimés : archives, durée de garde, retour ou effacement (archives.mjs).
     if (morceaux[0] === "archives") {
@@ -890,17 +887,18 @@ createServer(async (req, res) => {
         throw e;
       }
     }
+    // Lecture des factures par IA (lot 7) : clé, nombres par défaut et lectures du mois.
     if (req.method === "GET" && url.pathname === "/ia") return repondre(res, 200, await resumeIA(DONNEES));
-    if (req.method === "POST" && url.pathname === "/ia/quota") {
+    if (req.method === "POST" && url.pathname === "/ia/defauts") {
       const corps = await lireCorps(req);
       try {
-        await reglerQuota(DONNEES, corps);
+        await reglerDefauts(DONNEES, corps);
       } catch (e) {
         if (e instanceof RefusIA) throw new Refus(400, e.message);
         throw e;
       }
-      await noter(qui, "ia-quota", corps.client === "*" ? "tous" : corps.client, { ok: true, sortie: "" }, { limite: corps.limite });
-      return repondre(res, 200, await resumeIA(DONNEES));
+      await noter(qui, "ia-defauts", "tous", { ok: true, sortie: "" }, { lectures: corps.lectures, attente: corps.attente, pages: corps.pages });
+      return repondre(res, 200, await resumeDroits(DONNEES));
     }
     if (req.method === "POST" && url.pathname === "/ia/cle") {
       const corps = await lireCorps(req);
@@ -916,17 +914,6 @@ createServer(async (req, res) => {
       const tapee = typeof corps?.cle === "string" ? corps.cle.trim() : "";
       await noter(qui, retiree ? "ia-cle-retiree" : "ia-cle", "plateforme", { ok: true, sortie: r.avertissement ?? "" }, retiree ? {} : { ia: `${corps?.fournisseur ?? "anthropic"} ${corps?.modele ?? ""}`.trim(), ...(tapee ? { fin: tapee.slice(-4) } : {}) });
       return repondre(res, 200, { ...(await resumeIA(DONNEES)), avertissement: r.avertissement });
-    }
-    if (req.method === "POST" && url.pathname === "/ia/factures") {
-      const corps = await lireCorps(req);
-      try {
-        await reglerFactures(DONNEES, corps);
-      } catch (e) {
-        if (e instanceof RefusIA) throw new Refus(400, e.message);
-        throw e;
-      }
-      await noter(qui, "ia-factures", corps.client === "*" ? "tous" : corps.client, { ok: true, sortie: "" }, { attente: corps.attente, pages: corps.pages, analyse: corps.analyse ?? null });
-      return repondre(res, 200, await resumeIA(DONNEES));
     }
     // Vente (lot 8) : identité de l'éditeur, offres et prix, pages publiques.
     if (req.method === "GET" && url.pathname === "/vente") {
@@ -1230,6 +1217,7 @@ let surveillanceEnCours = false;
 async function surveiller() {
   if (surveillanceEnCours) return;
   surveillanceEnCours = true;
+  await preparerDroits().catch((e) => console.error("Fiches de droits :", e.message));
   try {
     const [liste, cont] = await Promise.all([clientsBruts(), conteneurs()]);
     // Docker ne répond pas : on ne déclare pas tout le monde en panne sur un état illisible.
