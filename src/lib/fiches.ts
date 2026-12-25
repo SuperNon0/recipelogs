@@ -20,6 +20,8 @@ export type FicheLimite = {
   type: "nombre" | "case";
   unite?: string;
   max?: number;
+  /** Vide = le nombre par défaut réglé dans le panel (et non « pas de limite »), 0 = rien du tout. */
+  defaut?: true;
   aide: string;
 };
 
@@ -163,8 +165,8 @@ export const FICHES = [
       "modifier_facture",
     ],
     limites: [
-      { cle: "facturesAttente", type: "nombre", nom: "Documents en attente", unite: "documents", max: 10_000, aide: "Factures et mercuriales prises en photo qui peuvent attendre d'être lues en même temps." },
-      { cle: "facturesPages", type: "nombre", nom: "Pages par facture", unite: "pages", max: 20, aide: "Nombre de photos par facture, 20 au plus." },
+      { cle: "facturesAttente", type: "nombre", nom: "Documents en attente", unite: "documents", max: 10_000, defaut: true, aide: "Factures et mercuriales prises en photo qui peuvent attendre d'être lues en même temps." },
+      { cle: "facturesPages", type: "nombre", nom: "Pages par facture", unite: "pages", max: 20, defaut: true, aide: "Nombre de photos par facture, 20 au plus." },
     ],
   },
   {
@@ -209,7 +211,7 @@ export const FICHES = [
     groupe: "En plus",
     aide: "Les factures et les mercuriales sont lues toutes seules par l'IA de la plateforme. Chaque lecture te coûte un peu. Éteint : il les remplit à la main, ou avec Claude s'il l'a.",
     unSuffit: ["factures", "mercuriales"],
-    limites: [{ cle: "lectures", type: "nombre", nom: "Lectures par mois", unite: "lectures", max: 100_000, aide: "Factures et mercuriales lues par l'IA de la plateforme chaque mois." }],
+    limites: [{ cle: "lectures", type: "nombre", nom: "Lectures par mois", unite: "lectures", max: 100_000, defaut: true, aide: "Factures et mercuriales lues par l'IA de la plateforme chaque mois." }],
   },
   {
     cle: "mcp",

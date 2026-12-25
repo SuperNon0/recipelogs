@@ -121,6 +121,7 @@
           "nom": "Documents en attente",
           "unite": "documents",
           "max": 10000,
+          "defaut": true,
           "aide": "Factures et mercuriales prises en photo qui peuvent attendre d'être lues en même temps."
         },
         {
@@ -129,6 +130,7 @@
           "nom": "Pages par facture",
           "unite": "pages",
           "max": 20,
+          "defaut": true,
           "aide": "Nombre de photos par facture, 20 au plus."
         }
       ]
@@ -212,6 +214,7 @@
           "nom": "Lectures par mois",
           "unite": "lectures",
           "max": 100000,
+          "defaut": true,
           "aide": "Factures et mercuriales lues par l'IA de la plateforme chaque mois."
         }
       ]
