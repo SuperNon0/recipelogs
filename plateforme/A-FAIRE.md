@@ -526,6 +526,38 @@ Page **Site vitrine** (menu de gauche, ou « Plus » sur téléphone) → **Mett
 
 ---
 
+## J. Claude sur le panel (MCP, 5 min, après la mise à jour de la plateforme)
+
+Claude peut piloter le panel depuis claude.ai ou l'appli Claude : lire l'état des clients,
+préparer les mises à jour, changer des modules ou des formules, répondre au support… Il ne
+change jamais rien sans ton oui : chaque action te montre d'abord un aperçu. Ses actions sont
+notées dans le journal sous « Claude (ton adresse) ».
+
+### ☐ J1. Si tu as fait C3 bis (Cloudflare Access sur admin.recipelog.cc)
+
+Access bloquerait Claude (il ne peut pas recevoir le code par email). Ouvre-lui seulement les
+adresses de connexion, le reste du panel reste fermé :
+**one.dash.cloudflare.com → Access → Applications → Add an application → Self-hosted** :
+- Application name : `Panel RecipeLog - Claude` ;
+- Application domain : `admin.recipelog.cc`, path `mcp` ; ajoute aussi `admin.recipelog.cc`
+  path `oauth/jeton`, `oauth/inscription` et `.well-known` (bouton « Add domain ») ;
+- Policy : action **Bypass**, règle **Everyone** ;
+- enregistrer.
+
+`/oauth/autoriser` reste derrière Access : c'est toi qui l'ouvres dans ton navigateur.
+/mcp refuse tout appel sans jeton donné après ta connexion au panel.
+
+### ☐ J2. Brancher Claude
+
+1. Dans le panel, page **Claude** : copier l'adresse (`https://admin.recipelog.cc/mcp`).
+2. claude.ai → **Paramètres → Connecteurs → Ajouter un connecteur personnalisé** : nom
+   `Panel RecipeLog`, l'adresse copiée, Client ID et Secret vides.
+3. **Se connecter** → connexion habituelle du panel → **Autoriser**.
+4. Dans une conversation : « Quel est l'état du panel RecipeLog ? ».
+
+Pour tout couper : page **Claude** du panel → **Déconnecter Claude**. Pour le désactiver
+complètement : `PANEL_MCP=0` dans `/srv/recipelog/.env`, puis relancer install.sh.
+
 ## Déjà installé ?
 
 Si tu avais déjà lancé `creer-vm.sh` avant un nouveau lot, pas besoin de refaire la VM.

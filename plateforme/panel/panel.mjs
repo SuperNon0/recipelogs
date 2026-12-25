@@ -12,6 +12,8 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { PAGES as PAGES_VENTE, PAR_DEFAUT as VENTE_DEFAUT, offresPubliques, page as pageVente } from "./vente.mjs";
+import { traiter as traiterMcp } from "./mcp.mjs";
+import * as oauth from "./mcp-oauth.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const DOMAINE = process.env.DOMAINE || "recipelog.cc";
@@ -25,6 +27,8 @@ const SECRET = process.env.PANEL_SESSION_SECRET || "";
 const MOTEUR = (process.env.MOTEUR_URL || "http://recipelog-moteur:8000").replace(/\/$/, "");
 const MOTEUR_CLE = process.env.MOTEUR_CLE || "";
 const GROUPE = "super-admins";
+// Claude (MCP) sur le panel : PANEL_MCP=0 le coupe entièrement (/mcp et la connexion OAuth répondent 404).
+const MCP_OUVERT = (process.env.PANEL_MCP ?? "1").trim() !== "0";
 const DUREE_SESSION = 12 * 3600;
 
 const pret = Boolean(ISSUER && CLIENT_ID && CLIENT_SECRET && SECRET.length >= 32 && MOTEUR_CLE);
@@ -380,6 +384,263 @@ async function portail(req, res, hote, url) {
   }
 }
 
+// Adresses du moteur que le panel (et Claude) peuvent appeler.
+const PERMIS = /^\/(clients(\/[a-z0-9-]+\/[a-z-]+)?|taches\/[0-9a-f]{16}|journal|tous\/mettre-a-jour|vitrine(\/(maj|bandeau|traitee))?|mesures|annonces(\/[a-z-]+(\/[0-9a-f]{8})?)?|support(\/[a-z0-9-]+\/[0-9]{8}-[0-9]{6}-[0-9a-f]{4}\/[a-z]+)?|ia(\/(defauts|cle))?|droits|formules(\/(apercu|monter|retirer))?|options(\/(apercu|retirer))?|archives(\/(reglages|[a-z0-9-]+\/(restaurer|effacer|garder)))?|vente|alertes\/essai|notifications(\/(essai|reglages|lu|vider))?|plateforme(\/maj)?|nouveautes(\/(verifier|reglages))?|mcp-panel(\/deconnecter)?)$/;
+
+// ------------------------------------------------------------ Claude (MCP) : /mcp et sa connexion OAuth
+// Voir mcp-oauth.mjs (connexion) et mcp-outils.mjs (ce que Claude peut faire). Claude n'a pas plus
+// de droits que le panel : chaque outil passe par le moteur, comme un clic, et chaque action qui
+// change quelque chose demande d'abord l'accord de Noë (aperçu, puis confirm="OUI").
+const CLE_OAUTH = SECRET.length >= 32 ? oauth.cleOauth(SECRET) : "";
+
+// Génération des jetons et dernières connexions : gardées par le moteur (le panel n'a pas de disque).
+let generationLue = null;
+async function etatMcp(frais = false) {
+  if (!frais && generationLue && generationLue.jusqua > Date.now()) return generationLue.valeur;
+  const r = await moteur("GET", "/mcp-panel", "panel");
+  if (r.statut !== 200) throw new Error("moteur");
+  const valeur = JSON.parse(r.corps);
+  generationLue = { valeur, jusqua: Date.now() + 15000 };
+  return valeur;
+}
+
+function envoyerJson(res, statut, corps, entetes = {}) {
+  res.writeHead(statut, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...entetes });
+  res.end(corps === null ? "" : JSON.stringify(corps));
+}
+const OUVERT_A_TOUS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, Mcp-Protocol-Version", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
+
+async function lireTexte(req, max) {
+  const m = [];
+  let taille = 0;
+  for await (const x of req) {
+    taille += x.length;
+    if (taille > max) throw new Error("trop gros");
+    m.push(x);
+  }
+  return Buffer.concat(m).toString("utf8");
+}
+
+function pageAccord(res, { nomClient, hoteRetour, origineRetour, email, billet }) {
+  res.writeHead(200, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    // form-action : le navigateur suit la redirection vers Claude après le clic, elle doit être permise.
+    "Content-Security-Policy": `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self' ${origineRetour}`,
+    "Referrer-Policy": "no-referrer",
+  });
+  res.end(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Autoriser Claude · Panel RecipeLog</title><link rel="stylesheet" href="/panel.css"></head>
+<body class="pause"><main class="carte-pause"><p class="marque">RecipeLog · panel</p><h1>Autoriser ${echapper(nomClient)} à piloter le panel ?</h1>
+<p>Connecté en tant que <b><!--email_off-->${echapper(email)}<!--/email_off--></b>.</p>
+<p>Il pourra tout lire (clients, versions, formules, journal, support) et préparer toutes les actions du panel. Rien ne change sans ton accord : chaque action lui montre d'abord un aperçu, qu'il doit te faire valider.</p>
+<p class="petit">Retour vers ${echapper(hoteRetour)}. Pour couper l'accès plus tard : page « Claude » du panel, « Déconnecter Claude ».</p>
+<form method="post" action="/oauth/autoriser"><input type="hidden" name="billet" value="${echapper(billet)}">
+<p><button class="btn principal" type="submit" name="choix" value="autoriser">Autoriser</button> <button class="btn" type="submit" name="choix" value="refuser">Refuser</button></p></form>
+</main></body></html>`);
+}
+
+function retourVersClient(res, adresse, params) {
+  const u = new URL(adresse);
+  for (const [k, v] of Object.entries(params)) if (v != null) u.searchParams.set(k, v);
+  res.writeHead(303, { Location: u.toString(), "Cache-Control": "no-store" });
+  res.end();
+}
+
+/** Rend true si la demande était pour Claude (MCP ou OAuth) et a reçu sa réponse. */
+async function routesMcp(req, res, url, session) {
+  const p = url.pathname;
+  const base = URL_PANEL;
+  const pourMcp = p === "/mcp" || p.startsWith("/oauth/") || p.startsWith("/.well-known/oauth-");
+  if (!pourMcp) return false;
+  if (!MCP_OUVERT || !CLE_OAUTH) {
+    res.writeHead(404);
+    res.end();
+    return true;
+  }
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, OUVERT_A_TOUS);
+    res.end();
+    return true;
+  }
+  if (req.method === "GET" && (p === "/.well-known/oauth-protected-resource" || p === "/.well-known/oauth-protected-resource/mcp")) {
+    envoyerJson(res, 200, oauth.ficheRessource(base), OUVERT_A_TOUS);
+    return true;
+  }
+  if (req.method === "GET" && (p === "/.well-known/oauth-authorization-server" || p === "/.well-known/oauth-authorization-server/mcp")) {
+    envoyerJson(res, 200, oauth.ficheServeur(base), OUVERT_A_TOUS);
+    return true;
+  }
+
+  // --- inscription automatique (DCR)
+  if (p === "/oauth/inscription" && req.method === "POST") {
+    let corps;
+    try {
+      corps = JSON.parse(await lireTexte(req, 20000));
+    } catch {
+      envoyerJson(res, 400, { error: "invalid_client_metadata", error_description: "Fiche illisible." }, OUVERT_A_TOUS);
+      return true;
+    }
+    const r = oauth.inscrire(corps, CLE_OAUTH);
+    envoyerJson(res, r.ok ? 201 : 400, r.ok ? r.reponse : r.erreur, OUVERT_A_TOUS);
+    return true;
+  }
+
+  // --- page d'accord
+  if (p === "/oauth/autoriser" && req.method === "GET") {
+    const q = url.searchParams;
+    const trouve = await oauth.trouverClient(q.get("client_id"), CLE_OAUTH);
+    if (!trouve.ok) {
+      pageErreur(res, 400, "Application inconnue", trouve.erreur.error_description);
+      return true;
+    }
+    const client = trouve.client;
+    let retour = q.get("redirect_uri");
+    if (!retour && client.retours.length === 1) retour = client.retours[0];
+    if (!retour || !oauth.retourPermis(client, retour)) {
+      pageErreur(res, 400, "Adresse de retour refusée", "L'application demande à revenir sur une adresse qu'elle n'a pas déclarée.");
+      return true;
+    }
+    const state = q.get("state");
+    const echec = (error, error_description) => retourVersClient(res, retour, { error, error_description, state, iss: base });
+    if (q.get("response_type") !== "code") {
+      echec("unsupported_response_type", "Seul response_type=code est pris en charge.");
+      return true;
+    }
+    const defi = q.get("code_challenge");
+    if (!defi || q.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(defi)) {
+      echec("invalid_request", "PKCE (S256) est obligatoire.");
+      return true;
+    }
+    if (!oauth.ressourceOk(q.get("resource"), base)) {
+      echec("invalid_target", "Cette ressource n'est pas servie ici.");
+      return true;
+    }
+    // Pas encore connecté au panel : connexion habituelle (Authentik, super-admins), puis retour ici.
+    if (!session) {
+      res.writeHead(302, { Location: `/auth/connexion?retour=${encodeURIComponent(p + url.search)}`, "Cache-Control": "no-store" });
+      res.end();
+      return true;
+    }
+    const demande = { clientId: client.clientId, retour, state, defi };
+    pageAccord(res, { nomClient: client.nom, hoteRetour: new URL(retour).host, origineRetour: new URL(retour).origin, email: session.email, billet: oauth.signerAccord(demande, session.email, client.nom, CLE_OAUTH) });
+    return true;
+  }
+  if (p === "/oauth/autoriser" && req.method === "POST") {
+    const form = new URLSearchParams(await lireTexte(req, 20000));
+    const accord = oauth.lireAccord(form.get("billet") ?? "", CLE_OAUTH);
+    if (!accord) {
+      pageErreur(res, 400, "Page expirée", "La page d'autorisation a expiré. Relance la connexion depuis Claude.");
+      return true;
+    }
+    // Le cookie du panel (SameSite=Lax) n'est pas envoyé par un formulaire venu d'un autre site.
+    if (!session || session.email !== accord.email) {
+      pageErreur(res, 403, "Session changée", "Tu n'es plus connecté avec le même compte. Relance la connexion depuis Claude.");
+      return true;
+    }
+    const retour = (params) => retourVersClient(res, accord.retour, { ...params, state: accord.state, iss: base });
+    if (form.get("choix") !== "autoriser") {
+      retour({ error: "access_denied", error_description: "Connexion refusée dans le panel." });
+      return true;
+    }
+    const { generation } = await etatMcp(true);
+    await moteur("POST", "/mcp-panel/connexion", session.email, { nom: accord.nomClient, email: session.email }).catch(() => {});
+    retour({ code: oauth.creerCode(accord, session.email, generation, CLE_OAUTH) });
+    return true;
+  }
+
+  // --- échange du code ou renouvellement
+  if (p === "/oauth/jeton" && req.method === "POST") {
+    const refus = (statut, error, error_description) => envoyerJson(res, statut, { error, error_description }, OUVERT_A_TOUS);
+    const form = new URLSearchParams(await lireTexte(req, 20000));
+    let clientId = form.get("client_id");
+    let secret = form.get("client_secret");
+    const basic = /^Basic\s+(.+)$/i.exec(req.headers.authorization ?? "");
+    if (basic) {
+      const [i, s] = Buffer.from(basic[1], "base64").toString("utf8").split(":");
+      clientId = decodeURIComponent(i ?? "");
+      secret = decodeURIComponent(s ?? "");
+    }
+    const trouve = await oauth.trouverClient(clientId, CLE_OAUTH);
+    if (!trouve.ok) {
+      refus(401, "invalid_client", trouve.erreur.error_description);
+      return true;
+    }
+    if (!oauth.clientAuthentifie(trouve.client, secret, CLE_OAUTH)) {
+      refus(401, "invalid_client", "Secret de l'application refusé.");
+      return true;
+    }
+    const type = form.get("grant_type");
+    let r;
+    if (type === "authorization_code") r = oauth.echangerCode(form.get("code") ?? "", { clientId: trouve.client.clientId, retour: form.get("redirect_uri"), verifieur: form.get("code_verifier") ?? "" }, CLE_OAUTH);
+    else if (type === "refresh_token") r = oauth.lireRenouvellement(form.get("refresh_token") ?? "", trouve.client.clientId, CLE_OAUTH);
+    else {
+      refus(400, "unsupported_grant_type", "authorization_code ou refresh_token.");
+      return true;
+    }
+    if (!r.ok) {
+      refus(400, r.erreur.error, r.erreur.error_description);
+      return true;
+    }
+    const { generation } = await etatMcp(true);
+    if (r.accord.generation !== generation) {
+      refus(400, "invalid_grant", "Claude a été déconnecté du panel : reconnecte-le.");
+      return true;
+    }
+    envoyerJson(res, 200, oauth.creerJetons(r.accord, CLE_OAUTH), OUVERT_A_TOUS);
+    return true;
+  }
+
+  // --- le point d'accès MCP lui-même
+  if (p === "/mcp") {
+    const jeton = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? "";
+    const acces = jeton ? oauth.lireAcces(jeton.trim(), CLE_OAUTH) : null;
+    let valable = false;
+    if (acces) {
+      try {
+        valable = acces.generation === (await etatMcp()).generation;
+      } catch {
+        envoyerJson(res, 503, { jsonrpc: "2.0", id: null, error: { code: -32000, message: "Le moteur du panel ne répond pas." } });
+        return true;
+      }
+    }
+    if (!valable) {
+      envoyerJson(res, 401, { error: "invalid_token", error_description: "Connexion au panel nécessaire." }, { "WWW-Authenticate": oauth.enteteRefus(base, Boolean(jeton)) });
+      return true;
+    }
+    if (req.method !== "POST") {
+      envoyerJson(res, 405, { jsonrpc: "2.0", id: null, error: { code: -32000, message: "POST seulement." } }, { Allow: "POST" });
+      return true;
+    }
+    let corps;
+    try {
+      corps = JSON.parse(await lireTexte(req, 1024 * 1024));
+    } catch {
+      envoyerJson(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON illisible." } });
+      return true;
+    }
+    const qui = `Claude (${acces.email})`;
+    const appel = async (methode, chemin, c) => {
+      // Mêmes adresses que le panel ; jamais /mcp-panel/… (Claude ne se reconnecte pas lui-même).
+      if (!PERMIS.test(chemin) || chemin.startsWith("/mcp-panel")) return { statut: 404, json: { message: "Adresse refusée." } };
+      const r = await moteur(methode, chemin, qui, c);
+      let j = null;
+      try {
+        j = JSON.parse(r.corps);
+      } catch {
+        j = null;
+      }
+      return { statut: r.statut, json: j };
+    };
+    const r = await traiterMcp(corps, { appel });
+    envoyerJson(res, r.statut, r.corps);
+    return true;
+  }
+  res.writeHead(404);
+  res.end();
+  return true;
+}
+
 // ------------------------------------------------------------ serveur
 createServer(async (req, res) => {
   const hote = (req.headers.host ?? "").toLowerCase().split(":")[0];
@@ -423,11 +684,19 @@ createServer(async (req, res) => {
     if (!pret) return pageErreur(res, 503, "Panel pas encore réglé", "Relance install.sh sur la machine : il crée l'accès du panel dans Authentik.");
 
     const jar = cookies(req);
+    // Une session = un cookie de type « session », avec une adresse email (jamais le cookie du flux).
+    const lue = lire(jar.rl_admin, "session");
+    const session = lue && typeof lue.email === "string" && lue.email ? lue : null;
+
+    // --- Claude (MCP) : /mcp, /oauth/…, /.well-known/oauth-…
+    if (await routesMcp(req, res, url, session)) return;
 
     // --- connexion
     if (url.pathname === "/auth/connexion") {
       const d = await oidc();
-      const flux = { state: b64u(randomBytes(24)), nonce: b64u(randomBytes(24)), verifier: b64u(randomBytes(32)), exp: Math.floor(Date.now() / 1000) + 600 };
+      // retour : seulement la page d'accord de Claude (jamais une adresse quelconque).
+      const retour = url.searchParams.get("retour") ?? "";
+      const flux = { state: b64u(randomBytes(24)), nonce: b64u(randomBytes(24)), verifier: b64u(randomBytes(32)), exp: Math.floor(Date.now() / 1000) + 600, ...(retour.startsWith("/oauth/autoriser?") && retour.length < 4000 ? { retour } : {}) };
       const defi = createHash("sha256").update(flux.verifier).digest("base64url");
       const vers = new URL(d.authorization_endpoint);
       Object.entries({
@@ -461,7 +730,7 @@ createServer(async (req, res) => {
       const email = String(charge.email ?? "").toLowerCase();
       if (!email) return pageErreur(res, 403, "Accès refusé", "Ce compte n'a pas d'adresse email.");
       const session = { email, exp: Math.floor(Date.now() / 1000) + DUREE_SESSION };
-      res.writeHead(302, { Location: "/", "Set-Cookie": [cookie("rl_admin", signer(session, "session"), DUREE_SESSION), cookie("rl_admin_flux", "", 0)] });
+      res.writeHead(302, { Location: flux.retour ?? "/", "Set-Cookie": [cookie("rl_admin", signer(session, "session"), DUREE_SESSION), cookie("rl_admin_flux", "", 0)] });
       return res.end();
     }
     if (url.pathname === "/auth/deconnexion") {
@@ -477,9 +746,6 @@ createServer(async (req, res) => {
     }
 
     // --- tout le reste demande une session
-    // Une session = un cookie de type « session », avec une adresse email (jamais le cookie du flux).
-    const lue = lire(jar.rl_admin, "session");
-    const session = lue && typeof lue.email === "string" && lue.email ? lue : null;
     if (!session) {
       if (url.pathname.startsWith("/api/")) {
         res.writeHead(401, { "Content-Type": "application/json" });
@@ -528,8 +794,7 @@ createServer(async (req, res) => {
         return res.end();
       }
       const chemin = url.pathname.slice(4);
-      const permis = /^\/(clients(\/[a-z0-9-]+\/[a-z-]+)?|taches\/[0-9a-f]{16}|journal|tous\/mettre-a-jour|vitrine(\/(maj|bandeau|traitee))?|mesures|annonces(\/[a-z-]+(\/[0-9a-f]{8})?)?|support(\/[a-z0-9-]+\/[0-9]{8}-[0-9]{6}-[0-9a-f]{4}\/[a-z]+)?|ia(\/(defauts|cle))?|droits|formules(\/(apercu|monter|retirer))?|options(\/(apercu|retirer))?|archives(\/(reglages|[a-z0-9-]+\/(restaurer|effacer|garder)))?|vente|alertes\/essai|notifications(\/(essai|reglages|lu|vider))?|plateforme(\/maj)?|nouveautes(\/(verifier|reglages))?)$/;
-      if (!permis.test(chemin)) {
+      if (!PERMIS.test(chemin)) {
         res.writeHead(404);
         return res.end();
       }
@@ -545,6 +810,7 @@ createServer(async (req, res) => {
         }
       }
       const r = await moteur(req.method, chemin, session.email, corps);
+      if (chemin === "/mcp-panel/deconnecter") generationLue = null; // coupé tout de suite, pas dans 15 s
       res.writeHead(r.statut, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
       return res.end(r.corps);
     }
