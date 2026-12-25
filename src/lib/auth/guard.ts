@@ -5,12 +5,16 @@ import { authMode } from "./config";
 import { isMaintenanceEmail } from "./maintenance";
 import { getAnnonces } from "./passerelle";
 import { PATH_HEADER } from "./path";
-import { PERMISSIONS_DU_MODULE, moduleDeLaPage, modulesCoupes, type ModuleCle } from "@/lib/modules";
+import { besoinCoupe, moduleDeLaPage, modulesCoupes, permissionsCoupees, type Besoin } from "@/lib/modules";
 
 /**
  * Gardes des droits. Chaque Server Action, page et route d'API commence par
  * l'une d'elles (tests/authGuards.test.ts le vérifie) : la page d'accueil
  * n'est pas un rempart suffisant, une action peut être appelée directement.
+ *
+ * Après la permission, chaque garde prend le ou les modules dont elle fait partie :
+ * requireAccess("costs.edit", "factures"). Si l'un d'eux est coupé dans le panel, le serveur
+ * refuse, même quand la permission appartient à un module encore allumé (tests/serrures.test.ts).
  */
 
 export const MESSAGE_MAINTENANCE = "RecipeLog est en maintenance : rien ne peut être enregistré pour l'instant. Réessaie dans quelques minutes.";
@@ -38,11 +42,11 @@ function deniedMessage(access: Access, viewer?: Viewer): string {
 
 export const MESSAGE_MODULE = "Cette partie de RecipeLog n'est pas activée sur ton site.";
 
-/** Plateforme : la permission demandée appartient-elle à un module coupé dans le panel ? */
-async function permissionCoupee(access: Access): Promise<boolean> {
+/** Plateforme : cette partie est-elle coupée dans le panel (par sa permission ou par son module) ? */
+async function partieCoupee(access: Access, besoins: readonly Besoin[]): Promise<boolean> {
   const off = await modulesCoupes();
   if (!off.size) return false;
-  return [...off].some((m: ModuleCle) => (PERMISSIONS_DU_MODULE[m] ?? []).some((p) => p === access));
+  return (access !== "read" && permissionsCoupees(off).includes(access)) || besoinCoupe(besoins, off);
 }
 
 /** Plateforme : l'adresse demandée est-elle celle d'un module coupé ? */
@@ -57,35 +61,40 @@ async function pageCoupee(): Promise<boolean> {
     return false;
   }
   const m = moduleDeLaPage(path);
-  return !!m && off.has(m);
+  return !!m && besoinCoupe([m], off);
 }
 
-/** Server Action : lève une erreur si le visiteur n'a pas le droit. */
-export async function requireAccess(access: Access): Promise<Viewer> {
+/** Server Action : lève une erreur si le visiteur n'a pas le droit, ou si son module est coupé. */
+export async function requireAccess(access: Access, ...besoins: Besoin[]): Promise<Viewer> {
   const viewer = await getViewer();
+  if (viewerCan(viewer, "read") && (await partieCoupee(access, besoins))) throw new Error(MESSAGE_MODULE);
   if (!viewerCan(viewer, access)) throw new Error(deniedMessage(access, viewer));
-  if (await permissionCoupee(access)) throw new Error(MESSAGE_MODULE);
   if (await enMaintenance(viewer)) throw new Error(MESSAGE_MAINTENANCE);
   return viewer;
 }
 
+/** Une partie seulement d'une action dépend d'un module (par exemple le type du document envoyé). */
+export async function requireModule(...besoins: Besoin[]): Promise<void> {
+  if (besoinCoupe(besoins, await modulesCoupes())) throw new Error(MESSAGE_MODULE);
+}
+
 /** Page : renvoie vers /acces (qui explique pourquoi) si le visiteur n'a pas le droit. */
-export async function requirePage(access: Access): Promise<Viewer> {
+export async function requirePage(access: Access, ...besoins: Besoin[]): Promise<Viewer> {
   const viewer = await getViewer();
-  if (!viewerCan(viewer, access)) redirect(`/acces?besoin=${access}`);
   // Module coupé dans le panel admin : sa page renvoie vers l'accueil.
-  if ((await pageCoupee()) || (await permissionCoupee(access))) redirect("/");
+  if (viewerCan(viewer, "read") && ((await pageCoupee()) || (await partieCoupee(access, besoins)))) redirect("/");
+  if (!viewerCan(viewer, access)) redirect(`/acces?besoin=${access}`);
   return viewer;
 }
 
 /** Route d'API : renvoie une réponse 403 à retourner telle quelle, ou null si c'est permis. */
-export async function apiDenied(access: Access): Promise<Response | null> {
+export async function apiDenied(access: Access, ...besoins: Besoin[]): Promise<Response | null> {
   const viewer = await getViewer();
+  if (viewerCan(viewer, "read") && ((await pageCoupee()) || (await partieCoupee(access, besoins)))) {
+    return Response.json({ error: MESSAGE_MODULE }, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
   if (!viewerCan(viewer, access)) {
     return Response.json({ error: deniedMessage(access, viewer) }, { status: viewer.kind === "anonymous" ? 401 : 403, headers: { "Cache-Control": "no-store" } });
-  }
-  if ((await pageCoupee()) || (await permissionCoupee(access))) {
-    return Response.json({ error: MESSAGE_MODULE }, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
   if (await enMaintenance(viewer)) {
     return Response.json({ error: MESSAGE_MAINTENANCE }, { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "120" } });

@@ -22,6 +22,8 @@ export type OptionsIA = {
   fetch?: typeof fetch;
   /** Tests : IA de la plateforme (sinon demandée à la passerelle). */
   plateforme?: IAPlateforme;
+  /** Dit à la passerelle si c'est une facture ou une mercuriale : elle refuse un module coupé avant de payer l'IA. */
+  document?: TypeLecture;
 };
 
 /** L'IA de la plateforme, réglée dans le panel. */
@@ -38,6 +40,8 @@ async function iaPlateforme(): Promise<IAPlateforme> {
 
 const passerelleURL = () => (process.env.RECIPELOG_PASSERELLE_URL ?? "").trim().replace(/\/+$/, "");
 const passerelleCle = () => (process.env.RECIPELOG_PASSERELLE_CLE ?? "").trim();
+
+const enteteDocument = (opts: OptionsIA): Record<string, string> => (opts.document ? { "x-recipelog-document": opts.document } : {});
 
 const TYPES_IMAGES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 // Lecture en continu : la réponse arrive au fil de l'eau, donc une longue mercuriale
@@ -61,6 +65,7 @@ export async function lireAvecIA(
   if (reglages.mode === "off") return erreur("off", "La lecture par IA n'est pas activée (Réglages → Lecture des factures).");
   if (!fichierAccepte(fichier.mime)) return erreur("format", "Envoie un PDF ou une photo (JPG, PNG ou WebP).");
   const texte = consigne(type, ctx);
+  opts = { ...opts, document: type };
   if (reglages.mode === "plateforme") {
     const ia = opts.plateforme ?? (await iaPlateforme());
     const r: ReglagesIA = { ...reglages, fournisseur: ia.fournisseur, modele: ia.modele, cle: "" };
@@ -89,6 +94,7 @@ async function claude(r: ReglagesIA, f: Fichier, texte: string, opts: OptionsIA)
           // Pas de second essai automatique : la passerelle compterait deux lectures dans le quota.
           maxRetries: 0,
           timeout: DELAI_MS,
+          defaultHeaders: enteteDocument(opts),
         }
       : { apiKey: r.cle, baseURL: opts.anthropicBaseURL, maxRetries: 2, timeout: DELAI_MS },
   );
@@ -199,7 +205,7 @@ async function chatgpt(r: ReglagesIA, f: Fichier, texte: string, opts: OptionsIA
   try {
     res = await doFetch(plateforme ? `${passerelleURL()}/v1/ia/openai/v1/responses` : "https://api.openai.com/v1/responses", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${plateforme ? passerelleCle() : r.cle}` },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${plateforme ? passerelleCle() : r.cle}`, ...(plateforme ? enteteDocument(opts) : {}) },
       body: JSON.stringify({
         model: r.modele,
         input: [{ role: "user", content: [piece, { type: "input_text", text: texte }] }],
@@ -252,7 +258,7 @@ async function gemini(r: ReglagesIA, f: Fichier, texte: string, opts: OptionsIA)
   try {
     res = await doFetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(plateforme ? { Authorization: `Bearer ${passerelleCle()}` } : { "x-goog-api-key": r.cle }) },
+      headers: { "Content-Type": "application/json", ...(plateforme ? { Authorization: `Bearer ${passerelleCle()}`, ...enteteDocument(opts) } : { "x-goog-api-key": r.cle }) },
       body: JSON.stringify({
         contents: [
           {

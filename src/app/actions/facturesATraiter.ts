@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAccess } from "@/lib/auth/guard";
+import { DOCUMENTS } from "@/lib/modules";
 import type { Viewer } from "@/lib/auth/viewer";
 import {
+  compterEnAttente,
   createPendingInvoice,
   deletePendingInvoice,
   limitesFactures,
@@ -12,7 +14,6 @@ import {
   type LimitesFactures,
   type PendingInvoiceItem,
 } from "@/lib/pendingInvoices";
-import { prisma } from "@/lib/prisma";
 import { INVOICE_MAX_BYTES } from "@/lib/invoiceFiles";
 import { deballerFichiers } from "@/lib/envoiFichier";
 import { etatLectureIA, type EtatIA } from "./ia";
@@ -46,14 +47,14 @@ export type EtatNouvelleFacture = {
 };
 
 export async function etatNouvelleFacture(): Promise<EtatNouvelleFacture> {
-  await requireAccess("costs.edit");
-  const [ia, limites, enAttente, modes] = await Promise.all([etatLectureIA(), limitesFactures(), prisma.pendingInvoice.count(), modesAnalyse()]);
+  await requireAccess("costs.edit", DOCUMENTS);
+  const [ia, limites, enAttente, modes] = await Promise.all([etatLectureIA(), limitesFactures(), compterEnAttente(), modesAnalyse()]);
   return { ia, limites, enAttente, pagesMercuriale: pagesMax("mercuriale", limites), modes, octetsMax: INVOICE_MAX_BYTES };
 }
 
 /** fd : pages (une ou plusieurs photos, ou un PDF), note ; type « mercuriale » + fournisseurId pour une liste de prix. */
 export async function ajouterFactureATraiter(fd: FormData): Promise<{ ok: true; facture: PendingInvoiceItem } | Erreur> {
-  const viewer = await requireAccess("costs.edit");
+  const viewer = await requireAccess("costs.edit", DOCUMENTS);
   try {
     const fichiers = deballerFichiers(fd.getAll("pages"));
     const pages = await Promise.all(fichiers.map(async (f) => Buffer.from(await f.arrayBuffer())));
@@ -75,12 +76,12 @@ export async function ajouterFactureATraiter(fd: FormData): Promise<{ ok: true; 
 }
 
 export async function listerFacturesATraiter(): Promise<PendingInvoiceItem[]> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", DOCUMENTS);
   return listPendingInvoices();
 }
 
 export async function supprimerFactureATraiter(id: number): Promise<{ ok: true } | Erreur> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", DOCUMENTS);
   try {
     if (!(await deletePendingInvoice(Number(id) || 0))) return { ok: false, error: "Ce document n'existe plus." };
     revalidatePath("/factures");

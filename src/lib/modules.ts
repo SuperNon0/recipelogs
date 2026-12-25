@@ -65,23 +65,43 @@ export const PERMISSIONS_DU_MODULE: Partial<Record<ModuleCle, Permission[]>> = {
   imports: ["import.run"],
 };
 
-export function permissionsSansModules(perms: Permission[], off: Set<ModuleCle>): Permission[] {
+export function permissionsCoupees(off: Set<ModuleCle>): Permission[] {
   const retirees = new Set<Permission>();
   for (const m of off) for (const p of PERMISSIONS_DU_MODULE[m] ?? []) retirees.add(p);
-  return retirees.size ? perms.filter((p) => !retirees.has(p)) : perms;
+  return [...retirees];
 }
 
+export function permissionsSansModules(perms: Permission[], off: Set<ModuleCle>): Permission[] {
+  const retirees = permissionsCoupees(off);
+  return retirees.length ? perms.filter((p) => !retirees.includes(p)) : perms;
+}
+
+/**
+ * Module demandé par une action, une page ou une adresse de fichier (guard.ts).
+ * Une liste veut dire « l'un des deux suffit » : la file « À traiter » sert aux factures
+ * et aux mercuriales.
+ */
+export type Besoin = ModuleCle | readonly ModuleCle[];
+
+export function besoinCoupe(besoins: readonly Besoin[], off: ReadonlySet<ModuleCle>): boolean {
+  return besoins.some((b) => (typeof b === "string" ? off.has(b) : b.every((m) => off.has(m))));
+}
+
+/** La lecture d'un document sert aux factures et aux mercuriales : l'un des deux modules suffit. */
+export const DOCUMENTS: Besoin = ["factures", "mercuriales"];
+
 /** Pages (et API) de chaque module : du plus précis au plus large. */
-const ROUTES: [string, ModuleCle][] = [
+const ROUTES: [string, Besoin][] = [
   ["/settings/comptes", "utilisateurs"],
   ["/fournisseurs/commandes", "commandes"],
   ["/api/commandes", "commandes"],
   ["/produits-vendus", "ventes"],
   ["/factures", "factures"],
+  ["/api/factures/a-traiter", DOCUMENTS],
   ["/api/factures", "factures"],
   ["/fournisseurs", "fournisseurs"],
   ["/settings/ingredients/prix", "fournisseurs"],
-  ["/settings/ia", "fournisseurs"],
+  ["/settings/ia", DOCUMENTS],
   ["/cookbooks", "cahiers"],
   ["/api/cookbooks", "cahiers"],
   ["/settings/themes", "themes"],
@@ -94,14 +114,14 @@ const ROUTES: [string, ModuleCle][] = [
 ];
 
 /** Le module d'une adresse (null = toujours là). /fournisseurs/12/commande = commandes. */
-export function moduleDeLaPage(path: string): ModuleCle | null {
+export function moduleDeLaPage(path: string): Besoin | null {
   if (/^\/fournisseurs\/\d+\/commande(\/|$)/.test(path)) return "commandes";
   for (const [prefixe, m] of ROUTES) if (path === prefixe || path.startsWith(`${prefixe}/`)) return m;
   return null;
 }
 
 /** Outils Claude (MCP) de chaque module ; les autres outils restent toujours proposés. */
-const OUTILS: Record<string, ModuleCle> = {
+const OUTILS: Record<string, Besoin> = {
   lister_cahiers: "cahiers",
   voir_cahier: "cahiers",
   creer_cahier: "cahiers",
@@ -139,9 +159,9 @@ const OUTILS: Record<string, ModuleCle> = {
   regrouper_produits: "fournisseurs",
   fusionner_produits: "fournisseurs",
   enregistrer_facture: "factures",
-  lister_factures_a_traiter: "factures",
-  voir_facture_a_traiter: "factures",
-  supprimer_facture_a_traiter: "factures",
+  lister_factures_a_traiter: DOCUMENTS,
+  voir_facture_a_traiter: DOCUMENTS,
+  supprimer_facture_a_traiter: DOCUMENTS,
   joindre_fichier_facture: "factures",
   lister_factures: "factures",
   voir_facture: "factures",
@@ -159,7 +179,7 @@ const OUTILS: Record<string, ModuleCle> = {
   lire_video: "import-video",
 };
 
-export function moduleDeLOutil(nom: string): ModuleCle | null {
+export function moduleDeLOutil(nom: string): Besoin | null {
   return OUTILS[nom] ?? null;
 }
 

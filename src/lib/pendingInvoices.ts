@@ -7,7 +7,7 @@ import { uploadFilePath } from "./uploads";
 import { INVOICE_MAX_BYTES, INVOICE_MIME, removeInvoiceFile, saveInvoiceFile, sniffInvoiceExt } from "./invoiceFiles";
 import { getQuotaIA } from "./auth/passerelle";
 import { surPlateforme } from "./ia/reglages";
-import { limites } from "./modules";
+import { limites, modulesCoupes } from "./modules";
 import { verifierPlace } from "./limites";
 
 /**
@@ -59,6 +59,24 @@ export async function limitesFactures(): Promise<LimitesFactures> {
 export type PendingKind = "facture" | "mercuriale";
 
 /**
+ * Les sortes de documents que l'offre comprend. Tout ce qui lit la file passe par ici (pages,
+ * photos, IA, Claude) : un document d'un module coupé y reste, mais n'est plus visible.
+ */
+async function sortesOuvertes(): Promise<PendingKind[]> {
+  const off = await modulesCoupes();
+  return (["facture", "mercuriale"] as const).filter((k) => !off.has(k === "mercuriale" ? "mercuriales" : "factures"));
+}
+
+/** Un document de la file, s'il est d'une sorte comprise dans l'offre. */
+async function enAttente(id: number) {
+  return prisma.pendingInvoice.findFirst({ where: { id, kind: { in: await sortesOuvertes() } } });
+}
+
+export async function compterEnAttente(): Promise<number> {
+  return prisma.pendingInvoice.count({ where: { kind: { in: await sortesOuvertes() } } });
+}
+
+/**
  * Une mercuriale fait souvent plus de pages qu'une facture (13 pages
  * ou plus) : elle peut toujours en avoir jusqu'au plafond absolu.
  */
@@ -104,8 +122,9 @@ async function nomsFournisseurs(rows: Ligne[]): Promise<Map<number, string>> {
 
 /** Tout ce qui attend, ou seulement les factures, ou les mercuriales (d'un fournisseur). */
 export async function listPendingInvoices(filtre: { kind?: PendingKind; supplierId?: number } = {}): Promise<PendingInvoiceItem[]> {
+  const sortes = (await sortesOuvertes()).filter((k) => !filtre.kind || k === filtre.kind);
   const rows = await prisma.pendingInvoice.findMany({
-    where: { ...(filtre.kind ? { kind: filtre.kind } : {}), ...(filtre.supplierId ? { supplierId: filtre.supplierId } : {}) },
+    where: { kind: { in: sortes }, ...(filtre.supplierId ? { supplierId: filtre.supplierId } : {}) },
     orderBy: { createdAt: "asc" },
   });
   const noms = await nomsFournisseurs(rows);
@@ -113,7 +132,7 @@ export async function listPendingInvoices(filtre: { kind?: PendingKind; supplier
 }
 
 export async function getPendingInvoice(id: number): Promise<PendingInvoiceItem | null> {
-  const p = await prisma.pendingInvoice.findUnique({ where: { id } });
+  const p = await enAttente(id);
   return p ? versItem(p, await nomsFournisseurs([p])) : null;
 }
 
@@ -144,6 +163,7 @@ export async function createPendingInvoice(input: {
   supplierId?: number | null;
 }): Promise<PendingInvoiceItem> {
   const kind: PendingKind = input.kind === "mercuriale" ? "mercuriale" : "facture";
+  if (!(await sortesOuvertes()).includes(kind)) throw new Error(`Les ${kind}s ne sont pas activées sur ton site.`);
   const limites = await limitesFactures();
   if (limites.attente === 0) throw new Error("Les documents à traiter ne sont pas ouverts sur ton offre. Demande-les à RecipeLog.");
   let supplierId: number | null = null;
@@ -154,7 +174,7 @@ export async function createPendingInvoice(input: {
   }
   const exts = verifierPages(input.pages, limites, kind);
   // Factures et mercuriales partagent la même place « À traiter ».
-  const deja = await prisma.pendingInvoice.count();
+  const deja = await compterEnAttente();
   if (deja >= limites.attente) {
     throw new Error(
       `Tu as déjà ${deja} document${deja > 1 ? "s" : ""} à traiter (factures et mercuriales, ${limites.attente} au plus). Analyse ou supprime ceux qui attendent, puis réessaie.`,
@@ -185,7 +205,7 @@ export async function createPendingInvoice(input: {
 }
 
 export async function readPendingPage(id: number, page: number): Promise<{ bytes: Buffer; type: string } | null> {
-  const p = await prisma.pendingInvoice.findUnique({ where: { id }, select: { files: true } });
+  const p = await enAttente(id);
   const rel = p?.files[page - 1];
   if (!rel) return null;
   const abs = uploadFilePath(rel.split("/"));
@@ -199,7 +219,7 @@ export async function readPendingPage(id: number, page: number): Promise<{ bytes
 }
 
 async function lirePages(id: number): Promise<{ bytes: Buffer; type: string }[]> {
-  const p = await prisma.pendingInvoice.findUnique({ where: { id }, select: { files: true } });
+  const p = await enAttente(id);
   if (!p) throw new Error("Cette facture à traiter n'existe plus.");
   const pages: { bytes: Buffer; type: string }[] = [];
   for (let i = 1; i <= p.files.length; i++) {
@@ -249,7 +269,7 @@ export async function setPendingError(id: number, message: string | null) {
 }
 
 export async function deletePendingInvoice(id: number): Promise<boolean> {
-  const p = await prisma.pendingInvoice.findUnique({ where: { id }, select: { files: true } });
+  const p = await enAttente(id);
   if (!p) return false;
   await prisma.pendingInvoice.delete({ where: { id } });
   for (const f of p.files) await removeInvoiceFile(f);

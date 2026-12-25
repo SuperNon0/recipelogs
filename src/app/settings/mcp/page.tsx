@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { getMcpToken } from "@/lib/mcp/token";
 import { MCP_TOOL_GROUPS } from "@/lib/mcp/tools";
-import { moduleDeLOutil, modulesCoupes } from "@/lib/modules";
+import { besoinCoupe, moduleDeLOutil, modulesCoupes } from "@/lib/modules";
 import { McpAccess, type ToolGroupInfo } from "@/components/settings/McpAccess";
 import { requirePage } from "@/lib/auth/guard";
 import { mcpPermis, mcpKeyAllowed } from "@/lib/mcp/allowed";
@@ -21,7 +21,7 @@ export default async function McpSettingsPage() {
     title: g.title,
     tools: g.tools.filter((t) => {
       const m = moduleDeLOutil(t.name);
-      return !m || !off.has(m);
+      return !m || !besoinCoupe([m], off);
     }).map((t) => ({
       name: t.title ?? t.name,
       description: t.description,

@@ -15,7 +15,7 @@ export async function GET(
     params,
   }: { params: Promise<{ id: string; entryId: string }> },
 ) {
-  const denied = await apiDenied("read");
+  const denied = await apiDenied("read", "cahiers");
   if (denied) return denied;
   const { id, entryId } = await params;
   const cookbookId = Number(id);

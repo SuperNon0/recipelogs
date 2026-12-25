@@ -6,6 +6,7 @@ import { Check, ShoppingBasket } from "lucide-react";
 import { addCookbookRecipesToList } from "@/app/actions/shopping";
 import { fetchShoppingListsForModal } from "@/app/actions/modals";
 import { ModalOverlay } from "./ModalOverlay";
+import { useCan, useModule } from "@/components/auth/Permissions";
 import { Help } from "./ui/Help";
 
 type ListOption = { id: number; name: string };
@@ -23,6 +24,9 @@ export function AddCookbookToShoppingListButton({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const mod = useModule();
+  const can = useCan();
+  if (!mod("courses") || !can("shopping.edit")) return null;
   return (
     <>
       <button

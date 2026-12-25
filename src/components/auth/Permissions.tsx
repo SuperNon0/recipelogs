@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { Permission } from "@/lib/auth/permissions";
-import type { ModuleCle } from "@/lib/modules";
+import { besoinCoupe, permissionsCoupees, type Besoin, type ModuleCle } from "@/lib/modules";
 
 /**
  * Permissions du visiteur, pour masquer ce qu'il ne peut pas faire.
@@ -11,7 +11,7 @@ import type { ModuleCle } from "@/lib/modules";
  */
 const Ctx = createContext<Permission[] | null>(null);
 /** Modules coupés dans le panel admin (plateforme, src/lib/modules.ts). */
-const CtxModules = createContext<string[]>([]);
+const CtxModules = createContext<ModuleCle[]>([]);
 
 export function PermissionsProvider({ permissions, modulesOff = [], children }: { permissions: Permission[]; modulesOff?: ModuleCle[]; children: React.ReactNode }) {
   return (
@@ -21,10 +21,23 @@ export function PermissionsProvider({ permissions, modulesOff = [], children }: 
   );
 }
 
-/** module("factures") → false si ce module est coupé pour ce site (toujours vrai hors de la plateforme). */
-export function useModule(): (m: ModuleCle) => boolean {
-  const off = useContext(CtxModules);
-  return (m) => !off.includes(m);
+/**
+ * module("factures") → false si ce module est coupé pour ce site (toujours vrai hors de la
+ * plateforme). Une liste : l'un des modules suffit.
+ */
+export function useModule(): (m: Besoin) => boolean {
+  const off = new Set(useContext(CtxModules));
+  return (m) => !besoinCoupe([m], off);
+}
+
+/** Affiche son contenu seulement si le module est compris dans l'offre. */
+export function SiModule({ module, children }: { module: Besoin; children: React.ReactNode }) {
+  return useModule()(module) ? <>{children}</> : null;
+}
+
+/** Permissions d'un module coupé : elles ne servent à rien sur ce site, on ne les propose pas. */
+export function usePermissionsCoupees(): Permission[] {
+  return permissionsCoupees(new Set(useContext(CtxModules)));
 }
 
 /** can("costs.view") → true si le visiteur a la permission (toujours vrai hors du site, ex. partage). */

@@ -18,7 +18,7 @@ export async function fetchAvailableRecipes(excludeId: number): Promise<{ id: nu
 }
 
 export async function fetchCookbooksForModal(): Promise<{ id: number; name: string }[]> {
-  await requireAccess("read");
+  await requireAccess("read", "cahiers");
   const hidden = await hiddenCookbookIds();
   return prisma.cookbook.findMany({
     where: hidden.size ? { id: { notIn: [...hidden] } } : undefined,
@@ -28,7 +28,7 @@ export async function fetchCookbooksForModal(): Promise<{ id: number; name: stri
 }
 
 export async function fetchShoppingListsForModal(): Promise<{ id: number; name: string }[]> {
-  await requireAccess("read");
+  await requireAccess("read", "courses");
   return prisma.shoppingList.findMany({ where: await visibleShoppingListWhere(),
     select: { id: true, name: true },
     orderBy: { updatedAt: "desc" },

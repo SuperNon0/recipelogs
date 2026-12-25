@@ -21,7 +21,7 @@ export async function enregistrerCommande(input: {
   note?: string | null;
   lines: SupplierOrderLineInput[];
 }): Promise<{ ok: true; id: number } | Erreur> {
-  const viewer = await requireAccess("costs.edit");
+  const viewer = await requireAccess("costs.edit", "commandes");
   try {
     const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
     const order = await createSupplierOrder({
@@ -45,7 +45,7 @@ export async function enregistrerCommande(input: {
 }
 
 export async function supprimerCommande(id: number): Promise<{ ok: true } | Erreur> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", "commandes");
   try {
     if (!(await deleteSupplierOrder(Number(id) || 0))) return { ok: false, error: "Cette commande n'existe plus." };
     revalidatePath("/fournisseurs", "layout");
@@ -57,7 +57,7 @@ export async function supprimerCommande(id: number): Promise<{ ok: true } | Erre
 
 /** Range des produits sous un même article (« Croissant »), depuis la fiche fournisseur. */
 export async function regrouperProduits(supplierId: number, productIds: number[], article: string | null): Promise<{ ok: true; count: number } | Erreur> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", "fournisseurs");
   try {
     const ids = (Array.isArray(productIds) ? productIds : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
     if (!ids.length) return { ok: false, error: "Choisis au moins un produit." };
@@ -75,7 +75,7 @@ export async function fusionnerDoublons(
   keepId: number,
   duplicateIds: number[],
 ): Promise<{ ok: true; name: string; merged: number; prices: number } | Erreur> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", "fournisseurs");
   try {
     const ids = (Array.isArray(duplicateIds) ? duplicateIds : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
     const r = await mergeProducts(Number(supplierId) || 0, Number(keepId) || 0, ids);

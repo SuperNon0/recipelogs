@@ -5,6 +5,7 @@ import { normalizeForSearch } from "@/lib/recipes";
 import { searchByIngredient, searchInText } from "@/lib/fullSearch";
 import { foldText } from "@/lib/textSearch";
 import { apiDenied } from "@/lib/auth/guard";
+import { modulesCoupes } from "@/lib/modules";
 import { hiddenCookbookIds, visibleRecipeIds } from "@/lib/auth/visibility";
 
 /**
@@ -32,6 +33,9 @@ export async function GET(req: Request) {
   const hiddenBooks = await hiddenCookbookIds();
   const canSee = (id: number) => !visible || visible.has(id);
 
+  // Module coupé dans le panel : ses cahiers ou ses listes ne ressortent pas non plus ici.
+  const off = await modulesCoupes();
+
   const [byName, essays, folders, ingredients, cookbooks, lists] = await Promise.all([
     prisma.recipe.findMany({
       where: {
@@ -52,8 +56,8 @@ export async function GET(req: Request) {
     }),
     prisma.folder.findMany({ select: { id: true, name: true, color: true, _count: { select: { recipes: true } } }, orderBy: { name: "asc" } }),
     prisma.ingredientBase.findMany({ select: { id: true, name: true, _count: { select: { usages: true } } }, orderBy: { name: "asc" } }),
-    prisma.cookbook.findMany({ select: { id: true, name: true } }),
-    prisma.shoppingList.findMany({ where: await visibleShoppingListWhere(), select: { id: true, name: true } }),
+    off.has("cahiers") ? [] : prisma.cookbook.findMany({ select: { id: true, name: true } }),
+    off.has("courses") ? [] : prisma.shoppingList.findMany({ where: await visibleShoppingListWhere(), select: { id: true, name: true } }),
   ]);
   const recipes = [
     ...byName,

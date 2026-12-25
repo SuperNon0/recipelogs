@@ -10,6 +10,8 @@ import { mergeIngredientBasesBulk, renameIngredientBase } from "@/app/actions/se
 import { duplicateKey } from "../duplicates";
 import { ALLERGENS, cleanAllergens } from "@/lib/allergens";
 import { PRICE_UNITS } from "@/lib/cost";
+import { requireAccess } from "@/lib/auth/guard";
+import { modulesCoupes, permissionsCoupees } from "@/lib/modules";
 import { DELETE, READ, WRITE, formData, id, ids, js, parseArgs, runAction, text, type McpTool } from "./helpers";
 
 /** Catégories d'ingrédients telles qu'affichées (« fruit » s'affiche « Arôme »). */
@@ -25,7 +27,13 @@ function categoryLabel(dbValue: string | null): CategoryLabel {
 const CATEGORY_HELP =
   "Catégories : base = ingrédients de fond (farine, sucre, beurre, œufs…) ; arome = ce qui donne le goût (fruits, épices, chocolat, vanille…) ; preparation = préparation déjà faite utilisée comme ingrédient (crème pâtissière, pâte sucrée…) ; a_classer = pas encore rangé.";
 
+/** Prix et coûts coupés dans le panel : Claude ne les voit pas et ne les change pas non plus. */
+async function sansPrix(): Promise<boolean> {
+  return permissionsCoupees(await modulesCoupes()).includes("costs.view");
+}
+
 async function ingredientRows() {
+  const cache = await sansPrix();
   const [bases, facts] = await Promise.all([
     listAllIngredientBases(),
     prisma.ingredientBase.findMany({ select: { id: true, pieceG: true, allergens: true, price: true, priceUnit: true } }),
@@ -40,7 +48,7 @@ async function ingredientRows() {
       recettes: b._count.usages,
       poids_piece_g: f?.pieceG != null ? Number(f.pieceG) : null,
       allergenes: f?.allergens ?? [],
-      prix: f?.price != null ? { prix: Number(f.price), unite: f.priceUnit } : null,
+      ...(cache ? {} : { prix: f?.price != null ? { prix: Number(f.price), unite: f.priceUnit } : null }),
     };
   });
 }
@@ -300,6 +308,8 @@ export const INGREDIENT_TOOLS: McpTool[] = [
         }),
         args,
       );
+      // Prix coupés dans le panel : refusé avant de toucher à la première fiche.
+      if (fiches.some((f) => f.prix !== undefined)) await requireAccess("costs.edit");
       const modifies: { nom: string; allergenes?: string[]; poids_piece_g?: number | null; prix?: string | null }[] = [];
       const introuvables: string[] = [];
       for (const f of fiches) {

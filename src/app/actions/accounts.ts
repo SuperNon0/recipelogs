@@ -88,7 +88,7 @@ export async function requestAccess(): Promise<ActionResult> {
 // ── Gestion des comptes (administrateur) ────────────────────
 
 export async function approveAccount(id: number, roleId: number): Promise<ActionResult> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   const me = await actingAdmin();
   const role = await findRole(roleId);
   if (!(await roleDonnable(role))) return { ok: false, error: MESSAGE_ROLES };
@@ -101,7 +101,7 @@ export async function approveAccount(id: number, roleId: number): Promise<Action
 }
 
 export async function refuseAccount(id: number): Promise<ActionResult> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   const me = await actingAdmin();
   const acc = await target(id);
   if (acc.id === me.id) return { ok: false, error: "Tu ne peux pas refuser ton propre compte." };
@@ -113,7 +113,7 @@ export async function refuseAccount(id: number): Promise<ActionResult> {
 }
 
 export async function setAccountBlocked(id: number, blocked: boolean): Promise<ActionResult> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   const me = await actingAdmin();
   const acc = await target(id);
   if (acc.id === me.id) return { ok: false, error: "Tu ne peux pas bloquer ton propre compte." };
@@ -127,7 +127,7 @@ export async function setAccountBlocked(id: number, blocked: boolean): Promise<A
 }
 
 export async function deleteAccount(id: number): Promise<ActionResult> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   const me = await actingAdmin();
   const acc = await target(id);
   if (acc.id === me.id) return { ok: false, error: "Tu ne peux pas supprimer ton propre compte." };
@@ -146,7 +146,7 @@ export async function deleteAccount(id: number): Promise<ActionResult> {
 }
 
 export async function setAccountRole(id: number, roleId: number): Promise<ActionResult> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   const me = await actingAdmin();
   const role = await findRole(roleId);
   if (!(await roleDonnable(role))) return { ok: false, error: MESSAGE_ROLES };
@@ -173,7 +173,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * prêt (actif, avec le rôle choisi) pour sa première visite.
  */
 export async function inviteMember(emailInput: string, roleId: number): Promise<ActionResult & { notice?: string }> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   if (authMode() !== "oidc") return { ok: false, error: "Les invitations n'existent qu'avec la connexion RecipeLog en ligne." };
   const me = await actingAdmin();
   const email = emailInput.trim().toLowerCase();
@@ -206,7 +206,7 @@ export async function inviteMember(emailInput: string, roleId: number): Promise<
 
 /** « Renvoyer l'invitation » : nouvel e-mail « Choisis ton mot de passe ». */
 export async function resendInvitation(id: number): Promise<ActionResult> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   if (authMode() !== "oidc") return { ok: false, error: "Les invitations n'existent qu'avec la connexion RecipeLog en ligne." };
   const me = await actingAdmin();
   const acc = await target(id);
@@ -230,7 +230,7 @@ export async function saveRole(
   permissions: string[],
   categoryIds: number[] = [],
 ): Promise<ActionResult & { id?: number }> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   if (await rolesFixes()) return { ok: false, error: MESSAGE_ROLES };
   const me = await actingAdmin();
   const clean = cleanName(name);
@@ -261,7 +261,7 @@ export async function saveRole(
 }
 
 export async function deleteRole(id: number): Promise<ActionResult> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   if (await rolesFixes()) return { ok: false, error: MESSAGE_ROLES };
   const me = await actingAdmin();
   const role = await findRole(id);
@@ -279,7 +279,7 @@ export async function deleteRole(id: number): Promise<ActionResult> {
 // ── Voir comme ───────────────────────────────────────────────
 
 export async function startViewAs(id: number): Promise<ActionResult> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   const viewer = await getViewer();
   const admin = realManager(viewer);
   if (!admin) return { ok: false, error: "Il faut que les comptes soient activés." };
@@ -326,7 +326,7 @@ export type CloudflareTest =
 
 /** Teste l'équipe et l'AUD avec le jeton de la requête en cours, sans rien enregistrer. */
 export async function testCloudflare(team: string, aud: string): Promise<CloudflareTest> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   if (authMode() === "oidc") return { ok: false, error: CLOUDFLARE_OFF };
   const h = await headers();
   const c = await cookies();
@@ -342,7 +342,7 @@ export async function testCloudflare(team: string, aud: string): Promise<Cloudfl
 }
 
 export async function saveCloudflareSettings(team: string, aud: string): Promise<ActionResult> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   if (authMode() === "oidc") return { ok: false, error: CLOUDFLARE_OFF };
   const me = await actingAdmin();
   const current = await getAuthSettings();
@@ -364,7 +364,7 @@ export async function saveCloudflareSettings(team: string, aud: string): Promise
  * de se retrouver dehors.
  */
 export async function enableAccounts(): Promise<ActionResult> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   if (authMode() === "oidc") return { ok: false, error: CLOUDFLARE_OFF };
   const settings = await getAuthSettings();
   if (settings.enabled) return { ok: true };
@@ -384,7 +384,7 @@ export async function enableAccounts(): Promise<ActionResult> {
 }
 
 export async function disableAccounts(): Promise<ActionResult> {
-  await requireAccess("accounts.manage");
+  await requireAccess("accounts.manage", "utilisateurs");
   if (authMode() === "oidc") return { ok: false, error: CLOUDFLARE_OFF };
   const me = await actingAdmin();
   const settings = await getAuthSettings();

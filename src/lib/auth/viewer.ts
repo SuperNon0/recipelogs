@@ -12,7 +12,7 @@ import { tokenFromRequest, verifyCloudflareJwt } from "./cloudflare";
 import { rolePermissions, type Access, type Permission } from "./permissions";
 import { demoBlocks } from "@/lib/demo";
 import { isMaintenanceEmail } from "./maintenance";
-import { modulesCoupes } from "@/lib/modules";
+import { modulesCoupes, permissionsCoupees } from "@/lib/modules";
 
 /**
  * Qui fait la requête.
@@ -21,12 +21,15 @@ import { modulesCoupes } from "@/lib/modules";
  * - unknown : jeton valable, mais adresse sans compte → « Demander un accès ».
  * - account : compte connu (en attente, actif, refusé ou bloqué). Pendant
  *   « Voir comme », account est le compte regardé et realAccount l'administrateur.
+ *
+ * coupees : permissions d'un module coupé dans le panel. Personne ne les a, administrateur
+ * compris : viewerCan() répond non, et les prix d'un module coupé ne partent pas dans la page.
  */
 export type Viewer =
-  | { kind: "open" }
+  | { kind: "open"; coupees?: Permission[] }
   | { kind: "anonymous"; error: string }
   | { kind: "unknown"; email: string; seulResponsable?: boolean }
-  | { kind: "account"; account: AccountWithRole; perms: Permission[]; realAccount: AccountWithRole | null; seulResponsable?: boolean };
+  | { kind: "account"; account: AccountWithRole; perms: Permission[]; realAccount: AccountWithRole | null; seulResponsable?: boolean; coupees?: Permission[] };
 
 export type AccountWithRole = Account & { role: Role | null };
 
@@ -94,6 +97,13 @@ export async function verifiedEmail(): Promise<{ email: string } | { error: stri
 }
 
 export const getViewer = cache(async (): Promise<Viewer> => {
+  const viewer = await quiVient();
+  if (viewer.kind !== "open" && viewer.kind !== "account") return viewer;
+  const coupees = permissionsCoupees(await modulesCoupes());
+  return coupees.length ? { ...viewer, coupees } : viewer;
+});
+
+async function quiVient(): Promise<Viewer> {
   // Outils MCP appelés avec la clé secrète (voir lib/auth/service.ts).
   if (currentService()) return { kind: "open" };
   const settings = await getAuthSettings();
@@ -146,7 +156,7 @@ export const getViewer = cache(async (): Promise<Viewer> => {
     }
   }
   return { kind: "account", account, perms, realAccount: null };
-});
+}
 
 /** Crée ou répare le compte de maintenance, sans rien écrire au journal. */
 async function ensureMaintenanceAccount(email: string): Promise<AccountWithRole> {
@@ -203,8 +213,17 @@ export function canBeViewedAs(target: AccountWithRole): boolean {
   return target.status === "active" && !!target.role && !target.role.isAdmin;
 }
 
-/** Le visiteur peut-il faire ça ? (compte actif avec la permission, ou comptes désactivés) */
+/** Le visiteur peut-il faire ça ? (son rôle le permet, et le module n'est pas coupé dans le panel) */
 export function viewerCan(viewer: Viewer, access: Access): boolean {
+  if (access !== "read" && (viewer.kind === "open" || viewer.kind === "account") && viewer.coupees?.includes(access)) return false;
+  return roleCan(viewer, access);
+}
+
+/**
+ * Ce que permet le rôle seul, sans regarder les modules. Sert à l'export : le client récupère
+ * les prix qu'il a saisis même si le module n'est plus dans son offre.
+ */
+export function roleCan(viewer: Viewer, access: Access): boolean {
   // Mode démo : comptes, clé MCP et réglages du site fermés à tout le monde.
   if (demoBlocks(access)) return false;
   if (viewer.kind === "open") return true;
@@ -220,7 +239,8 @@ export function viewerPermissions(viewer: Viewer): Permission[] {
       : viewer.kind === "account" && viewerCan(viewer, "read")
         ? viewer.perms
         : [];
-  return all.filter((p) => !demoBlocks(p));
+  const coupees = viewer.kind === "open" || viewer.kind === "account" ? viewer.coupees : undefined;
+  return all.filter((p) => !demoBlocks(p) && !coupees?.includes(p));
 }
 
 /** Le vrai compte derrière la requête (l'administrateur pendant « Voir comme »). */

@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAccess } from "@/lib/auth/guard";
+import { requireAccess, requireModule } from "@/lib/auth/guard";
+import { DOCUMENTS } from "@/lib/modules";
 import type { Viewer } from "@/lib/auth/viewer";
 import { prisma } from "@/lib/prisma";
 import { getQuotaIA } from "@/lib/auth/passerelle";
@@ -64,7 +65,7 @@ export type EtatIA = {
 };
 
 export async function etatLectureIA(): Promise<EtatIA> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", DOCUMENTS);
   const r = await getReglagesIA();
   if (r.mode === "off") return { mode: "off", prete: false, message: "La lecture par IA est coupée : un administrateur peut l'activer dans Réglages → Lecture des factures.", quota: null };
   if (r.mode === "cle") return { mode: "cle", prete: !!r.cle, message: r.cle ? null : "Aucune clé d'API enregistrée.", quota: null };
@@ -91,7 +92,7 @@ export type ResultatLecture = ResultatIA;
  * ou attenteId : une facture « à traiter » déjà gardée sur le site (ses pages sont lues ensemble).
  */
 export async function lancerLecture(fd: FormData): Promise<{ ok: true; id: string } | Erreur> {
-  const viewer = await requireAccess("costs.edit");
+  const viewer = await requireAccess("costs.edit", DOCUMENTS);
   try {
     const attenteId = Number(fd.get("attenteId")) || null;
     let fichier: { data: Buffer; mime: string; nom: string };
@@ -109,6 +110,7 @@ export async function lancerLecture(fd: FormData): Promise<{ ok: true; id: strin
     }
     // Un document « à traiter » sait lui-même s'il est une facture ou une mercuriale (et de quel fournisseur).
     const type: TypeLecture = attente ? attente.kind : fd.get("type") === "mercuriale" ? "mercuriale" : "facture";
+    await requireModule(type === "mercuriale" ? "mercuriales" : "factures");
     const fournisseurId = (attente ? attente.supplierId : null) ?? (Number(fd.get("fournisseurId")) || null);
 
     const reglages = await getReglagesIA();
@@ -143,14 +145,14 @@ export async function lancerLecture(fd: FormData): Promise<{ ok: true; id: strin
 }
 
 export async function suivreLecture(id: string): Promise<{ etat: "en_cours" } | { etat: "fini"; resultat: ResultatLecture } | { etat: "perdu" }> {
-  const viewer = await requireAccess("costs.edit");
+  const viewer = await requireAccess("costs.edit", DOCUMENTS);
   const t = suivre<ResultatLecture>(qui(viewer), String(id));
   return t ?? { etat: "perdu" };
 }
 
 /** Produits déjà connus chez ce fournisseur (pour marquer les lignes nouvelles et les prix qui changent). */
 export async function produitsConnus(fournisseur: string): Promise<{ nom: string; reference: string | null; article: string | null; prix: number | null; unite: string; contenance: number | null }[]> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", DOCUMENTS);
   const nom = fournisseur.trim();
   if (!nom) return [];
   const s = await prisma.supplier.findFirst({ where: { name: { equals: nom, mode: "insensitive" } }, select: { id: true } });
@@ -164,7 +166,7 @@ export async function produitsConnus(fournisseur: string): Promise<{ nom: string
 
 /** Articles déjà utilisés, tous fournisseurs confondus (liste proposée dans le champ Article). */
 export async function articlesConnus(): Promise<string[]> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", DOCUMENTS);
   const p = await prisma.supplierProduct.findMany({ where: { article: { not: null } }, select: { article: true }, distinct: ["article"], take: 2000 });
   return p.map((x) => x.article!.trim()).filter(Boolean).sort((a, b) => a.localeCompare(b, "fr"));
 }
@@ -224,7 +226,7 @@ function relire(doc: unknown): DocumentLu {
 
 /** fd : document (JSON vérifié), remplacer (« 1 »), fichier (joint à la facture) ou attenteId (ses pages sont jointes, puis elle sort de « À traiter »). */
 export async function enregistrerFactureLue(fd: FormData): Promise<{ ok: true; resume: PurchaseOrderSummary; fichierJoint: boolean } | Erreur> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", "factures");
   try {
     const doc = relire(JSON.parse(String(fd.get("document") ?? "{}")));
     if (!doc.fournisseur) return { ok: false, error: "Indique le fournisseur." };
@@ -276,7 +278,7 @@ export async function enregistrerMercuriale(input: {
   lignes: LigneLue[];
   attenteId?: number | null;
 }): Promise<{ ok: true; resume: PurchaseOrderSummary; fichierJoint: boolean | null } | Erreur> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", "mercuriales");
   try {
     const s = await prisma.supplier.findUnique({ where: { id: Number(input.fournisseurId) || 0 }, select: { name: true } });
     if (!s) return { ok: false, error: "Fournisseur introuvable." };
@@ -301,7 +303,7 @@ export async function enregistrerMercuriale(input: {
 
 /** Tableau Excel ou CSV : cases en texte, ligne des titres et colonnes devinées. */
 export async function lireTableurMercuriale(fd: FormData): Promise<{ ok: true; lignes: string[][]; entete: number; colonnes: ReturnType<typeof devinerColonnes> } | Erreur> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", "mercuriales");
   try {
     const f = deballerFichier(fd.get("fichier"));
     if (!(f instanceof File) || f.size === 0) return { ok: false, error: "Choisis un fichier." };
@@ -322,7 +324,7 @@ export async function lireTableurMercuriale(fd: FormData): Promise<{ ok: true; l
 export type InfosReglagesIA = { reglages: ReglagesIAPublic; quota: { disponible: boolean; limite: number; utilise: number } | null };
 
 export async function lireReglagesIA(): Promise<InfosReglagesIA> {
-  await requireAccess("site.update");
+  await requireAccess("site.update", DOCUMENTS);
   const r = versPublic(await getReglagesIA());
   let quota: InfosReglagesIA["quota"] = null;
   if (r.plateforme) {
@@ -334,12 +336,12 @@ export async function lireReglagesIA(): Promise<InfosReglagesIA> {
 
 /** Réglages → Lecture des factures : ce que le panel permet, et le mode préféré. */
 export async function lireModesAnalyse(): Promise<ModesAnalyse> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", DOCUMENTS);
   return modesAnalyse();
 }
 
 export async function sauverModeAnalyse(prefere: ModeAnalyse): Promise<{ ok: true; modes: ModesAnalyse } | Erreur> {
-  await requireAccess("site.update");
+  await requireAccess("site.update", DOCUMENTS);
   try {
     const m = await modesAnalyse();
     if (prefere !== "ia" && prefere !== "mcp") return { ok: false, error: "Choisis l'IA ou Claude." };
@@ -353,7 +355,7 @@ export async function sauverModeAnalyse(prefere: ModeAnalyse): Promise<{ ok: tru
 }
 
 export async function sauverReglagesIA(input: { mode: ModeIA; fournisseur: FournisseurIA; cle?: string; modele?: string }): Promise<{ ok: true; reglages: ReglagesIAPublic } | Erreur> {
-  await requireAccess("site.update");
+  await requireAccess("site.update", DOCUMENTS);
   try {
     const mode: ModeIA = input.mode === "cle" || input.mode === "plateforme" ? input.mode : "off";
     const fournisseur: FournisseurIA = input.fournisseur === "openai" || input.fournisseur === "gemini" ? input.fournisseur : "anthropic";
@@ -365,7 +367,7 @@ export async function sauverReglagesIA(input: { mode: ModeIA; fournisseur: Fourn
 }
 
 export async function testerReglagesIA(): Promise<{ ok: true; message: string } | Erreur> {
-  await requireAccess("site.update");
+  await requireAccess("site.update", DOCUMENTS);
   const r = await getReglagesIA();
   if (r.mode === "off") return { ok: false, error: "La lecture par IA est coupée." };
   if (r.mode === "plateforme") {

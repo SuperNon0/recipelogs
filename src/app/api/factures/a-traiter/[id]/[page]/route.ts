@@ -1,9 +1,10 @@
 import { apiDenied } from "@/lib/auth/guard";
+import { DOCUMENTS } from "@/lib/modules";
 import { readPendingPage } from "@/lib/pendingInvoices";
 
 /** Page (photo ou PDF) d'une facture « à traiter » (permission « Modifier les prix »). */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string; page: string }> }) {
-  const denied = await apiDenied("costs.edit");
+  const denied = await apiDenied("costs.edit", DOCUMENTS);
   if (denied) return denied;
   const { id, page } = await params;
   const file = await readPendingPage(Number(id) || 0, Number(page) || 0);

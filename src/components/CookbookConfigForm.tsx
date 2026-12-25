@@ -68,6 +68,7 @@ import {
 } from "@/lib/pdf/theme";
 import { Help } from "./ui/Help";
 import { ModalOverlay } from "./ModalOverlay";
+import { SiModule } from "@/components/auth/Permissions";
 import { ThemeThumb } from "./ThemeThumb";
 import { CookbookPreview, useCookbookPreview } from "./CookbookPreview";
 import { DeleteCookbookButton } from "./DeleteCookbookButton";
@@ -267,9 +268,11 @@ export function CookbookConfigForm({
               </div>
             )}
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <Link href="/settings/themes" className="fl-btn fl-btn-ghost">
-                <Settings2 size={15} /> Gérer les thèmes
-              </Link>
+              <SiModule module="themes">
+                <Link href="/settings/themes" className="fl-btn fl-btn-ghost">
+                  <Settings2 size={15} /> Gérer les thèmes
+                </Link>
+              </SiModule>
               <button
                 type="button"
                 className="fl-btn fl-btn-ghost"

@@ -2,6 +2,7 @@
 
 import { useCallback, useState, useTransition } from "react";
 import Link from "next/link";
+import { useCan, useModule } from "@/components/auth/Permissions";
 import { Download, FolderOpen, Library, ShoppingBasket, Trash2 } from "lucide-react";
 import { ContextArea, MoreButton, type MenuSpec } from "@/components/ui/Menu";
 import { ThemeThumb } from "@/components/ThemeThumb";
@@ -28,6 +29,7 @@ export type CookbookCardData = {
 export function useCookbookMenu(cb: { id: number; name: string; recipeCount: number; open?: boolean }) {
   const [shopping, setShopping] = useState(false);
   const [, startTransition] = useTransition();
+  const avecCourses = useModule()("courses") && useCan()("shopping.edit");
 
   const download = useCallback(() => {
     window.location.href = `/cookbooks/${cb.id}/pdf`;
@@ -39,25 +41,22 @@ export function useCookbookMenu(cb: { id: number; name: string; recipeCount: num
   const getSpec = useCallback((): MenuSpec => {
     const openItem = { label: "Ouvrir", icon: FolderOpen, href: `/cookbooks/${cb.id}` };
     const pdf = { label: "Télécharger le PDF", icon: Download, onSelect: download };
-    const courses = {
-      label: "Ajouter aux courses",
-      icon: ShoppingBasket,
-      disabled: cb.recipeCount === 0,
-      onSelect: () => setShopping(true),
-    };
+    const courses = avecCourses
+      ? [{ label: "Ajouter aux courses", icon: ShoppingBasket, disabled: cb.recipeCount === 0, onSelect: () => setShopping(true) }]
+      : [];
     return {
       title: cb.name,
       icon: Library,
-      quick: cb.open === false ? [pdf, courses] : [openItem, pdf, courses],
+      quick: cb.open === false ? [pdf, ...courses] : [openItem, pdf, ...courses],
       items: [
         ...(cb.open === false ? [] : [openItem]),
         pdf,
-        courses,
+        ...courses,
         { separator: true },
         { label: "Supprimer le cahier…", icon: Trash2, danger: true, onSelect: remove },
       ],
     };
-  }, [cb.id, cb.name, cb.recipeCount, cb.open, download, remove]);
+  }, [cb.id, cb.name, cb.recipeCount, cb.open, avecCourses, download, remove]);
 
   const dialogs = shopping ? (
     <AddCookbookToShoppingListDialog

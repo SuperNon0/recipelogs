@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { buildRecipeSnapshot } from "@/lib/cookbooks";
 import { modulesCoupes } from "@/lib/modules";
+import { requireAccess } from "@/lib/auth/guard";
 import { DEFAULT_SALE_COEF, DEFAULT_SALE_VAT, costOf, saleMargin } from "@/lib/cost";
 import { ingMass } from "@/lib/massAdjust";
 import { getRecipeDetail, listRecipes, loadRecipeTree } from "@/lib/recipes";
@@ -158,6 +159,15 @@ async function requireRecipe(recipeId: number) {
   const r = await getRecipeDetail(recipeId);
   if (!r) throw new Error(`recette ${recipeId} introuvable`);
   return r;
+}
+
+/**
+ * Prix de vente et coefficient demandés : on vérifie avant d'écrire la recette, pour ne
+ * pas en laisser une à moitié enregistrée si l'option ou le rôle manque.
+ */
+async function verifierPrix(a: { coef_vente?: unknown; prix_vente?: unknown; tva_vente?: unknown; produit_vendu?: unknown }) {
+  if (a.coef_vente !== undefined) await requireAccess("costs.edit");
+  if (a.prix_vente !== undefined || a.tva_vente !== undefined || a.produit_vendu !== undefined) await requireAccess("costs.edit", "ventes");
 }
 
 const qty = (v: unknown) => (v == null ? null : Number(v));
@@ -349,6 +359,7 @@ export const RECIPE_TOOLS: McpTool[] = [
     annotations: WRITE,
     run: async (args) => {
       const a = parseArgs(z.object(recipeFields), args);
+      await verifierPrix(a);
       const { redirectTo } = await runAction(() => createRecipe(recipeForm(a)));
       const newId = idFromPath(redirectTo);
       if (a.coef_vente !== undefined && newId) await runAction(() => setRecipeSaleCoef(newId, a.coef_vente!));
@@ -367,6 +378,7 @@ export const RECIPE_TOOLS: McpTool[] = [
     annotations: WRITE,
     run: async (args) => {
       const a = parseArgs(z.object({ id, ...recipeFields }).partial().required({ id: true }), args);
+      await verifierPrix(a);
       const r = await requireRecipe(a.id);
       const current: RecipeValues = {
         nom: r.name,
