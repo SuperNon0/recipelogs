@@ -1,6 +1,6 @@
-import { mcpPermis } from "@/lib/mcp/allowed";
 import { oauthSetup, resourceMetadata } from "@/lib/mcp/oauth";
 import { oauthJson, oauthNotFound, oauthPreflight } from "@/lib/mcp/oauthHttp";
+import { moduleActif } from "@/lib/droits";
 
 /**
  * /.well-known/oauth-protected-resource (réécrit ici par le middleware) :
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const setup = oauthSetup();
-  if (!setup || !(await mcpPermis())) return oauthNotFound();
+  if (!setup || !(await moduleActif("mcp"))) return oauthNotFound();
   return oauthJson(resourceMetadata(setup.base), 200, { "Cache-Control": "public, max-age=300" });
 }
 

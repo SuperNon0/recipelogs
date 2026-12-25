@@ -11,7 +11,7 @@ import { AccountsManager, type AccountInfo, type AuditInfo, type RoleInfo } from
 import { cleanPermissions } from "@/lib/auth/permissions";
 import { isMaintenanceEmail } from "@/lib/auth/maintenance";
 import { roleMembre, rolesFixes } from "@/lib/auth/roleMembre";
-import { limites } from "@/lib/modules";
+import { limites } from "@/lib/droits";
 
 export const dynamic = "force-dynamic";
 

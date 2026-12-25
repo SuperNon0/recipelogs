@@ -11,10 +11,12 @@ import type { ModuleCle } from "@/lib/modules";
  */
 
 let coupes = new Set<ModuleCle>();
-vi.mock("@/lib/modules", async (original) => {
-  const vrai = await original<typeof import("@/lib/modules")>();
-  return { ...vrai, modulesCoupes: async () => coupes, moduleActif: async (m: ModuleCle) => !coupes.has(m) };
-});
+vi.mock("@/lib/droits", () => ({
+  droits: async () => ({ off: coupes, limites: {}, cleMcp: true }),
+  modulesCoupes: async () => coupes,
+  moduleActif: async (m: ModuleCle) => !coupes.has(m),
+  limites: async () => ({}),
+}));
 
 const recherches: unknown[] = [];
 vi.mock("@/lib/prisma", () => ({
@@ -58,10 +60,11 @@ describe("chaque action dit de quel module elle fait partie", () => {
   const ACTIONS: Record<string, string[]> = {
     "accounts.ts": ["utilisateurs"],
     "cookbooks.ts": ["cahiers"],
-    "export.ts": ["import-json"],
+    "export.ts": ["imports"],
     "facturesATraiter.ts": ["DOCUMENTS"],
     "ia.ts": ["DOCUMENTS", "factures", "mercuriales"],
-    "import.ts": ["import-json", "import-recipekeeper"],
+    "mcp.ts": ["mcp"],
+    "import.ts": ["imports"],
     "pdfThemes.ts": ["themes"],
     "production.ts": ["production"],
     "shopping.ts": ["courses"],
@@ -69,7 +72,7 @@ describe("chaque action dit de quel module elle fait partie", () => {
     "suppliers.ts": ["fournisseurs", "factures"],
   };
   /** Le reste du site, toujours là (certaines actions y demandent quand même un module). */
-  const COMMUNES = ["history.ts", "mcp.ts", "modals.ts", "recipes.ts", "settings.ts", "share.ts", "subRecipes.ts", "support.ts", "variants.ts"];
+  const COMMUNES = ["history.ts", "modals.ts", "recipes.ts", "settings.ts", "share.ts", "subRecipes.ts", "support.ts", "variants.ts"];
 
   it("tout fichier d'actions est rangé : dans un module, ou dans le commun", () => {
     expect(readdirSync(join(APP, "actions")).sort()).toEqual([...Object.keys(ACTIONS), ...COMMUNES].sort());

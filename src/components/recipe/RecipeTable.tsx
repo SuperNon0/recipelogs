@@ -114,7 +114,8 @@ function RecipeRow({
       </span>
       <span className="rname">
         <b>{r.name}</b>
-        {sub && <small>{sub}</small>}
+        {/* « il y a 2 min » peut changer entre le serveur et le téléphone : ce n'est pas une erreur. */}
+        {sub && <small suppressHydrationWarning>{sub}</small>}
       </span>
       {showFolder && (
         <span className="rfolder desk-only">
@@ -129,7 +130,7 @@ function RecipeRow({
         </span>
       )}
       <span className="rmass num">{r.totalMassG > 0 ? formatG(Math.round(r.totalMassG)) : "—"}</span>
-      <span className="rdate desk-only">{viewedLabel ?? formatRelativeDate(r.updatedAt)}</span>
+      <span className="rdate desk-only" suppressHydrationWarning>{viewedLabel ?? formatRelativeDate(r.updatedAt)}</span>
       <span className="rrating desk-only">
         {r.rating ? (
           <>

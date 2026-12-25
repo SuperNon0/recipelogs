@@ -7,7 +7,7 @@ import { uploadFilePath } from "./uploads";
 import { INVOICE_MAX_BYTES, INVOICE_MIME, removeInvoiceFile, saveInvoiceFile, sniffInvoiceExt } from "./invoiceFiles";
 import { getQuotaIA } from "./auth/passerelle";
 import { surPlateforme } from "./ia/reglages";
-import { limites, modulesCoupes } from "./modules";
+import { limites, modulesCoupes } from "./droits";
 import { verifierPlace } from "./limites";
 
 /**

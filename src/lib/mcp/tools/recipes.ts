@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { buildRecipeSnapshot } from "@/lib/cookbooks";
-import { modulesCoupes } from "@/lib/modules";
+import { modulesCoupes } from "@/lib/droits";
 import { requireAccess } from "@/lib/auth/guard";
 import { DEFAULT_SALE_COEF, DEFAULT_SALE_VAT, costOf, saleMargin } from "@/lib/cost";
 import { ingMass } from "@/lib/massAdjust";

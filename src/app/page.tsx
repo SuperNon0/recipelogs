@@ -22,7 +22,7 @@ import {
 import { listPdfThemes } from "@/lib/pdfThemes";
 import { requirePage } from "@/lib/auth/guard";
 import { viewerCan } from "@/lib/auth/viewer";
-import { moduleActif } from "@/lib/modules";
+import { moduleActif } from "@/lib/droits";
 import { rappelsCommandes } from "@/lib/orderReminders";
 import { OrderReminder } from "@/components/suppliers/OrderReminder";
 

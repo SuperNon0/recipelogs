@@ -12,7 +12,7 @@ import { exportRecipes, type ExportFile } from "@/lib/recipeExport";
  * peut voir les prix.
  */
 export async function exportRecipesJson(ids: number[], sousRecettes: boolean): Promise<{ ok: true; fichier: string; nombre: number } | { ok: false; error: string }> {
-  await requireAccess("import.run", "import-json");
+  await requireAccess("import.run", "imports");
   const propres = [...new Set(ids.filter((i) => Number.isInteger(i) && i > 0))].slice(0, 5000);
   if (!propres.length) return { ok: false, error: "Coche au moins une recette." };
   const recettes = await exportRecipes(propres, {

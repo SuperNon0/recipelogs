@@ -1,18 +1,17 @@
 import { prisma } from "@/lib/prisma";
-import { getQuotaIA } from "@/lib/auth/passerelle";
-import { getReglagesIA, surPlateforme } from "./reglages";
-import { mcpAllowed } from "@/lib/mcp/allowed";
+import { modulesCoupes } from "@/lib/droits";
+import { getReglagesIA } from "./reglages";
+import {  } from "@/lib/droits";
 
 /**
  * Comment on fait lire une facture ou une mercuriale déposée sur le site :
  * - « ia » : l'IA la lit tout de suite (IA de RecipeLog ou propre clé du client) ;
  * - « mcp » : elle attend dans « À traiter » et Claude la remplit par le
  *   connecteur RecipeLog (MCP).
- * Sur la plateforme, le panel dit ce que le client a le droit d'utiliser
- * (IA, MCP ou les deux). Avec les deux, le client choisit son mode préféré
+ * Sur la plateforme, les modules « Lecture par IA » et « Claude » disent ce que
+ * le client a le droit d'utiliser. Avec les deux, le client choisit son mode préféré
  * dans Réglages → Lecture des factures (table settings, clé « analyse ») :
  * c'est le bouton mis en avant à chaque dépôt. Hors plateforme : les deux.
- * « IA seulement » coupe aussi tout l'accès MCP du client (src/lib/mcp/allowed.ts).
  */
 export type ModeAnalyse = "ia" | "mcp";
 export type PermisPanel = "les-deux" | "ia" | "mcp" | "aucun";
@@ -38,18 +37,17 @@ export async function savePrefere(prefere: ModeAnalyse): Promise<void> {
   await prisma.setting.upsert({ where: { key: KEY }, update: { value }, create: { key: KEY, value } });
 }
 
-/** Ce que permet le panel : lu sur la passerelle ; s'il ne répond pas, on ne coupe rien. */
+/** Ce que permet l'offre : les modules « Lecture par IA » et « Claude ». */
 export async function permisPanel(): Promise<PermisPanel> {
-  if (!surPlateforme()) return "les-deux";
-  const q = await getQuotaIA();
-  return q.ok && q.quota.analyse ? q.quota.analyse : "les-deux";
+  const off = await modulesCoupes();
+  if (off.has("ia")) return off.has("mcp") ? "aucun" : "mcp";
+  return off.has("mcp") ? "ia" : "les-deux";
 }
 
 /** Règle pure (testée) : ce qui est permis et le bouton mis en avant. */
-export function calculerModes(panel: PermisPanel, modeIA: "plateforme" | "cle" | "off", choisi: ModeAnalyse | null, mcpCompris = true): ModesAnalyse {
+export function calculerModes(panel: PermisPanel, modeIA: "plateforme" | "cle" | "off", choisi: ModeAnalyse | null): ModesAnalyse {
   const ia = panel === "les-deux" || panel === "ia";
-  // « IA seulement » et « Aucun » coupent aussi tout l'accès MCP (voir mcpPermis), comme RECIPELOG_MCP=0.
-  const mcp = (panel === "les-deux" || panel === "mcp") && mcpCompris;
+  const mcp = panel === "les-deux" || panel === "mcp";
   // Sans choix : l'IA si elle est réglée, sinon Claude.
   const prefere: ModeAnalyse = !ia ? "mcp" : !mcp ? "ia" : (choisi ?? (modeIA === "off" ? "mcp" : "ia"));
   return { panel, ia, mcp, prefere };
@@ -57,5 +55,5 @@ export function calculerModes(panel: PermisPanel, modeIA: "plateforme" | "cle" |
 
 export async function modesAnalyse(): Promise<ModesAnalyse> {
   const [panel, reglages, choisi] = await Promise.all([permisPanel(), getReglagesIA(), getPrefere()]);
-  return calculerModes(panel, reglages.mode, choisi, mcpAllowed());
+  return calculerModes(panel, reglages.mode, choisi);
 }

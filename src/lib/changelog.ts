@@ -37,6 +37,9 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Rôles limités : l'export ne contient plus les prix de vente sans le droit de voir les prix, et les pages Thèmes, Dossiers et Catégories ne montrent plus rien des recettes cachées",
       "Page introuvable : le message est en français, avec un bouton pour revenir à l'accueil",
       "Une option qui n'est pas dans ton offre est vraiment fermée partout : ses boutons, ses pages, ses PDF et les outils de Claude. Rien n'est effacé, tout revient si l'option est rallumée",
+      "Les options de ton offre ne bougent plus si la plateforme RecipeLog ne répond pas pendant un moment : ton site garde la dernière liste reçue, même après un redémarrage",
+      "« Ouverte il y a 2 min » et « modifié hier » : plus de petit sursaut de la page quand l'heure change juste au moment de l'ouverture",
+      "Site tout neuf : ouvrir deux pages en même temps juste après la création ne donne plus de page d'erreur",
       "Aide du multiplicateur corrigée (la masse voulue compte les sous-recettes), date du jour juste après minuit, et exemples plus neutres dans les aides",
     ],
     migrations: [

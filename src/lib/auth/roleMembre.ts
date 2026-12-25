@@ -2,7 +2,7 @@ import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS, type Permission } from "./permissions";
 import { authMode } from "./config";
-import { modulesCoupes } from "@/lib/modules";
+import { modulesCoupes } from "@/lib/droits";
 
 /**
  * Plateforme, module « Rôles » coupé dans le panel : pas de rôles personnalisés, seulement

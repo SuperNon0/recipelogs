@@ -12,7 +12,8 @@ import { tokenFromRequest, verifyCloudflareJwt } from "./cloudflare";
 import { rolePermissions, type Access, type Permission } from "./permissions";
 import { demoBlocks } from "@/lib/demo";
 import { isMaintenanceEmail } from "./maintenance";
-import { modulesCoupes, permissionsCoupees } from "@/lib/modules";
+import { modulesCoupes } from "@/lib/droits";
+import { permissionsCoupees } from "@/lib/modules";
 
 /**
  * Qui fait la requête.

@@ -1,4 +1,3 @@
-import { mcpPermis } from "@/lib/mcp/allowed";
 import {
   accountMayUseMcp,
   clientAuthenticated,
@@ -11,6 +10,7 @@ import {
   resourceOk,
 } from "@/lib/mcp/oauth";
 import { oauthJson, oauthNotFound, oauthPreflight, readForm } from "@/lib/mcp/oauthHttp";
+import { moduleActif } from "@/lib/droits";
 
 /**
  * Échange du code (après « Autoriser ») ou du jeton de renouvellement contre un
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   const setup = oauthSetup();
-  if (!setup || !(await mcpPermis())) return oauthNotFound();
+  if (!setup || !(await moduleActif("mcp"))) return oauthNotFound();
   const form = await readForm(req);
 
   // Identifiant (et secret éventuel) du client : dans le corps ou en « Basic ».

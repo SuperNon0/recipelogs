@@ -1,5 +1,6 @@
 "use client";
 
+import { useModule } from "@/components/auth/Permissions";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, CheckCircle2, Eye, FileSpreadsheet, FileText, FileUp, Images, Loader2, MessageSquare, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
@@ -47,9 +48,10 @@ export function NouvelleMercurialeButton({ fournisseur }: { fournisseur: Fournis
   const [open, setOpen] = useState(false);
   const [analyse, setAnalyse] = useState<FactureATraiter | null>(null);
   const [tableur, setTableur] = useState<File | null>(null);
+  if (!useModule()("mercuriales")) return null;
   return (
     <>
-      <button type="button" className="fl-btn fl-btn-secondary" data-module="mercuriales" onClick={() => setOpen(true)}>
+      <button type="button" className="fl-btn fl-btn-secondary" onClick={() => setOpen(true)}>
         <FileUp size={15} /> Importer une mercuriale
       </button>
       {open && (
@@ -463,7 +465,7 @@ export function FacturesATraiter({
   const [supprimer, setSupprimer] = useState<PendingInvoiceItem | null>(null);
   if (!factures.length) return null;
   return (
-    <section className="nf-attente" data-module={merc ? "mercuriales" : "factures"}>
+    <section className="nf-attente">
       <div className="sect-title" style={{ marginTop: 6 }}>
       <h2 style={{ display: "flex", alignItems: "center", gap: 6 }}>
         {merc ? "Mercuriales à traiter" : "À traiter"} ({factures.length}{limite ? ` sur ${limite}` : ""})

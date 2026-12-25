@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Combine, History, Layers, Package, Pencil, Phone, Plus, Search, ShoppingCart, Trash2, X } from "lucide-react";
-import { useCan } from "@/components/auth/Permissions";
+import { SiModule, useCan } from "@/components/auth/Permissions";
 import { Help } from "@/components/ui/Help";
 import { formatEuro } from "@/lib/cost";
 import { groupByArticle } from "@/lib/suppliers";
@@ -68,9 +68,11 @@ export function SupplierDetail({
         <h1>{supplier.name}</h1>
         {editable && (
           <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Link href={`/fournisseurs/${supplier.id}/commande`} className="fl-btn fl-btn-primary" data-module="commandes">
-              <ShoppingCart size={15} /> Passer une commande
-            </Link>
+            <SiModule module="commandes">
+              <Link href={`/fournisseurs/${supplier.id}/commande`} className="fl-btn fl-btn-primary">
+                <ShoppingCart size={15} /> Passer une commande
+              </Link>
+            </SiModule>
             <NouvelleMercurialeButton fournisseur={{ id: supplier.id, name: supplier.name }} />
             <button type="button" className="fl-btn fl-btn-secondary" onClick={() => setModal("edit")}>
               <Pencil size={15} /> Modifier
@@ -153,9 +155,11 @@ export function SupplierDetail({
               </button>
             )}
           </div>
-          <Link href="/fournisseurs/commandes" className="fl-btn fl-btn-ghost" data-module="commandes">
-            <History size={15} /> Commandes
-          </Link>
+          <SiModule module="commandes">
+            <Link href="/fournisseurs/commandes" className="fl-btn fl-btn-ghost">
+              <History size={15} /> Commandes
+            </Link>
+          </SiModule>
         </div>
       )}
       <div className="fl-list">
@@ -211,12 +215,12 @@ export function SupplierDetail({
         </button>
       )}
 
-      <div className="sect-title" style={{ marginTop: 20 }} data-module="factures">
-        <h2>Factures</h2>
-      </div>
-      <div data-module="factures">
+      <SiModule module="factures">
+        <div className="sect-title" style={{ marginTop: 20 }}>
+          <h2>Factures</h2>
+        </div>
         <InvoiceList orders={supplier.orders} showSupplier={false} />
-      </div>
+      </SiModule>
 
       {open && <ProductHistoryModal products={open.products} supplier={supplier.name} bases={bases} onClose={() => setOpenKey(null)} />}
       {modal === "edit" && (

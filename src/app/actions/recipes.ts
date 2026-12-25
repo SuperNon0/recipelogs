@@ -4,7 +4,7 @@ import { requireVisibleRecipe } from "@/lib/auth/visibility";
 
 import { requireAccess } from "@/lib/auth/guard";
 import { viewerCan, type Viewer } from "@/lib/auth/viewer";
-import { moduleActif } from "@/lib/modules";
+import { moduleActif } from "@/lib/droits";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";

@@ -102,7 +102,7 @@ function CookbookCard({ c }: { c: CookbookCardData }) {
         </div>
         <div className="cb-card-body">
           <b>{c.name}</b>
-          <small style={{ color: "var(--muted)", fontSize: 12 }}>
+          <small suppressHydrationWarning style={{ color: "var(--muted)", fontSize: 12 }}>
             {c.recipeCount} recette{c.recipeCount > 1 ? "s" : ""} · modifié {formatRelativeDate(c.updatedAt)}
           </small>
           {c.description && <p>{c.description}</p>}

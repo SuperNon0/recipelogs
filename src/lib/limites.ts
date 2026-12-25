@@ -2,7 +2,7 @@ import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { prisma } from "@/lib/prisma";
 import { UPLOAD_DIR } from "@/lib/uploads";
-import { limites } from "@/lib/modules";
+import { limites } from "@/lib/droits";
 
 /**
  * Limites de l'offre (plateforme), réglées dans le panel admin sous la flèche de

@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { Permission } from "@/lib/auth/permissions";
-import { besoinCoupe, permissionsCoupees, type Besoin, type ModuleCle } from "@/lib/modules";
+import { besoinCoupe, moduleDeLaPage, permissionsCoupees, type Besoin, type ModuleCle } from "@/lib/modules";
 
 /**
  * Permissions du visiteur, pour masquer ce qu'il ne peut pas faire.
@@ -28,6 +28,15 @@ export function PermissionsProvider({ permissions, modulesOff = [], children }: 
 export function useModule(): (m: Besoin) => boolean {
   const off = new Set(useContext(CtxModules));
   return (m) => !besoinCoupe([m], off);
+}
+
+/** Cette adresse est-elle ouverte ? (son module, trouvé d'après l'adresse, est compris dans l'offre) */
+export function useAdresseOuverte(): (href: string) => boolean {
+  const mod = useModule();
+  return (href) => {
+    const m = moduleDeLaPage(href);
+    return !m || mod(m);
+  };
 }
 
 /** Affiche son contenu seulement si le module est compris dans l'offre. */

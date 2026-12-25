@@ -18,10 +18,6 @@ describe("IA ou Claude (MCP) pour lire les documents", () => {
   it("« Claude (MCP) seulement » : pas d'IA, même avec une clé enregistrée", () => {
     expect(calculerModes("mcp", "cle", null)).toMatchObject({ ia: false, mcp: true });
   });
-
-  it("accès MCP coupé pour ce client : pas de « Garder pour Claude »", () => {
-    expect(calculerModes("les-deux", "plateforme", "mcp", false)).toMatchObject({ ia: true, mcp: false, prefere: "ia" });
-  });
 });
 
 describe("ni IA ni Claude", () => {

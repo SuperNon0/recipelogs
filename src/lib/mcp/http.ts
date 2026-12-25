@@ -1,8 +1,8 @@
-import { mcpPermis, mcpKeyAllowed } from "@/lib/mcp/allowed";
 import { handleMcpBody } from "./protocol";
 import { getMcpToken, tokensMatch } from "./token";
 import { MCP_TOOLS } from "./tools";
-import { besoinCoupe, moduleDeLOutil, modulesCoupes } from "@/lib/modules";
+import { modulesCoupes, droits, moduleActif } from "@/lib/droits";
+import { besoinCoupe, moduleDeLOutil } from "@/lib/modules";
 import { runAsService } from "@/lib/auth/service";
 import { authMode } from "@/lib/auth/config";
 import { getAnnonces } from "@/lib/auth/passerelle";
@@ -19,9 +19,9 @@ import { checkAccessToken, looksLikeAccessToken, oauthSetup, wwwAuthenticate } f
  * Claude propose « Se connecter ».
  */
 export async function mcpResponse(req: Request): Promise<Response> {
-  if (!(await mcpPermis())) return new Response("Not found", { status: 404 });
+  if (!(await moduleActif("mcp"))) return new Response("Not found", { status: 404 });
   // Clé secrète coupée depuis le panel : seule la connexion par compte reste.
-  const expected = mcpKeyAllowed() ? await getMcpToken() : null;
+  const expected = (await droits()).cleMcp ? await getMcpToken() : null;
   const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(\S+)\s*$/i)?.[1];
   const given = bearer ?? req.headers.get("x-api-key")?.trim();
   let ok = !!expected && !!given && tokensMatch(given, expected);
