@@ -26,10 +26,44 @@ const SHA = /^[0-9a-f]{40}$/;
 // ------------------------------------------------------------ GitHub
 // Sans jeton, GitHub permet 60 demandes par heure : une vérification en fait 3 ou 4.
 // GITHUB_JETON (facultatif, lecture seule) lève cette limite.
-async function github(chemin) {
+//
+// Une coupure réseau passagère (« fetch failed » de Node : nom introuvable, connexion coupée,
+// délai dépassé…) est réessayée deux fois (après 2 puis 5 secondes) avant d'abandonner, avec
+// un message en français qui dit ce qui s'est passé.
+const ATTENTES = [2000, 5000];
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function messageReseau(e) {
+  const code = e?.cause?.code ?? e?.code ?? "";
+  if (e?.name === "TimeoutError" || /TIMEOUT/.test(code)) return "GitHub n'a pas répondu à temps.";
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "Le serveur ne trouve pas GitHub (problème de DNS ou d'Internet sur le serveur).";
+  if (code === "ECONNREFUSED" || code === "ENETUNREACH" || code === "EHOSTUNREACH") return "Le serveur n'arrive pas à joindre GitHub (Internet coupé sur le serveur ?).";
+  if (code === "ECONNRESET" || code === "UND_ERR_SOCKET") return "La connexion à GitHub a été coupée.";
+  return `GitHub injoignable${code ? ` (${code})` : ""}.`;
+}
+
+// Demande à GitHub (api.github.com), avec les nouveaux essais. Rend la réponse brute.
+export async function demanderGithub(url, { jeton = process.env.GITHUB_JETON, delai = 10000 } = {}) {
   const headers = { Accept: "application/vnd.github+json", "User-Agent": "recipelog-plateforme" };
-  if (process.env.GITHUB_JETON) headers.Authorization = `Bearer ${process.env.GITHUB_JETON}`;
-  const r = await fetch(`https://api.github.com/repos/${DEPOT}${chemin}`, { headers, signal: AbortSignal.timeout(10000) });
+  if (jeton) headers.Authorization = `Bearer ${jeton}`;
+  for (let essai = 0; ; essai++) {
+    try {
+      const r = await fetch(url, { headers, signal: AbortSignal.timeout(delai) });
+      // Erreur passagère de GitHub lui-même : on réessaie aussi.
+      if (r.status >= 500 && essai < ATTENTES.length) {
+        await pause(ATTENTES[essai]);
+        continue;
+      }
+      return r;
+    } catch (e) {
+      if (essai >= ATTENTES.length) throw new Error(`${messageReseau(e)} Nouvel essai à la prochaine vérification.`);
+      await pause(ATTENTES[essai]);
+    }
+  }
+}
+
+async function github(chemin) {
+  const r = await demanderGithub(`https://api.github.com/repos/${DEPOT}${chemin}`);
   if (r.status === 403 || r.status === 429) throw new Error("GitHub refuse pour l'instant (trop de demandes). Nouvel essai à la prochaine vérification.");
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`GitHub a répondu ${r.status}.`);
@@ -162,9 +196,10 @@ async function chercher(canaux) {
   ]);
   if (erreurs.length) {
     res.erreur = erreurs[0];
-    // Une vérification ratée garde ce qu'on savait déjà (mieux qu'une page vide).
-    for (const [k, v] of Object.entries(distant?.canaux ?? {})) res.canaux[k] ??= v;
-    res.vitrine ??= distant?.vitrine ?? null;
+    // Une vérification ratée garde ce qu'on savait déjà (mieux qu'une page vide), marqué
+    // « ancien » : une version plus récente a pu sortir depuis, on ne peut donc pas dire « À jour ».
+    for (const [k, v] of Object.entries(distant?.canaux ?? {})) res.canaux[k] ??= { ...v, ancien: true };
+    if (!res.vitrine && distant?.vitrine) res.vitrine = { ...distant.vitrine, ancien: true };
   }
   distant = res;
   await ecrireJson("distant.json", res).catch(() => {});
@@ -194,7 +229,7 @@ export async function resume(entree) {
         nom: c.nom,
         installe,
         // null = on ne sait pas (pas d'étiquette, GitHub injoignable, site arrêté…)
-        enRetard: cmp ? cmp.enRetard : null,
+        enRetard: cmp ? (cmp.enRetard === 0 && k.disponible.ancien ? null : cmp.enRetard) : null,
         changements: cmp?.changements ?? [],
         suspendu: Boolean(c.suspendu),
         demo: Boolean(c.demo),
@@ -216,7 +251,9 @@ export async function resume(entree) {
   const vi = SHA.test(entree.vitrine ?? "") ? entree.vitrine : null;
   if (distant?.vitrine) {
     const cmp = vi ? await comparer(vi, distant.vitrine.commit) : await depuisDate(entree.vitrineDate, distant.vitrine.commit);
-    vitrine = { installe: vi, installeLe: entree.vitrineDate ?? null, disponible: distant.vitrine, enRetard: cmp ? cmp.enRetard : null, changements: cmp?.changements ?? [] };
+    // Dernière version connue d'une vérification ratée : « 0 de retard » n'est pas sûr.
+    const enRetard = cmp ? (cmp.enRetard === 0 && distant.vitrine.ancien ? null : cmp.enRetard) : null;
+    vitrine = { installe: vi, installeLe: entree.vitrineDate ?? null, disponible: distant.vitrine, enRetard, changements: cmp?.changements ?? [] };
   } else vitrine = { installe: vi, installeLe: entree.vitrineDate ?? null, disponible: null, enRetard: null, changements: [] };
   if (vitrine.installe) {
     const h = await historique(vitrine.installe);
