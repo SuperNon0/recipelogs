@@ -71,14 +71,23 @@ export async function ensureBuiltinThemes(): Promise<void> {
   return seeding;
 }
 
+async function dejaCrees(db: Pick<typeof prisma, "setting">): Promise<Set<string>> {
+  const row = await db.setting.findUnique({ where: { key: SEEDED_KEY } });
+  return new Set(Array.isArray(row?.value) ? (row.value as string[]) : []);
+}
+
+const complet = (seeded: Set<string>) => seeded.has(LEGACY_MARK) && THEME_PRESETS.every((p) => seeded.has(p.key));
+
 async function seedOnce(): Promise<void> {
-  const row = await prisma.setting.findUnique({ where: { key: SEEDED_KEY } });
-  const seeded = new Set<string>(Array.isArray(row?.value) ? (row!.value as string[]) : []);
-  const missing = THEME_PRESETS.filter((p) => !seeded.has(p.key));
-  const needLegacy = !seeded.has(LEGACY_MARK);
-  if (missing.length === 0 && !needLegacy) return;
+  if (complet(await dejaCrees(prisma))) return;
 
   await prisma.$transaction(async (tx) => {
+    // Next charge ce fichier plusieurs fois (pages, PDF) : la base fait attendre le deuxième.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${SEEDED_KEY}))`;
+    const seeded = await dejaCrees(tx);
+    if (complet(seeded)) return;
+    const missing = THEME_PRESETS.filter((p) => !seeded.has(p.key));
+    const needLegacy = !seeded.has(LEGACY_MARK);
     const count = await tx.pdfTheme.count();
     let position = count;
     let hasDefault = (await tx.pdfTheme.count({ where: { isDefault: true } })) > 0;

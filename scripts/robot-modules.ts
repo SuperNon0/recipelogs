@@ -19,6 +19,7 @@ import puppeteer, { type Browser } from "puppeteer";
 import { FICHES } from "../src/lib/fiches";
 import { DOCUMENTS, MODULE_CLES, besoinCoupe, moduleDeLOutil, moduleDeLaPage, modulesEffectifs, permissionsCoupees, type Besoin, type ModuleCle } from "../src/lib/modules";
 import { loadDemoExamples } from "../src/lib/demoExamples";
+import { ensureBuiltinThemes } from "../src/lib/pdfThemes";
 import { prisma } from "../src/lib/prisma";
 
 const REFUS = "Cette partie de RecipeLog n'est pas activée";
@@ -75,6 +76,7 @@ function adresseDe(page: string, ex: Record<string, string>): string {
   const debut = Object.keys(ex)
     .filter((k) => page.startsWith(k))
     .sort((a, b) => b.length - a.length)[0];
+  if (debut && !ex[debut]) throw new Error(`Rien en base pour essayer ${page}.`);
   const adresse = debut ? page.replace(debut, debut.replace("[id]", ex[debut])) : page;
   if (adresse.includes("[") || adresse.includes("//")) throw new Error(`Pas d'exemple pour la page ${page} : ajoute-la dans exemples().`);
   return adresse;
@@ -265,6 +267,7 @@ async function main() {
   const hote = new URL(process.env.DATABASE_URL ?? "postgresql://absente").hostname;
   if (!["localhost", "127.0.0.1", "[::1]"].includes(hote)) throw new Error("Le robot écrit des exemples dans la base : donne-lui une base jetable sur cette machine (DATABASE_URL).");
   if (!(await prisma.recipe.count())) await loadDemoExamples({ replace: false });
+  await ensureBuiltinThemes();
   await prisma.setting.upsert({ where: { key: "mcpToken" }, update: { value: CLE_MCP }, create: { key: "mcpToken", value: CLE_MCP } });
   if (!(await prisma.supplierOrder.count())) {
     const s = await prisma.supplier.findFirstOrThrow({ orderBy: { id: "asc" } });
