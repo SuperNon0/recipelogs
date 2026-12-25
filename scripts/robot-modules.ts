@@ -4,7 +4,8 @@
  *   - les pages restantes s'ouvrent, sans erreur ni lien vers le module éteint ;
  *   - ses pages renvoient ailleurs, ses fichiers et ses actions sont refusés ;
  *   - ses outils Claude ne sont ni proposés ni utilisables ;
- *   - sans « Fournisseurs », aucun prix ne part dans la page.
+ *   - sans « Coût de revient », aucun prix ne part dans les pages de recettes ; sans « Fournisseurs »
+ *     non plus, aucun prix ne part nulle part.
  * Lancé par .github/workflows/docker-image.yml : si quelque chose cloche, l'image n'est pas publiée,
  * donc aucun client ne reçoit la mise à jour.
  *
@@ -16,9 +17,9 @@ import { createServer } from "node:http";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import puppeteer, { type Browser } from "puppeteer";
-import { FICHES } from "../src/lib/fiches";
-import { DOCUMENTS, MODULE_CLES, besoinCoupe, moduleDeLOutil, moduleDeLaPage, modulesEffectifs, permissionsCoupees, type Besoin, type ModuleCle } from "../src/lib/modules";
+import { DOCUMENTS, MODULE_CLES, besoinCoupe, moduleDeLaPage, modulesEffectifs, permissionsCoupees, type Besoin, type ModuleCle } from "../src/lib/modules";
 import { loadDemoExamples } from "../src/lib/demoExamples";
+import { MCP_TOOLS, outilOuvert } from "../src/lib/mcp/tools";
 import { ensureBuiltinThemes } from "../src/lib/pdfThemes";
 import { prisma } from "../src/lib/prisma";
 
@@ -175,7 +176,13 @@ async function essayer(nom: string, off: Off, port: number, b: Browser, quoi: { 
   const ennuis: string[] = [];
   const site = `http://127.0.0.1:${port}`;
   const { p, journal } = await demarrer(off, port);
-  const sansPrix = (permissionsCoupees(off) as string[]).includes("costs.view");
+  // Les pages d'achats gardent leurs prix sans le coût de revient, et l'accueil montre les dernières factures.
+  const achats = modulesEffectifs(["fournisseurs"]);
+  const aucunPrix = (permissionsCoupees(off) as string[]).includes("costs.view");
+  const sansPrix = (ici: string) => {
+    const besoin = moduleDeLaPage(ici);
+    return aucunPrix || (off.has("cout") && ici !== "/" && !(besoin && besoinCoupe([besoin], achats)));
+  };
   try {
     // Un navigateur neuf à chaque essai : l'appli garde l'accueil en mémoire sur l'appareil.
     const contexte = await b.createBrowserContext();
@@ -210,7 +217,7 @@ async function essayer(nom: string, off: Off, port: number, b: Browser, quoi: { 
         const m = moduleDeLaPage(l);
         if (m && besoinCoupe([m], off)) ennuis.push(`${adresse} garde un lien vers ${l}`);
       }
-      if (sansPrix) {
+      if (sansPrix(ici)) {
         const html = (await r?.text().catch(() => "")) ?? "";
         const prix = html.match(/\\"(?:price|salePrice|unitPrice|pricePerUnit|totalCost)\\":\s*"?\d[^,}]*/)?.[0] ?? texte.match(/\d[\d\s\u202f\u00a0]*(?:,\d+)?[\s\u202f\u00a0]?€/)?.[0];
         if (prix) ennuis.push(`${adresse} laisse voir un prix : ${prix}`);
@@ -241,8 +248,9 @@ async function essayer(nom: string, off: Off, port: number, b: Browser, quoi: { 
     } else {
       const outils = new Set(liste.json?.result?.tools?.map((t) => t.name));
       if (!outils.size) ennuis.push(`Claude ne reçoit aucun outil (réponse ${liste.statut})`);
-      for (const outil of new Set(FICHES.flatMap((f): readonly string[] => ("outils" in f ? f.outils : [])))) {
-        const coupe = besoinCoupe([moduleDeLOutil(outil)!], off);
+      for (const t of MCP_TOOLS) {
+        const outil = t.name;
+        const coupe = !outilOuvert(t, off);
         if (coupe === outils.has(outil)) ennuis.push(`l'outil Claude ${outil} est ${coupe ? "encore proposé" : "absent"}`);
         if (coupe) {
           const r = await mcp("tools/call", { name: outil, arguments: {} });

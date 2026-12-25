@@ -60,19 +60,24 @@ describe("chaque action dit de quel module elle fait partie", () => {
   const ACTIONS: Record<string, string[]> = {
     "accounts.ts": ["utilisateurs"],
     "cookbooks.ts": ["cahiers"],
-    "export.ts": ["imports"],
     "facturesATraiter.ts": ["DOCUMENTS"],
+    "history.ts": ["historique"],
     "ia.ts": ["DOCUMENTS", "factures", "mercuriales"],
     "mcp.ts": ["mcp"],
+    "modals.ts": ["recettes", "cahiers", "courses"],
     "import.ts": ["imports"],
     "pdfThemes.ts": ["themes"],
     "production.ts": ["production"],
+    "recipes.ts": ["recettes", "cout", "ventes"],
+    "share.ts": ["recettes"],
     "shopping.ts": ["courses"],
+    "subRecipes.ts": ["recettes"],
     "supplierOrders.ts": ["commandes", "fournisseurs"],
     "suppliers.ts": ["fournisseurs", "factures"],
+    "variants.ts": ["variantes"],
   };
   /** Le reste du site, toujours là (certaines actions y demandent quand même un module). */
-  const COMMUNES = ["history.ts", "modals.ts", "recipes.ts", "settings.ts", "share.ts", "subRecipes.ts", "support.ts", "variants.ts"];
+  const COMMUNES = ["export.ts", "settings.ts", "support.ts"];
 
   it("tout fichier d'actions est rangé : dans un module, ou dans le commun", () => {
     expect(readdirSync(join(APP, "actions")).sort()).toEqual([...Object.keys(ACTIONS), ...COMMUNES].sort());
@@ -112,6 +117,7 @@ describe("chaque action dit de quel module elle fait partie", () => {
       ["api/factures/a-traiter/[id]/[page]", "DOCUMENTS"],
       ["api/pdf-preview", '"themes"'],
       ["production/pdf", '"production"'],
+      ["recipes/[id]/pdf", '"recettes"'],
       ["recipes/[id]/production", '"production"'],
       ["shopping/[id]/pdf", '"courses"'],
     ];
@@ -122,6 +128,12 @@ describe("chaque action dit de quel module elle fait partie", () => {
 
   it("chaque page rangée sous un module est fermée avec lui", () => {
     const dossiers: [string, ModuleCle][] = [
+      ["recipes", "recettes"],
+      ["favorites", "recettes"],
+      ["settings/folders", "recettes"],
+      ["settings/categories", "recettes"],
+      ["settings/ingredients", "recettes"],
+      ["history", "historique"],
       ["cookbooks", "cahiers"],
       ["shopping", "courses"],
       ["production", "production"],
@@ -188,8 +200,8 @@ describe("un module coupé refuse, même appelé directement", () => {
 });
 
 describe("les prix ne partent plus dans la page", () => {
-  it("personne ne voit les prix quand « Fournisseurs » est coupé, administrateur compris", async () => {
-    couper("fournisseurs");
+  it("personne ne voit les prix quand « Fournisseurs » et « Coût de revient » sont coupés, administrateur compris", async () => {
+    couper("fournisseurs", "cout");
     await avecTousLesDroits(async () => {
       const v = await getViewer();
       expect(viewerCan(v, "costs.view")).toBe(false);

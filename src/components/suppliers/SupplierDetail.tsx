@@ -31,7 +31,7 @@ type Supplier = NonNullable<Awaited<ReturnType<typeof loadSupplier>>>;
 /** aTraiter : mercuriales de ce fournisseur gardées « à traiter ». */
 export function SupplierDetail({
   supplier, bases, aTraiter = [], modes,
-}: { supplier: Supplier; bases: { id: number; name: string }[]; aTraiter?: PendingInvoiceItem[]; modes: ModesAnalyse }) {
+}: { supplier: Supplier; bases: { id: number; name: string }[] | null; aTraiter?: PendingInvoiceItem[]; modes: ModesAnalyse }) {
   const can = useCan();
   const router = useRouter();
   const editable = can("costs.edit");

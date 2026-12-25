@@ -8,14 +8,6 @@
   ],
   "site": [
     {
-      "cle": "recettes",
-      "type": "nombre",
-      "nom": "Recettes au plus",
-      "unite": "recettes",
-      "max": 1000000,
-      "aide": "Nombre de recettes (variantes et sous-recettes comprises). Atteint : il ne peut plus en créer, mais garde et modifie les siennes. Vide = pas de limite."
-    },
-    {
       "cle": "fichiersMo",
       "type": "nombre",
       "nom": "Place pour les fichiers",
@@ -26,10 +18,60 @@
   ],
   "modules": [
     {
-      "cle": "imports",
-      "nom": "Imports et exports",
+      "cle": "recettes",
+      "nom": "Recettes",
       "groupe": "Recettes",
-      "aide": "Faire entrer des recettes venues d'ailleurs (Recipe Keeper, fichier JSON, vidéos et pages web lues par Claude), et en sortir pour les mettre dans un autre RecipeLog.",
+      "aide": "Les recettes, sous-recettes, dossiers, catégories, ingrédients, favoris, allergènes et le PDF d'une recette. Éteint : tout ce qui part des recettes s'éteint aussi (cahiers, courses, production, coût de revient…). Rien n'est effacé, et le responsable peut toujours exporter ses recettes.",
+      "avant": "*",
+      "limites": [
+        {
+          "cle": "recettes",
+          "type": "nombre",
+          "nom": "Recettes au plus",
+          "unite": "recettes",
+          "max": 1000000,
+          "aide": "Nombre de recettes (variantes et sous-recettes comprises). Atteint : il ne peut plus en créer, mais garde et modifie les siennes. Vide = pas de limite."
+        }
+      ]
+    },
+    {
+      "cle": "variantes",
+      "nom": "Variantes et comparaison",
+      "groupe": "Recettes",
+      "aide": "Plusieurs versions d'une même recette, rangées sous elle, et la comparaison de deux recettes côte à côte. Éteint : les variantes déjà faites restent, comme des recettes ordinaires.",
+      "avant": "recettes",
+      "besoins": [
+        "recettes"
+      ]
+    },
+    {
+      "cle": "labo",
+      "nom": "Mode labo",
+      "groupe": "Recettes",
+      "aide": "La recette en grand sur la table de travail : écran qui reste allumé, pesées à cocher et minuteurs. Éteint : le bouton « Mode labo » disparaît de la recette.",
+      "avant": "recettes",
+      "besoins": [
+        "recettes"
+      ]
+    },
+    {
+      "cle": "historique",
+      "nom": "Historique",
+      "groupe": "Recettes",
+      "aide": "Les dernières recettes ouvertes, pour retrouver celle dont on a oublié le nom. Éteint : l'accueil montre les dernières recettes modifiées à la place.",
+      "avant": "recettes",
+      "besoins": [
+        "recettes"
+      ]
+    },
+    {
+      "cle": "imports",
+      "nom": "Imports",
+      "groupe": "Recettes",
+      "aide": "Faire entrer des recettes venues d'ailleurs : Recipe Keeper, fichier JSON, vidéos et pages web lues par Claude. L'export n'est pas une option : le responsable peut toujours sortir ses recettes.",
+      "besoins": [
+        "recettes"
+      ],
       "limites": [
         {
           "cle": "videosMois",
@@ -46,6 +88,9 @@
       "nom": "Cahiers de recettes",
       "groupe": "Organisation",
       "aide": "Plusieurs recettes rassemblées dans un beau PDF à imprimer.",
+      "besoins": [
+        "recettes"
+      ],
       "limites": [
         {
           "cle": "cahiers",
@@ -62,6 +107,9 @@
       "nom": "Thèmes PDF personnalisés",
       "groupe": "Organisation",
       "aide": "Créer ses propres thèmes (couleurs, polices, mise en page) pour les PDF. Éteint : la page Thèmes PDF disparaît, les PDF gardent les thèmes déjà faits.",
+      "besoins": [
+        "recettes"
+      ],
       "limites": [
         {
           "cle": "themes",
@@ -83,28 +131,44 @@
       "cle": "courses",
       "nom": "Listes de courses",
       "groupe": "Organisation",
-      "aide": "Les listes de courses faites à partir des recettes et des cahiers."
+      "aide": "Les listes de courses faites à partir des recettes et des cahiers.",
+      "besoins": [
+        "recettes"
+      ]
     },
     {
       "cle": "production",
       "nom": "Production",
       "groupe": "Organisation",
-      "aide": "La page Production : ce qu'il y a à faire, les quantités et la fiche de production à imprimer."
+      "aide": "La page Production : ce qu'il y a à faire, les quantités et la fiche de production à imprimer.",
+      "besoins": [
+        "recettes"
+      ]
+    },
+    {
+      "cle": "cout",
+      "nom": "Coût de revient",
+      "groupe": "Prix et marges",
+      "aide": "Le prix d'achat des ingrédients, le coût de chaque recette et le prix de vente conseillé. Avec Fournisseurs, les prix suivent les factures ; sans, le client les tape à la main.",
+      "avant": "fournisseurs",
+      "besoins": [
+        "recettes"
+      ]
     },
     {
       "cle": "ventes",
       "nom": "Produits vendus et marges",
       "groupe": "Prix et marges",
-      "aide": "Le prix de vente, la TVA et la marge de chaque recette, et la page Produits vendus. A besoin du coût de revient, donc des prix fournisseurs.",
+      "aide": "Le prix de vente, la TVA et la marge de chaque recette, et la page Produits vendus.",
       "besoins": [
-        "fournisseurs"
+        "cout"
       ]
     },
     {
       "cle": "fournisseurs",
       "nom": "Fournisseurs",
       "groupe": "Achats",
-      "aide": "Les fournisseurs, leurs produits, l'historique des prix et le coût de revient des recettes. Éteint : Factures, Mercuriales, Commandes et Produits vendus s'éteignent aussi."
+      "aide": "Les fournisseurs, leurs produits et l'historique des prix. Éteint : Factures, Mercuriales et Commandes s'éteignent aussi, et les prix des ingrédients se tapent à la main."
     },
     {
       "cle": "factures",

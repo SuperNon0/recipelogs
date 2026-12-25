@@ -166,7 +166,7 @@ async function requireRecipe(recipeId: number) {
  * pas en laisser une à moitié enregistrée si l'option ou le rôle manque.
  */
 async function verifierPrix(a: { coef_vente?: unknown; prix_vente?: unknown; tva_vente?: unknown; produit_vendu?: unknown }) {
-  if (a.coef_vente !== undefined) await requireAccess("costs.edit");
+  if (a.coef_vente !== undefined) await requireAccess("costs.edit", "cout");
   if (a.prix_vente !== undefined || a.tva_vente !== undefined || a.produit_vendu !== undefined) await requireAccess("costs.edit", "ventes");
 }
 
@@ -260,10 +260,10 @@ export const RECIPE_TOOLS: McpTool[] = [
       const a = parseArgs(z.object({ id, multiplicateur: z.number().positive().max(1000).default(1) }), args);
       const r = await requireRecipe(a.id);
       const [snap, family, off] = await Promise.all([buildRecipeSnapshot(a.id, a.multiplicateur), getVariantFamily(a.id), modulesCoupes()]);
-      // Module « Prix fournisseurs » (ou « Produits vendus ») coupé dans le panel : pas de coût ni
+      // Module « Coût de revient » (ou « Produits vendus ») coupé dans le panel : pas de coût ni
       // de marge, comme sur la fiche recette de l'appli.
-      const sansCout = off.has("fournisseurs");
-      const sansVente = sansCout || off.has("ventes");
+      const sansCout = off.has("cout");
+      const sansVente = off.has("ventes");
       const cost = snap ? costOf([...snap.ingredients, ...snap.subRecipes.flatMap((s) => s.ingredients)]) : null;
       const coef = r.saleCoef != null ? Number(r.saleCoef) : DEFAULT_SALE_COEF;
       const round2 = (v: number) => Math.round(v * 100) / 100;

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { fullVersion } from "@/lib/version";
 import { getQuotaIA } from "@/lib/auth/passerelle";
+import { FICHES } from "@/lib/fiches";
 import { MODULE_CLES, lireLimites, modulesEffectifs, modulesHorsOffre, type Limites, type ModuleCle } from "@/lib/modules";
 
 /**
@@ -51,7 +52,9 @@ async function anciensReglages(coupes: string[]): Promise<string[]> {
   const analyse = q.ok ? q.quota.analyse : null;
   const mcp = process.env.RECIPELOG_MCP === "0" || analyse === "ia" || analyse === "aucun" ? ["mcp"] : [];
   const ia = analyse === "mcp" || analyse === "aucun" ? ["ia"] : [];
-  return [...coupes, ...imports, ...mcp, ...ia];
+  // Un module détaché d'un autre depuis (« Coût de revient » était dans « Fournisseurs ») le suit.
+  const detaches = (FICHES as readonly { cle: string; avant?: string }[]).filter((f) => f.avant && coupes.includes(f.avant)).map((f) => f.cle);
+  return [...coupes, ...imports, ...mcp, ...ia, ...detaches];
 }
 
 async function versDroits(f: Fiche): Promise<Droits> {

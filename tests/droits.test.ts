@@ -88,6 +88,20 @@ describe("fiche de droits", () => {
     expect([...(await (await siteNeuf()).droits()).off]).toEqual([]);
   });
 
+  it("plateforme qui ne connaît pas encore les recettes en option : le client garde ce qu'il avait", async () => {
+    const neufs = ["recettes", "variantes", "labo", "historique", "cout"];
+    const connus = MODULE_CLES.filter((m) => !neufs.includes(m));
+    reponses["/v1/modules"] = { compris: ["fournisseurs", "cahiers"], connus, limites: {} };
+    expect((await (await siteNeuf()).droits()).off.has("cout")).toBe(false);
+    reponses["/v1/modules"] = { compris: ["cahiers"], connus, limites: {} };
+    const { off } = await (await siteNeuf()).droits();
+    // Pas de fournisseurs, donc pas de coût de revient jusqu'ici : ça ne change pas.
+    expect(neufs.filter((m) => off.has(m as never))).toEqual(["cout"]);
+    reponses["/v1/modules"] = { coupes: ["fournisseurs"], limites: {} };
+    const ancienne = await (await siteNeuf()).droits();
+    expect(neufs.filter((m) => ancienne.off.has(m as never))).toEqual(["cout"]);
+  });
+
   it("ancienne plateforme : ce qui est coupé, l'analyse des documents et les imports", async () => {
     reponses["/v1/modules"] = { coupes: ["cahiers", "import-json"], limites: {} };
     reponses["/v1/ia/quota"] = { analyse: "ia" };

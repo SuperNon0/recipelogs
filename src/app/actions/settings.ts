@@ -45,7 +45,7 @@ async function relinkIngredients(
 }
 
 export async function createCategory(formData: FormData): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   const name = String(formData.get("name") ?? "").trim();
   const color = parseColor(formData.get("color"));
   if (!name) return { ok: false, error: "Le nom est obligatoire." };
@@ -68,7 +68,7 @@ export async function createCategoryInline(
   name: string,
   color: string,
 ): Promise<{ ok: true; category: { id: number; name: string; color: string } } | { ok: false; error: string }> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   const clean = name.trim().slice(0, 100);
   if (!clean) return { ok: false, error: "Le nom est obligatoire." };
   const select = { id: true, name: true, color: true } as const;
@@ -89,7 +89,7 @@ export async function updateCategory(
   id: number,
   formData: FormData,
 ): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   const name = String(formData.get("name") ?? "").trim();
   const color = parseColor(formData.get("color"));
   if (!name) return { ok: false, error: "Le nom est obligatoire." };
@@ -108,7 +108,7 @@ export async function updateCategory(
 }
 
 export async function deleteCategory(id: number): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   await prisma.category.delete({ where: { id } });
   revalidatePath("/settings");
   return { ok: true };
@@ -117,7 +117,7 @@ export async function deleteCategory(id: number): Promise<ActionResult> {
 // ─── Dossiers ───────────────────────────────────────────────────────────────
 
 export async function createFolder(formData: FormData): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   const name = String(formData.get("name") ?? "").trim();
   const color = parseColor(formData.get("color"));
   if (!name) return { ok: false, error: "Le nom est obligatoire." };
@@ -130,6 +130,7 @@ export async function createFolder(formData: FormData): Promise<ActionResult> {
   await prisma.folder.create({ data: { name: name.slice(0, 100), color } });
   revalidatePath("/settings");
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true };
 }
 
@@ -137,7 +138,7 @@ export async function updateFolder(
   id: number,
   formData: FormData,
 ): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   const name = String(formData.get("name") ?? "").trim();
   const color = parseColor(formData.get("color"));
   if (!name) return { ok: false, error: "Le nom est obligatoire." };
@@ -153,23 +154,25 @@ export async function updateFolder(
   }
   revalidatePath("/settings");
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true };
 }
 
 export async function deleteFolder(id: number): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   // ON DELETE SET NULL : les recettes du dossier passent en « Sans dossier »,
   // elles ne sont pas supprimées.
   await prisma.folder.delete({ where: { id } });
   revalidatePath("/settings");
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true };
 }
 
 // ─── Base d'ingrédients ──────────────────────────────────────────────────────
 
 export async function capitalizeIngredientBase(id: number): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   const current = await prisma.ingredientBase.findUnique({ where: { id } });
   if (!current) return { ok: false, error: "Ingrédient introuvable." };
 
@@ -186,6 +189,7 @@ export async function capitalizeIngredientBase(id: number): Promise<ActionResult
 
   revalidatePath("/settings/ingredients");
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true };
 }
 
@@ -193,7 +197,7 @@ export async function renameIngredientBase(
   id: number,
   formData: FormData,
 ): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { ok: false, error: "Le nom est obligatoire." };
 
@@ -216,6 +220,7 @@ export async function renameIngredientBase(
 
   revalidatePath("/settings/ingredients");
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true };
 }
 
@@ -256,7 +261,7 @@ export async function mergeIngredientBases(
   sourceId: number,
   targetId: number,
 ): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   if (sourceId === targetId) return { ok: false, error: "Impossible de fusionner un ingrédient avec lui-même." };
 
   const [source, target] = await Promise.all([
@@ -273,12 +278,13 @@ export async function mergeIngredientBases(
 
   revalidatePath("/settings/ingredients");
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true };
 }
 
 /** Poids d'une pièce (g) d'un ingrédient ; null pour l'effacer. */
 export async function setIngredientPieceWeight(id: number, pieceG: number | null): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   if (pieceG != null && (!Number.isFinite(pieceG) || pieceG <= 0 || pieceG > 100_000)) {
     return { ok: false, error: "Poids invalide." };
   }
@@ -287,6 +293,7 @@ export async function setIngredientPieceWeight(id: number, pieceG: number | null
   await prisma.ingredientBase.update({ where: { id }, data: { pieceG } });
   revalidatePath(`/settings/ingredients/${id}`);
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true };
 }
 
@@ -295,7 +302,7 @@ export async function setIngredientPieceWeight(id: number, pieceG: number | null
  * Chaque nouveau prix est ajouté à l'historique de l'ingrédient.
  */
 export async function setIngredientPrice(id: number, price: number | null, unit: string): Promise<ActionResult> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", "cout");
   if (!isPriceUnit(unit)) return { ok: false, error: "Unité de prix invalide." };
   if (price != null && (!Number.isFinite(price) || price < 0 || price >= 1_000_000)) {
     return { ok: false, error: "Prix invalide." };
@@ -316,17 +323,19 @@ export async function setIngredientPrice(id: number, price: number | null, unit:
   ]);
   revalidatePath(`/settings/ingredients/${id}`);
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true };
 }
 
 /** Allergènes cochés d'un ingrédient (remplace la liste). */
 export async function setIngredientAllergens(id: number, allergens: string[]): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   const exists = await prisma.ingredientBase.findUnique({ where: { id }, select: { id: true } });
   if (!exists) return { ok: false, error: "Ingrédient introuvable." };
   await prisma.ingredientBase.update({ where: { id }, data: { allergens: cleanAllergens(allergens) } });
   revalidatePath(`/settings/ingredients/${id}`);
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true };
 }
 
@@ -334,7 +343,7 @@ export async function setIngredientCategory(
   id: number,
   category: "base" | "fruit" | "preparation" | null,
 ): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   const exists = await prisma.ingredientBase.findUnique({ where: { id }, select: { id: true } });
   if (!exists) return { ok: false, error: "Ingrédient introuvable." };
   await prisma.ingredientBase.update({ where: { id }, data: { category } });
@@ -346,7 +355,7 @@ export async function setIngredientCategoryBulk(
   ids: number[],
   category: "base" | "fruit" | "preparation" | null,
 ): Promise<ActionResult & { count?: number }> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   if (ids.length === 0) return { ok: false, error: "Aucun ingrédient sélectionné." };
   const { count } = await prisma.ingredientBase.updateMany({
     where: { id: { in: ids } },
@@ -364,7 +373,7 @@ export async function setIngredientCategoryBulk(
 export async function deleteIngredientBasesBulk(
   ids: number[],
 ): Promise<ActionResult & { count?: number }> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   const cleanIds = [...new Set(ids)].filter((n) => Number.isFinite(n) && n > 0);
   if (cleanIds.length === 0) return { ok: false, error: "Aucun ingrédient sélectionné." };
   const { count } = await prisma.ingredientBase.deleteMany({
@@ -372,6 +381,7 @@ export async function deleteIngredientBasesBulk(
   });
   revalidatePath("/settings/ingredients");
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true, count };
 }
 
@@ -384,7 +394,7 @@ export async function mergeIngredientBasesBulk(
   sourceIds: number[],
   targetId: number,
 ): Promise<ActionResult & { count?: number }> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   const sources = [...new Set(sourceIds)].filter(
     (n) => Number.isFinite(n) && n > 0 && n !== targetId,
   );
@@ -408,11 +418,12 @@ export async function mergeIngredientBasesBulk(
 
   revalidatePath("/settings/ingredients");
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true, count: sourceRows.length };
 }
 
 export async function deleteIngredientBase(id: number): Promise<ActionResult> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   // ON DELETE SET NULL : les ingrédients des recettes gardent leur name,
   // seul le lien vers la base est supprimé.
   await prisma.ingredientBase.delete({ where: { id } });
@@ -421,7 +432,7 @@ export async function deleteIngredientBase(id: number): Promise<ActionResult> {
 }
 
 export async function syncAllIngredientBases(): Promise<ActionResult & { created?: number }> {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   const rows = await prisma.ingredient.findMany({
     // Les intertitres (« Pâte », « Crème ») ne sont pas des ingrédients.
     where: { name: { not: null }, unit: { not: "titre" } },
@@ -454,6 +465,7 @@ export async function saveSiteUrl(formData: FormData): Promise<void> {
   });
   revalidatePath("/settings");
   revalidatePath("/");
+  revalidatePath("/recipes");
 }
 
 /**
@@ -464,7 +476,7 @@ export async function assignRecipesToFolder(
   folderId: number | null,
   recipeIds: number[],
 ): Promise<ActionResult & { count?: number }> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   const ids = recipeIds
     .map((n) => Number(n))
     .filter((n) => Number.isFinite(n) && n > 0);
@@ -486,6 +498,7 @@ export async function assignRecipesToFolder(
   });
 
   revalidatePath("/");
+  revalidatePath("/recipes");
   revalidatePath("/settings");
   return { ok: true, count: result.count };
 }
@@ -494,11 +507,12 @@ export async function assignRecipesToFolder(
 export async function repairImportedIngredientsAction(): Promise<
   { ok: true; recipes: number; fixed: number; basesRemoved: number } | { ok: false; error: string }
 > {
-  await requireAccess("organize.edit");
+  await requireAccess("organize.edit", "recettes");
   try {
     const { repairImportedIngredients } = await import("@/lib/ingredientRepairDb");
     const r = await repairImportedIngredients();
     revalidatePath("/");
+    revalidatePath("/recipes");
     revalidatePath("/settings/ingredients");
     return { ok: true, ...r };
   } catch {

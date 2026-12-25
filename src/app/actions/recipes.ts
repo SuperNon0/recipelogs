@@ -221,7 +221,7 @@ function insertRecipe(tx: Prisma.TransactionClient, data: RecipeData) {
 }
 
 export async function createRecipe(formData: FormData) {
-  const viewer = await requireAccess("recipes.edit");
+  const viewer = await requireAccess("recipes.edit", "recettes");
   const data = await soldAllowed(viewer, parseFormOrThrow(formData));
   const subs = await parsePendingSubRecipes(formData, null);
   if (data.ingredients.length === 0 && subs.length === 0) throw new Error(NO_INGREDIENT);
@@ -236,6 +236,7 @@ export async function createRecipe(formData: FormData) {
   await ensureIngredientBases(ingredientNames(data.ingredients));
 
   revalidatePath("/");
+  revalidatePath("/recipes");
   revalidatePath("/favorites");
   redirect(`/recipes/${recipe.id}`);
 }
@@ -247,7 +248,7 @@ export async function createRecipe(formData: FormData) {
 export async function createRecipeInline(
   formData: FormData,
 ): Promise<{ ok: true; id: number; name: string } | { ok: false; error: string }> {
-  const viewer = await requireAccess("recipes.edit");
+  const viewer = await requireAccess("recipes.edit", "recettes");
   let data: RecipeData;
   try {
     data = await soldAllowed(viewer, parseFormOrThrow(formData));
@@ -265,11 +266,12 @@ export async function createRecipeInline(
   const recipe = await prisma.$transaction((tx) => insertRecipe(tx, data));
   await ensureIngredientBases(ingredientNames(data.ingredients));
   revalidatePath("/");
+  revalidatePath("/recipes");
   return { ok: true, id: recipe.id, name: recipe.name };
 }
 
 export async function updateRecipe(id: number, formData: FormData) {
-  const viewer = await requireAccess("recipes.edit");
+  const viewer = await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(id);
   const data = await soldAllowed(viewer, parseFormOrThrow(formData));
   const subs = await parsePendingSubRecipes(formData, id);
@@ -350,6 +352,7 @@ export async function updateRecipe(id: number, formData: FormData) {
   await ensureIngredientBases(ingredientNames(data.ingredients));
 
   revalidatePath("/");
+  revalidatePath("/recipes");
   revalidatePath("/favorites");
   revalidatePath(`/recipes/${id}`);
   redirect(`/recipes/${id}`);
@@ -397,7 +400,7 @@ async function prepareDeletion(ids: number[]): Promise<string | null> {
 
 /** Ce que la suppression change ailleurs (cahiers, courses, production, notes), en clair. "" : rien. */
 export async function recipeDeletionNote(ids: number[]): Promise<string> {
-  await requireAccess("recipes.delete");
+  await requireAccess("recipes.delete", "recettes");
   const cleanIds = [...new Set(ids)].filter((n) => Number.isInteger(n) && n > 0).slice(0, 5000);
   for (const id of cleanIds) await requireVisibleRecipe(id);
   return cleanIds.length ? deletionImpactText(await recipeDeletionImpact(cleanIds), cleanIds.length) : "";
@@ -408,7 +411,7 @@ export async function recipeDeletionNote(ids: number[]): Promise<string> {
  * « figée » gardent leur copie (la ligne reste, sans lien vers la recette).
  */
 export async function deleteRecipe(id: number): Promise<{ ok: false; error: string } | void> {
-  await requireAccess("recipes.delete");
+  await requireAccess("recipes.delete", "recettes");
   await requireVisibleRecipe(id);
   const error = await prepareDeletion([id]);
   if (error) return { ok: false, error };
@@ -417,8 +420,9 @@ export async function deleteRecipe(id: number): Promise<{ ok: false; error: stri
     prisma.recipe.delete({ where: { id } }),
   ]);
   revalidatePath("/");
+  revalidatePath("/recipes");
   revalidatePath("/favorites");
-  redirect("/");
+  redirect("/recipes");
 }
 
 /**
@@ -429,7 +433,7 @@ export async function deleteRecipe(id: number): Promise<{ ok: false; error: stri
 export async function deleteRecipes(
   ids: number[],
 ): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
-  await requireAccess("recipes.delete");
+  await requireAccess("recipes.delete", "recettes");
   const cleanIds = [...new Set(ids)].filter((n) => Number.isFinite(n) && n > 0);
   for (const id of cleanIds) await requireVisibleRecipe(id);
   if (cleanIds.length === 0) {
@@ -442,6 +446,7 @@ export async function deleteRecipes(
     prisma.recipe.deleteMany({ where: { id: { in: cleanIds } } }),
   ]);
   revalidatePath("/");
+  revalidatePath("/recipes");
   revalidatePath("/favorites");
   return { ok: true, count };
 }
@@ -465,7 +470,7 @@ export async function applyMultiplierToRecipe(
    * enregistré est effacé : les quantités ne correspondent plus à ce moule. */
   newMold?: unknown,
 ): Promise<{ ok: true; moldCleared?: boolean } | { ok: false; error: string }> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(id);
   if (!Number.isFinite(multiplier) || multiplier <= 0) {
     return { ok: false, error: "Multiplicateur invalide." };
@@ -558,6 +563,7 @@ export async function applyMultiplierToRecipe(
   ]);
 
   revalidatePath("/");
+  revalidatePath("/recipes");
   revalidatePath("/favorites");
   revalidatePath(`/recipes/${id}`);
   return { ok: true, moldCleared: !target && recipe?.mold != null };
@@ -568,7 +574,7 @@ export async function setRecipeSaleCoef(
   id: number,
   coef: number,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", "cout");
   await requireVisibleRecipe(id);
   // Au moins 0,01 : la base garde 2 décimales (0,004 deviendrait 0).
   if (!Number.isFinite(coef) || coef < 0.01 || coef > 100) return { ok: false, error: "Coefficient invalide (entre 0,01 et 100)." };
@@ -613,7 +619,7 @@ export async function setRecipeSold(id: number, sold: boolean): Promise<{ ok: tr
 }
 
 export async function toggleFavorite(id: number) {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(id);
   const r = await prisma.recipe.findUnique({
     where: { id },
@@ -625,12 +631,13 @@ export async function toggleFavorite(id: number) {
     data: { favorite: !r.favorite },
   });
   revalidatePath("/");
+  revalidatePath("/recipes");
   revalidatePath("/favorites");
   revalidatePath(`/recipes/${id}`);
 }
 
 export async function duplicateRecipe(id: number): Promise<{ ok: false; error: string } | undefined> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(id);
   const source = await prisma.recipe.findUnique({ where: { id }, select: { name: true } });
   if (!source) throw new Error("Recette introuvable");
@@ -642,11 +649,12 @@ export async function duplicateRecipe(id: number): Promise<{ ok: false; error: s
   const copyId = await copyRecipe(id, source.name + " (copie)");
 
   revalidatePath("/");
+  revalidatePath("/recipes");
   redirect(`/recipes/${copyId}`);
 }
 
 export async function addComment(recipeId: number, formData: FormData) {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(recipeId);
   const content = String(formData.get("content") ?? "").trim();
   if (!content) return;
@@ -657,7 +665,7 @@ export async function addComment(recipeId: number, formData: FormData) {
 }
 
 export async function deleteComment(id: number, recipeId: number) {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(recipeId);
   await prisma.comment.deleteMany({ where: { id, recipeId } });
   revalidatePath(`/recipes/${recipeId}`);

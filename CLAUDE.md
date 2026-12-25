@@ -49,6 +49,9 @@ découlent.
 
 - nouvelle page, action, fichier ou outil Claude d'un module : l'ajouter à sa fiche, et donner le module à la
   garde (`requireAccess("…", "module")`, `apiDenied`, `requireModule`) ;
+- l'accueil ne connaît aucun module : chacun y ajoute sa case et son bouton dans
+  `src/components/accueil/cases.tsx`. Les recettes sont un module comme un autre, donc rien ne doit supposer
+  qu'elles sont là ;
 - après un changement des fiches : `pnpm fiches` (écrit `plateforme/panel/fiches.json`, la copie lue par le panel) ;
 - `pnpm build` puis `pnpm robot` éteint chaque module à son tour, ouvre toutes les pages et essaie ce qui est
   interdit (base jetable sur la machine). GitHub le fait à chaque PR : si quelque chose fuit, l'image n'est pas publiée.

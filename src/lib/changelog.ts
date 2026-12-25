@@ -11,6 +11,22 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "V3.1",
+    date: "2026-12-25",
+    title: "Un accueil, et chaque partie du site en option",
+    summary:
+      "RecipeLog s'ouvre maintenant sur un vrai accueil : ce qu'il y a à commander, à traiter et à produire, tes favoris et tes dernières recettes. Et chaque partie du site, recettes comprises, peut être comprise ou non dans une offre sans rien casser ni rien effacer.",
+    features: [
+      "Nouvelle page « Accueil » : des boutons pour ce que tu fais le plus souvent, puis une case par partie du site (commandes du jour, documents à traiter, production, favoris, dernières recettes, courses en cours, dernières factures). Une case vide ne s'affiche pas",
+      "La liste des recettes et les dossiers ont leur propre page « Recettes » dans le menu. Tes anciens liens et favoris vers un dossier marchent toujours",
+      "Le menu, la barre du téléphone et les réglages ne montrent que ce que ton offre et ton rôle ouvrent : sans les recettes, Fournisseurs, Factures et Commandes passent devant",
+      "La recherche trouve aussi les fournisseurs et les produits achetés, si tu as le droit de voir les prix",
+      "Coût de revient séparé des fournisseurs : avec les fournisseurs, les prix suivent tes factures ; sans eux, tu les tapes à la main et le coût se calcule pareil. Dans une recette, toucher un ingrédient sans prix ouvre directement le sien",
+      "Exporter tes recettes est toujours possible, quelle que soit ton offre",
+      "Les variantes, le mode labo et l'historique sont aussi des options",
+    ],
+  },
+  {
     version: "V3.0",
     date: "2026-11-29",
     title: "RecipeLog V3",

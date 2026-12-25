@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { modulesCoupes, droits, moduleActif } from "@/lib/droits";
+import { modulesCoupes, droits } from "@/lib/droits";
 import { DOCUMENTS, besoinCoupe, type Besoin } from "@/lib/modules";
 import { ChevronRight, Clapperboard, Download, KeyRound, LifeBuoy, LogOut, Scale, Users, Euro, Receipt, ShoppingCart, BadgeEuro, Sparkles, Store, FileArchive, FileJson, FolderOpen, Palette, Plug, Tag, Wheat } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -11,7 +11,7 @@ import { oauthSetup } from "@/lib/mcp/oauth";
 import { SiteSettings } from "@/components/settings/SiteSettings";
 import { AppearanceSettings } from "@/components/settings/AppearanceSettings";
 import { requirePage } from "@/lib/auth/guard";
-import { viewerCan } from "@/lib/auth/viewer";
+import { roleCan, viewerCan } from "@/lib/auth/viewer";
 import type { Permission } from "@/lib/auth/permissions";
 import { authMode, getAuthSettings } from "@/lib/auth/config";
 import { realAccountOf } from "@/lib/auth/viewer";
@@ -25,7 +25,7 @@ export default async function SettingsPage() {
   const off = await modulesCoupes();
   const mod = (b: Besoin) => !besoinCoupe([b], off);
   const parClaude = can("recipes.edit") && mod("imports") && mod("mcp");
-  const [folderCount, categoryCount, ingredientBaseCount, pricedCount, themes, siteUrl, mcpToken, supplierCount, invoiceCount, { cleMcp }] = await Promise.all([
+  const [folderCount, categoryCount, ingredientBaseCount, pricedCount, themes, siteUrl, mcpToken, supplierCount, invoiceCount, recipeCount, { cleMcp }] = await Promise.all([
     prisma.folder.count(),
     prisma.category.count(),
     prisma.ingredientBase.count(),
@@ -35,8 +35,11 @@ export default async function SettingsPage() {
     getMcpToken(),
     prisma.supplier.count(),
     prisma.purchaseOrder.count({ where: { manual: false } }),
+    prisma.recipe.count(),
     droits(),
   ]);
+  const tarifs = can("costs.view");
+  const achats = (tarifs && (mod("fournisseurs") || mod("ventes"))) || (can("site.update") && mod(DOCUMENTS));
   const auth = can("accounts.manage") ? await getAuthSettings() : null;
   const accountsWaiting = auth?.enabled ? await prisma.account.count({ where: { status: "pending" } }) : 0;
 
@@ -64,7 +67,7 @@ export default async function SettingsPage() {
     <div className="set-page">
       <div className="page-head">
         <h1>Réglages</h1>
-        <p className="sub">Apparence, recettes, comptes et site</p>
+        <p className="sub">{["Apparence", mod("recettes") ? "recettes" : achats && "fournisseurs", auth && "comptes"].filter(Boolean).join(", ")} et site</p>
       </div>
 
       <div className="sect-title">
@@ -94,13 +97,13 @@ export default async function SettingsPage() {
         </>
       )}
 
-      {(can("organize.edit") || can("costs.view") || (can("site.update") && mod(DOCUMENTS))) && (
+      {((can("organize.edit") && mod("recettes")) || (tarifs && mod("cout"))) && (
         <>
           <div className="sect-title">
             <h2>Recettes</h2>
           </div>
           <div className="fl-list">
-            {can("organize.edit") && (
+            {can("organize.edit") && mod("recettes") && (
               <>
                 <Row
                   href="/settings/folders"
@@ -122,7 +125,7 @@ export default async function SettingsPage() {
                 />
               </>
             )}
-            {can("costs.view") && mod("fournisseurs") && (
+            {tarifs && mod("cout") && (
               <Row
                 href="/settings/ingredients/prix"
                 icon={Euro}
@@ -130,7 +133,17 @@ export default async function SettingsPage() {
                 sub={`${pricedCount} sur ${ingredientBaseCount} renseignés · pour le coût de revient`}
               />
             )}
-            {can("costs.view") && mod("fournisseurs") && (
+          </div>
+        </>
+      )}
+
+      {achats && (
+        <>
+          <div className="sect-title">
+            <h2>{!mod("fournisseurs") ? "Ventes" : mod("ventes") ? "Fournisseurs et ventes" : "Fournisseurs"}</h2>
+          </div>
+          <div className="fl-list">
+            {tarifs && mod("fournisseurs") && (
               <Row
                 href="/fournisseurs"
                 icon={Store}
@@ -138,7 +151,7 @@ export default async function SettingsPage() {
                 sub={`${plural(supplierCount, "fournisseur")} · tableau des prix payés, article par article`}
               />
             )}
-            {can("costs.view") && mod("fournisseurs") && (
+            {tarifs && mod("fournisseurs") && (
               <Row
                 href="/fournisseurs/liste"
                 icon={Users}
@@ -146,7 +159,7 @@ export default async function SettingsPage() {
                 sub="créer, renommer, supprimer · ajouter ou corriger des produits et des prix"
               />
             )}
-            {can("costs.view") && mod("factures") && (
+            {tarifs && mod("factures") && (
               <Row
                 href="/factures"
                 icon={Receipt}
@@ -154,7 +167,7 @@ export default async function SettingsPage() {
                 sub={`${plural(invoiceCount, "facture")} · envoyées à Claude, avec tout l'historique des prix`}
               />
             )}
-            {can("costs.view") && mod("commandes") && (
+            {tarifs && mod("commandes") && (
               <Row
                 href="/fournisseurs/commandes"
                 icon={ShoppingCart}
@@ -162,7 +175,7 @@ export default async function SettingsPage() {
                 sub="passer une commande en quelques touches · texte pour le commercial et PDF gardés"
               />
             )}
-            {can("costs.view") && mod("ventes") && (
+            {tarifs && mod("ventes") && (
               <Row
                 href="/produits-vendus"
                 icon={BadgeEuro}
@@ -198,30 +211,35 @@ export default async function SettingsPage() {
         </>
       )}
 
-      {can("import.run") && mod("imports") && (
+      {/* Exporter reste possible quelle que soit la formule : ses recettes sont à lui. */}
+      {roleCan(viewer, "import.run") && (mod("recettes") || recipeCount > 0) && (
         <>
           <div className="sect-title">
-            <h2>Importer et exporter</h2>
+            <h2>{mod("imports") ? "Importer et exporter" : "Exporter"}</h2>
           </div>
           <div className="fl-list">
-            <Row
-              href="/settings/import-json"
-              icon={FileJson}
-              title="Import JSON"
-              sub="Recettes depuis un fichier JSON, ou un livre converti par une IA"
-            />
+            {mod("imports") && (
+              <Row
+                href="/settings/import-json"
+                icon={FileJson}
+                title="Import JSON"
+                sub="Recettes depuis un fichier JSON, ou un livre converti par une IA"
+              />
+            )}
             <Row
               href="/settings/export"
               icon={Download}
               title="Exporter des recettes"
-              sub="Cocher les recettes voulues et les mettre dans un autre RecipeLog"
+              sub="Cocher les recettes voulues et les garder dans un fichier, ou les mettre dans un autre RecipeLog"
             />
-            <Row
-              href="/settings/import-recipekeeper"
-              icon={FileArchive}
-              title="Import Recipe Keeper"
-              sub="Sauvegarde ZIP / HTML ou export CSV de l'application Recipe Keeper"
-            />
+            {mod("imports") && (
+              <Row
+                href="/settings/import-recipekeeper"
+                icon={FileArchive}
+                title="Import Recipe Keeper"
+                sub="Sauvegarde ZIP / HTML ou export CSV de l'application Recipe Keeper"
+              />
+            )}
           </div>
         </>
       )}

@@ -9,7 +9,7 @@ import { stripTreeCosts, treeScaledMass, type TreeNode } from "@/lib/recipeTree"
 import { canSeeRecipe, hiddenCookbookIds, visibleRecipeWhere } from "@/lib/auth/visibility";
 
 export async function fetchAvailableRecipes(excludeId: number): Promise<{ id: number; name: string }[]> {
-  await requireAccess("read");
+  await requireAccess("read", "recettes");
   return prisma.recipe.findMany({
     where: { AND: [{ id: { not: excludeId } }, await visibleRecipeWhere()] },
     select: { id: true, name: true },
@@ -39,7 +39,7 @@ export async function fetchShoppingListsForModal(): Promise<{ id: number; name: 
 export async function fetchRecipeMassInfo(
   recipeId: number,
 ): Promise<{ totalMassG: number; tree: TreeNode; ingredients: { name: string; quantityG: number }[] } | null> {
-  await requireAccess("read");
+  await requireAccess("read", "recettes");
   if (!(await canSeeRecipe(recipeId))) return null;
   const tree = await loadRecipeTree(recipeId);
   if (!tree) return null;
@@ -56,7 +56,7 @@ export async function fetchRecipeMassInfo(
 export async function fetchRecipeIngredients(
   recipeId: number,
 ): Promise<{ id: number; name: string; quantityG: number; unit: string }[]> {
-  await requireAccess("read");
+  await requireAccess("read", "recettes");
   if (!(await canSeeRecipe(recipeId))) return [];
   const rows = await prisma.ingredient.findMany({
     where: { recipeId },

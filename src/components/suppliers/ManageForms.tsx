@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { ModalOverlay } from "@/components/ModalOverlay";
 import { Help } from "@/components/ui/Help";
+import { SiModule } from "@/components/auth/Permissions";
 import { PRICE_UNITS, formatEuro, type PriceUnit } from "@/lib/cost";
 import { SUPPLIER_FAMILIES } from "@/lib/suppliers";
 import { PACK_NAMES, packNameOf } from "@/lib/supplierOrders";
@@ -575,7 +576,9 @@ export function DeleteProductModal({ product, onClose, onDeleted }: { product: {
           la facture ne change pas).
         </p>
       )}
-      <p>Si un ingrédient des recettes prenait ce prix, il garde son dernier prix.</p>
+      <SiModule module="cout">
+        <p>Si un ingrédient des recettes prenait ce prix, il garde son dernier prix.</p>
+      </SiModule>
     </ConfirmModal>
   );
 }

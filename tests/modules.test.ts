@@ -9,7 +9,15 @@ import { MEMBRE_PERMISSIONS } from "@/lib/auth/roleMembre";
 describe("modules en option", () => {
   it("couper un parent coupe ses sous-modules", () => {
     const off = modulesEffectifs(["fournisseurs"]);
-    expect([...off].sort()).toEqual(["commandes", "factures", "fournisseurs", "ia", "mercuriales", "ventes"]);
+    expect([...off].sort()).toEqual(["commandes", "factures", "fournisseurs", "ia", "mercuriales"]);
+  });
+  it("sans les recettes, il reste les achats, les comptes et Claude", () => {
+    const off = modulesEffectifs(["recettes"]);
+    expect(MODULE_CLES.filter((m) => !off.has(m))).toEqual(["fournisseurs", "factures", "mercuriales", "commandes", "utilisateurs", "roles", "ia", "mcp"]);
+  });
+  it("le coût de revient marche sans les fournisseurs, et les fournisseurs sans lui", () => {
+    expect([...modulesEffectifs(["cout"])].sort()).toEqual(["cout", "ventes"]);
+    expect(modulesEffectifs(["fournisseurs"]).has("cout")).toBe(false);
   });
   it("un sous-module seul ne coupe pas son parent", () => {
     expect([...modulesEffectifs(["mercuriales"])]).toEqual(["mercuriales"]);
@@ -39,22 +47,46 @@ describe("modules en option", () => {
     expect(moduleDeLaPage("/fournisseurs/12")).toBe("fournisseurs");
     expect(moduleDeLaPage("/factures/4")).toBe("factures");
     expect(moduleDeLaPage("/cookbooks")).toBe("cahiers");
-    expect(moduleDeLaPage("/settings/export")).toBe("imports");
+    // L'export reste toujours possible : ses recettes sont à lui.
+    expect(moduleDeLaPage("/settings/export")).toBeNull();
+    expect(moduleDeLaPage("/")).toBeNull();
     expect(moduleDeLaPage("/settings/ia")).toEqual(["factures", "mercuriales"]);
     expect(moduleDeLaPage("/api/factures/a-traiter/3/1")).toEqual(["factures", "mercuriales"]);
-    expect(moduleDeLaPage("/settings/ingredients")).toBeNull();
-    expect(moduleDeLaPage("/recipes/3")).toBeNull();
+    expect(moduleDeLaPage("/settings/ingredients")).toBe("recettes");
+    expect(moduleDeLaPage("/settings/ingredients/prix")).toBe("cout");
+    expect(moduleDeLaPage("/recipes")).toBe("recettes");
+    expect(moduleDeLaPage("/recipes/3?from=/")).toBe("recettes");
+    expect(moduleDeLaPage("/recipes/3/compare")).toBe("variantes");
+    expect(moduleDeLaPage("/history")).toBe("historique");
   });
   it("retrouve le module d'un outil MCP", () => {
     expect(moduleDeLOutil("passer_commande")).toBe("commandes");
-    expect(moduleDeLOutil("lire_recette")).toBeNull();
+    expect(moduleDeLOutil("lire_recette")).toBe("recettes");
+    expect(moduleDeLOutil("infos_recipelog")).toBeNull();
   });
   it("retire les permissions des modules coupés", () => {
-    expect(permissionsSansModules(["read" as never, "costs.view", "cookbooks.edit"], modulesEffectifs(["fournisseurs"]))).toEqual(["read", "cookbooks.edit"]);
+    const perms = ["read" as never, "costs.view" as const, "cookbooks.edit" as const];
+    expect(permissionsSansModules(perms, modulesEffectifs(["fournisseurs", "cout"]))).toEqual(["read", "cookbooks.edit"]);
+    // Les prix servent aux achats et au coût de revient : la permission reste tant que l'un des deux est là.
+    expect(permissionsSansModules(perms, modulesEffectifs(["fournisseurs"]))).toEqual(perms);
+    expect(permissionsSansModules(perms, modulesEffectifs(["cout", "cahiers"]))).toEqual(["read", "costs.view"]);
   });
 });
 
-import { MCP_TOOLS } from "@/lib/mcp/tools";
+import { MCP_TOOLS, outilOuvert } from "@/lib/mcp/tools";
+describe("outils de Claude", () => {
+  const outil = (nom: string) => MCP_TOOLS.find((t) => t.name === nom)!;
+  it("un outil qui sert deux modules demande les deux", () => {
+    expect(outilOuvert(outil("relier_produit_ingredient"), modulesEffectifs([]))).toBe(true);
+    expect(outilOuvert(outil("relier_produit_ingredient"), modulesEffectifs(["cout"]))).toBe(false);
+    expect(outilOuvert(outil("relier_produit_ingredient"), modulesEffectifs(["fournisseurs"]))).toBe(false);
+  });
+  it("tout éteint sauf Claude : il ne reste que les outils du site", () => {
+    const off = modulesEffectifs(MODULE_CLES.filter((m) => m !== "mcp"));
+    expect(MCP_TOOLS.filter((t) => outilOuvert(t, off)).map((t) => moduleDeLOutil(t.name)).filter(Boolean)).toEqual([]);
+  });
+});
+
 describe("les fiches", () => {
   const fiches: readonly Fiche[] = FICHES;
   it("ne parlent que de modules, de groupes, de permissions et d'outils qui existent", () => {

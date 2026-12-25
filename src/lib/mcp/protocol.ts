@@ -4,6 +4,7 @@
  * (une requête POST = une réponse JSON, pas de flux SSE).
  * Suffit pour Claude (connecteur personnalisé) et Claude Code.
  */
+import type { Besoin } from "@/lib/modules";
 
 export const SERVER_INFO = { name: "recipelog", title: "RecipeLog", version: "1.0.0" };
 
@@ -25,6 +26,8 @@ export type McpTool = {
   description: string;
   inputSchema: { type: "object"; properties?: Record<string, unknown>; required?: string[] };
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
+  /** Modules nécessaires en plus de celui dont il fait partie (src/lib/fiches.ts). */
+  besoins?: readonly Besoin[];
   run: (args: Record<string, unknown>) => Promise<McpToolResult>;
 };
 
@@ -50,6 +53,23 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/** Ce que Claude doit savoir en arrivant : seulement ce qui parle d'outils qu'il a. */
+function consignes(outils: ReadonlySet<string>): string {
+  return [
+    outils.has("lire_recette")
+      ? "Accès à RecipeLog, l'application de recettes de pâtisserie. Réponds en français."
+      : "Accès à RecipeLog, l'application des professionnels de la pâtisserie. Réponds en français.",
+    outils.has("lire_recette") && "Les quantités sont en grammes sauf unité contraire. Avant de modifier une recette, relis-la avec lire_recette.",
+    "Demande toujours confirmation avant une suppression.",
+    outils.has("lire_video") &&
+      outils.has("creer_recette") &&
+      "Quand on te partage un lien TikTok, Instagram, YouTube ou une page de recette, lis-le avec lire_video, " +
+        "puis crée la recette avec creer_recette dans le dossier indiqué, avec l'étiquette « à vérifier » et le lien en source.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /**
  * Traite un message JSON-RPC. Renvoie null pour une notification ou une
  * réponse du client (rien à répondre).
@@ -72,19 +92,14 @@ export async function handleMcpMessage(msg: unknown, tools: McpTool[]): Promise<
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions:
-          "Accès à RecipeLog, l'application de recettes de pâtisserie. Réponds en français. " +
-          "Les quantités sont en grammes sauf unité contraire. Avant de modifier une recette, relis-la avec lire_recette. " +
-          "Demande toujours confirmation avant une suppression. " +
-          "Quand on te partage un lien TikTok, Instagram, YouTube ou une page de recette, lis-le avec lire_video, " +
-          "puis crée la recette avec creer_recette dans le dossier indiqué, avec l'étiquette « à vérifier » et le lien en source.",
+        instructions: consignes(new Set(tools.map((t) => t.name))),
       });
     }
     case "ping":
       return ok(id, {});
     case "tools/list":
       return ok(id, {
-        tools: tools.map(({ run: _run, ...t }) => t),
+        tools: tools.map(({ run: _run, besoins: _besoins, ...t }) => t),
       });
     case "tools/call": {
       const tool = tools.find((t) => t.name === params.name);

@@ -29,6 +29,7 @@ import { PlatformBanners } from "@/components/PlatformBanners";
 import { MaintenancePage } from "@/components/MaintenancePage";
 import { SessionKeeper } from "@/components/auth/SessionKeeper";
 import { hiddenCookbookIds, visibleRecipeWhere } from "@/lib/auth/visibility";
+import { horsVariantes } from "@/lib/recipes";
 
 // Le menu latéral affiche des compteurs lus en base : jamais de page figée au build.
 export const dynamic = "force-dynamic";
@@ -85,21 +86,25 @@ function EncreHtml({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Sans les recettes : ni compteurs, ni dossiers dans le menu. */
+const SANS_RECETTES: NavCounts = { recipes: 0, favorites: 0, cookbooks: 0, lists: 0, production: 0, noFolder: 0, folders: [] };
+
 async function loadNavCounts(): Promise<NavCounts> {
   // Rôle limité à certaines catégories : les compteurs ne comptent que ses recettes.
   const vis = await visibleRecipeWhere();
+  // Les variantes sont rangées sous leur recette : comptées avec elle, pas à part.
+  const rangees = { AND: [await horsVariantes(), vis] };
   const [recipes, favorites, cookbooks, hiddenCookbooks, lists, production, noFolder, folders] = await Promise.all([
-    // Les variantes sont rangées sous leur recette : comptées avec elle, pas à part.
-    prisma.recipe.count({ where: { variantTargets: { none: {} }, ...vis } }),
+    prisma.recipe.count({ where: rangees }),
     prisma.recipe.count({ where: { favorite: true, ...vis } }),
     prisma.cookbook.count(),
     hiddenCookbookIds(),
     prisma.shoppingList.count(),
     prisma.productionItem.count({ where: { recipe: vis } }),
-    prisma.recipe.count({ where: { folderId: null, variantTargets: { none: {} }, ...vis } }),
+    prisma.recipe.count({ where: { folderId: null, ...rangees } }),
     prisma.folder.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, color: true, _count: { select: { recipes: { where: { variantTargets: { none: {} }, ...vis } } } } },
+      select: { id: true, name: true, color: true, _count: { select: { recipes: { where: rangees } } } },
     }),
   ]);
   return {
@@ -174,7 +179,7 @@ export default async function RootLayout({
   const moduleIci = moduleDeLaPage(path);
   if (moduleIci && besoinCoupe([moduleIci], off)) redirect("/");
 
-  const [siteUrl, counts] = await Promise.all([getSiteUrl(), loadNavCounts()]);
+  const [siteUrl, counts] = await Promise.all([getSiteUrl(), off.has("recettes") ? SANS_RECETTES : loadNavCounts()]);
   const viewingAs = viewer.kind === "account" && viewer.realAccount ? viewer.account : null;
   const perms = permissionsSansModules(viewerPermissions(viewer), off);
   // Permissions absentes : les boutons marqués data-needs="…" sont masqués (styles/auth.css).

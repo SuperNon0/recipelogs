@@ -316,7 +316,7 @@ export function RecipeForm({
     ],
   });
 
-  const cancelHref = initial?.id ? `/recipes/${initial.id}` : "/";
+  const cancelHref = initial?.id ? `/recipes/${initial.id}` : "/recipes";
 
   return (
     <form ref={formRef} action={onSubmit} onInput={markDirty} className="rf-form">

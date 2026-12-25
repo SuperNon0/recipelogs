@@ -8,6 +8,7 @@
  */
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { moduleActif } from "./droits";
 import { isPriceUnit, type PriceUnit } from "./cost";
 import { articleKey, articleOf, packLabel, packagingWarning, priceStats, unitPriceOf, type ComparisonProduct } from "./suppliers";
 
@@ -16,6 +17,9 @@ import { parseJours, serialiseJours } from "./orderDays";
 import { contactsDepuisJson, nettoieContacts } from "./supplierContacts";
 
 type Tx = Prisma.TransactionClient;
+
+/** Un produit donne son prix à un ingrédient des recettes : ça n'a de sens qu'avec « Coût de revient ». Sans lui, le lien reste en base mais ne se montre pas. */
+const suitLesIngredients = () => moduleActif("cout");
 const num = (v: Prisma.Decimal | number | null | undefined) => (v == null ? null : Number(v));
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -271,6 +275,7 @@ export async function recordPurchaseOrder(input: PurchaseOrderInput): Promise<Pu
   if (!supplierName) throw new Error("nom du fournisseur manquant");
   const number = input.number?.trim() || null;
 
+  const relie = await suitLesIngredients();
   return prisma.$transaction(
     async (tx) => {
       const supplier =
@@ -521,7 +526,7 @@ export async function recordPurchaseOrder(input: PurchaseOrderInput): Promise<Pu
           };
         });
 
-      const followers = await tx.ingredientBase.findMany({
+      const followers = !relie ? [] : await tx.ingredientBase.findMany({
         where: { chosenProductId: { in: [...new Set(touched)] } },
         select: { id: true, name: true, price: true, priceUnit: true, chosenProduct: { select: { name: true } } },
       });
@@ -663,7 +668,7 @@ export async function supplierDeletionInfo(id: number) {
     files: invoices.filter((o) => o.filePath).length,
     manualPrices: s.orders.length - invoices.length,
     /** Ingrédients des recettes qui prenaient leur prix chez ce fournisseur : ils gardent le dernier prix. */
-    ingredients: [...new Set(s.products.flatMap((p) => p.chosenBy.map((b) => b.name)))].sort((a, b) => a.localeCompare(b, "fr")),
+    ingredients: !(await suitLesIngredients()) ? [] : [...new Set(s.products.flatMap((p) => p.chosenBy.map((b) => b.name)))].sort((a, b) => a.localeCompare(b, "fr")),
   };
 }
 
@@ -1019,7 +1024,7 @@ export type PriceHistoryEntry = {
   quantity: number | null;
 };
 
-function toComparisonProduct(p: ProductRow) {
+function toComparisonProduct(p: ProductRow, relie: boolean) {
   const history: PriceHistoryEntry[] = p.lines.map((l) => ({
     date: isoDay(l.order.date),
     price: Number(l.unitPrice),
@@ -1046,7 +1051,7 @@ function toComparisonProduct(p: ProductRow) {
     reference: p.reference,
     packSize: num(p.packSize),
     packName: p.packName,
-    base: p.base ? { id: p.base.id, name: p.base.name, chosen: p.base.chosenProductId === p.id } : null,
+    base: relie && p.base ? { id: p.base.id, name: p.base.name, chosen: p.base.chosenProductId === p.id } : null,
     history,
   };
 }
@@ -1055,7 +1060,8 @@ export type ProductDetail = ReturnType<typeof toComparisonProduct>;
 
 /** Tous les produits de tous les fournisseurs, avec leur historique (tableau comparatif). */
 export async function loadAllProducts() {
-  const [suppliers, products] = await Promise.all([
+  const [relie, suppliers, products] = await Promise.all([
+    suitLesIngredients(),
     prisma.supplier.findMany({
       orderBy: { name: "asc" },
       select: { id: true, name: true, _count: { select: { products: true, orders: { where: { manual: false } } } } },
@@ -1064,7 +1070,7 @@ export async function loadAllProducts() {
   ]);
   return {
     suppliers: suppliers.map((s) => ({ id: s.id, name: s.name, products: s._count.products, orders: s._count.orders })),
-    products: products.map(toComparisonProduct),
+    products: products.map((p) => toComparisonProduct(p, relie)),
   };
 }
 
@@ -1087,6 +1093,7 @@ export async function loadSupplier(id: number) {
     },
   });
   if (!s) return null;
+  const relie = await suitLesIngredients();
   return {
     id: s.id,
     name: s.name,
@@ -1094,7 +1101,7 @@ export async function loadSupplier(id: number) {
     orderDays: parseJours(s.orderDays),
     deliveryDays: parseJours(s.deliveryDays),
     contacts: contactsDepuisJson(s.contacts),
-    products: s.products.map(toComparisonProduct),
+    products: s.products.map((p) => toComparisonProduct(p, relie)),
     orders: s.orders.map((o) => ({
       id: o.id,
       date: isoDay(o.date),
@@ -1109,7 +1116,7 @@ export async function loadSupplier(id: number) {
 }
 
 /** Factures, de la plus récente à la plus ancienne, filtrables par période et fournisseur. */
-export async function listPurchaseOrders(filter: { from?: string | null; to?: string | null; supplierId?: number | null } = {}) {
+export async function listPurchaseOrders(filter: { from?: string | null; to?: string | null; supplierId?: number | null; limite?: number } = {}) {
   const where: Prisma.PurchaseOrderWhereInput = {
     manual: false,
     ...(filter.supplierId ? { supplierId: filter.supplierId } : {}),
@@ -1125,6 +1132,7 @@ export async function listPurchaseOrders(filter: { from?: string | null; to?: st
   const orders = await prisma.purchaseOrder.findMany({
     where,
     orderBy: [{ date: "desc" }, { id: "desc" }],
+    take: filter.limite,
     select: {
       id: true,
       date: true,
@@ -1178,6 +1186,7 @@ export async function loadPurchaseOrder(id: number) {
     },
   });
   if (!o) return null;
+  const relie = await suitLesIngredients();
   return {
     id: o.id,
     date: isoDay(o.date),
@@ -1200,7 +1209,7 @@ export async function loadPurchaseOrder(id: number) {
       productId: l.product.id,
       product: l.product.name,
       packLabel: l.packSize == null ? "conditionnement historique inconnu" : packLabel(Number(l.packSize), l.priceUnit),
-      ingredient: l.product.base,
+      ingredient: relie ? l.product.base : null,
       quantity: num(l.quantity),
       packPrice: num(l.packPrice),
       unitPrice: Number(l.unitPrice),

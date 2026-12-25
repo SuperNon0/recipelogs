@@ -1,8 +1,7 @@
 import { handleMcpBody } from "./protocol";
 import { getMcpToken, tokensMatch } from "./token";
-import { MCP_TOOLS } from "./tools";
+import { MCP_TOOLS, outilOuvert } from "./tools";
 import { modulesCoupes, droits, moduleActif } from "@/lib/droits";
-import { besoinCoupe, moduleDeLOutil } from "@/lib/modules";
 import { runAsService } from "@/lib/auth/service";
 import { authMode } from "@/lib/auth/config";
 import { getAnnonces } from "@/lib/auth/passerelle";
@@ -50,10 +49,7 @@ export async function mcpResponse(req: Request): Promise<Response> {
   // Clé valide : les outils ont tous les droits, même quand les comptes sont activés.
   // Plateforme : les outils d'un module coupé dans le panel admin ne sont pas proposés à Claude.
   const off = await modulesCoupes();
-  const tools = off.size ? MCP_TOOLS.filter((t) => {
-    const m = moduleDeLOutil(t.name);
-    return !m || !besoinCoupe([m], off);
-  }) : MCP_TOOLS;
+  const tools = MCP_TOOLS.filter((t) => outilOuvert(t, off));
   const out = await runAsService("mcp", () => handleMcpBody(body, tools), publicOrigin(req));
   if (out === null) return new Response(null, { status: 202 });
   return Response.json(out, { headers: { "Cache-Control": "no-store" } });

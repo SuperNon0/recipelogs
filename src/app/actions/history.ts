@@ -11,7 +11,7 @@ import { canSeeRecipe } from "@/lib/auth/visibility";
  * remonterait dans « Récemment modifiées » sans avoir été modifiée.
  */
 export async function recordRecipeView(recipeId: number): Promise<void> {
-  const viewer = await requireAccess("read");
+  const viewer = await requireAccess("read", "historique");
   if (!Number.isInteger(recipeId) || recipeId <= 0 || !(await canSeeRecipe(recipeId))) return;
   if (viewer.kind === "account") {
     if (viewer.realAccount) return;
@@ -29,7 +29,7 @@ export async function recordRecipeView(recipeId: number): Promise<void> {
 
 /** Vide l'historique (les recettes elles-mêmes ne sont pas touchées). */
 export async function clearRecipeHistory(): Promise<void> {
-  const viewer = await requireAccess("read");
+  const viewer = await requireAccess("read", "historique");
   if (viewer.kind === "account") {
     if (viewer.realAccount) return;
     await prisma.accountRecipeView.deleteMany({ where: { accountId: viewer.account.id } });
@@ -38,4 +38,5 @@ export async function clearRecipeHistory(): Promise<void> {
   }
   revalidatePath("/history");
   revalidatePath("/");
+  revalidatePath("/recipes");
 }

@@ -18,7 +18,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
   const peutModifier = viewerCan(viewer, "costs.edit");
   const [supplier, bases, aTraiter, modes, factures] = await Promise.all([
     loadSupplier(Number(id) || 0),
-    prisma.ingredientBase.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    moduleActif("cout").then((oui) => (oui ? prisma.ingredientBase.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : null)),
     peutModifier ? listPendingInvoices({ kind: "mercuriale", supplierId: Number(id) || -1 }) : Promise.resolve([]),
     modesAnalyse(),
     moduleActif("factures"),

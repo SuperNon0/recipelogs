@@ -14,6 +14,7 @@ const cleanNote = (note: string) => note.trim().slice(0, 120) || null;
 
 function refresh(...ids: number[]) {
   revalidatePath("/");
+  revalidatePath("/recipes");
   for (const id of ids) revalidatePath(`/recipes/${id}`);
 }
 
@@ -22,7 +23,7 @@ function refresh(...ids: number[]) {
  * à la version principale de sa famille. Renvoie l'id de la copie.
  */
 export async function createVariant(recipeId: number, note: string): Promise<Result> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "variantes");
   await requireVisibleRecipe(recipeId);
   const source = await prisma.recipe.findUnique({ where: { id: recipeId }, select: { name: true } });
   if (!source) return { ok: false, error: "Recette introuvable." };
@@ -55,7 +56,7 @@ export async function createVariant(recipeId: number, note: string): Promise<Res
  * Si l'autre recette avait déjà ses propres variantes, elles suivent.
  */
 export async function linkVariant(recipeId: number, otherId: number, note: string): Promise<Result> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "variantes");
   await requireVisibleRecipe(recipeId);
   await requireVisibleRecipe(otherId);
   if (recipeId === otherId) return { ok: false, error: "Choisis une autre recette." };
@@ -78,7 +79,7 @@ export async function linkVariant(recipeId: number, otherId: number, note: strin
 
 /** Détache une variante : elle redevient une recette indépendante. */
 export async function unlinkVariant(variantId: number): Promise<Result> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "variantes");
   await requireVisibleRecipe(variantId);
   const link = await prisma.variant.findFirst({ where: { variantRecipeId: variantId } });
   if (!link) return { ok: false, error: "Cette recette n'est pas une variante." };
@@ -90,7 +91,7 @@ export async function unlinkVariant(variantId: number): Promise<Result> {
 
 /** Renomme le petit nom d'une variante (« moins sucré »). */
 export async function setVariantNote(variantId: number, note: string): Promise<Result> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "variantes");
   await requireVisibleRecipe(variantId);
   const { count } = await prisma.variant.updateMany({ where: { variantRecipeId: variantId, source: await visibleRecipeWhere() }, data: { note: cleanNote(note) } });
   if (!count) return { ok: false, error: "Cette recette n'est pas une variante." };
@@ -103,7 +104,7 @@ export async function setVariantNote(variantId: number, note: string): Promise<R
  * devient une variante (« ancienne version »), les autres essais suivent.
  */
 export async function promoteVariant(variantId: number): Promise<Result> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "variantes");
   await requireVisibleRecipe(variantId);
   const link = await prisma.variant.findFirst({ where: { variantRecipeId: variantId } });
   if (!link) return { ok: false, error: "Cette recette est déjà la version principale." };

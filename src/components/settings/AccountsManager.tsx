@@ -22,7 +22,7 @@ import {
 import type { ActionResult } from "@/lib/actionResult";
 import { PERMISSIONS, permissionGroups, STATUS_LABEL } from "@/lib/auth/permissions";
 import { ModalOverlay } from "@/components/ModalOverlay";
-import { usePermissionsCoupees } from "@/components/auth/Permissions";
+import { useModule, usePermissionsCoupees } from "@/components/auth/Permissions";
 import { Help } from "@/components/ui/Help";
 import { demander } from "@/components/ui/demander";
 
@@ -81,6 +81,7 @@ export function AccountsManager({
   rolesMax?: number | null;
 }) {
   const router = useRouter();
+  const recettes = useModule()("recettes");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -307,7 +308,7 @@ export function AccountsManager({
                 {r.isAdmin ? "Toutes les permissions" : `${r.permissions.length} permission${r.permissions.length > 1 ? "s" : ""} sur ${PERMISSIONS.length}`}
                 {" · "}
                 {r.accounts} compte{r.accounts > 1 ? "s" : ""}
-                {!r.isAdmin && !r.permissions.includes("recipes.view_all") && (
+                {recettes && !r.isAdmin && !r.permissions.includes("recipes.view_all") && (
                   <>
                     <br />
                     {r.categoryIds.length
@@ -693,8 +694,9 @@ function RoleEditor({ role, categories, onClose }: { role: RoleInfo | null; cate
 
   // Les permissions d'un module coupé ne sont pas proposées ; un rôle qui les avait les garde.
   const coupees = usePermissionsCoupees();
+  const recettes = useModule()("recettes");
   const groupes = permissionGroups()
-    .map((g) => ({ ...g, items: g.items.filter((p) => !coupees.includes(p.key)) }))
+    .map((g) => ({ ...g, items: g.items.filter((p) => !coupees.includes(p.key) && (recettes || p.key !== "recipes.view_all")) }))
     .filter((g) => g.items.length > 0);
 
   return (
@@ -728,7 +730,7 @@ function RoleEditor({ role, categories, onClose }: { role: RoleInfo | null; cate
           />
         </label>
         <p className="set-note">
-          Coche ce que ce rôle peut faire ; ce qui reste décoché lui est interdit. Tout compte actif peut consulter les recettes qu&apos;il voit.
+          Coche ce que ce rôle peut faire ; ce qui reste décoché lui est interdit.{recettes && <> Tout compte actif peut consulter les recettes qu&apos;il voit.</>}
         </p>
         {groupes.map((g) => (
           <fieldset key={g.group} className="role-group">

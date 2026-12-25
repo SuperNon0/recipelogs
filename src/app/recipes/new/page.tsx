@@ -30,7 +30,7 @@ export default async function NewRecipePage({
 
   return (
     <div>
-      <Link href="/" className="crumb">
+      <Link href="/recipes" className="crumb">
         <ChevronLeft size={14} /> Recettes
       </Link>
       <div className="page-head">

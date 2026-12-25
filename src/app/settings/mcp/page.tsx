@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { getMcpToken } from "@/lib/mcp/token";
-import { MCP_TOOL_GROUPS } from "@/lib/mcp/tools";
+import { MCP_TOOL_GROUPS, outilOuvert } from "@/lib/mcp/tools";
 import { droits } from "@/lib/droits";
-import { besoinCoupe, moduleDeLOutil } from "@/lib/modules";
 import { McpAccess, type ToolGroupInfo } from "@/components/settings/McpAccess";
 import { requirePage } from "@/lib/auth/guard";
 import { getOauthState, oauthSetup } from "@/lib/mcp/oauth";
@@ -19,10 +18,7 @@ export default async function McpSettingsPage() {
   const { off, cleMcp } = await droits();
   const groups: ToolGroupInfo[] = MCP_TOOL_GROUPS.map((g) => ({
     title: g.title,
-    tools: g.tools.filter((t) => {
-      const m = moduleDeLOutil(t.name);
-      return !m || !besoinCoupe([m], off);
-    }).map((t) => ({
+    tools: g.tools.filter((t) => outilOuvert(t, off)).map((t) => ({
       name: t.title ?? t.name,
       description: t.description,
       kind: (t.annotations?.readOnlyHint ? "read" : t.annotations?.destructiveHint ? "delete" : "write") as "read" | "delete" | "write",

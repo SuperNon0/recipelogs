@@ -11,8 +11,7 @@ import { duplicateKey } from "../duplicates";
 import { ALLERGENS, cleanAllergens } from "@/lib/allergens";
 import { PRICE_UNITS } from "@/lib/cost";
 import { requireAccess } from "@/lib/auth/guard";
-import { modulesCoupes } from "@/lib/droits";
-import { permissionsCoupees } from "@/lib/modules";
+import { moduleActif } from "@/lib/droits";
 import { DELETE, READ, WRITE, formData, id, ids, js, parseArgs, runAction, text, type McpTool } from "./helpers";
 
 /** Catégories d'ingrédients telles qu'affichées (« fruit » s'affiche « Arôme »). */
@@ -30,7 +29,7 @@ const CATEGORY_HELP =
 
 /** Prix et coûts coupés dans le panel : Claude ne les voit pas et ne les change pas non plus. */
 async function sansPrix(): Promise<boolean> {
-  return permissionsCoupees(await modulesCoupes()).includes("costs.view");
+  return !(await moduleActif("cout"));
 }
 
 async function ingredientRows() {
@@ -310,7 +309,7 @@ export const INGREDIENT_TOOLS: McpTool[] = [
         args,
       );
       // Prix coupés dans le panel : refusé avant de toucher à la première fiche.
-      if (fiches.some((f) => f.prix !== undefined)) await requireAccess("costs.edit");
+      if (fiches.some((f) => f.prix !== undefined)) await requireAccess("costs.edit", "cout");
       const modifies: { nom: string; allergenes?: string[]; poids_piece_g?: number | null; prix?: string | null }[] = [];
       const introuvables: string[] = [];
       for (const f of fiches) {

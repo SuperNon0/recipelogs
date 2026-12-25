@@ -1,3 +1,4 @@
+import { moduleActif } from "./droits";
 import { prisma } from "./prisma";
 import { loadRecipeTree } from "./recipes";
 import { treeBaseMass } from "./recipeTree";
@@ -26,8 +27,9 @@ export async function variantRootOf(recipeId: number): Promise<number> {
   return link?.sourceRecipeId ?? recipeId;
 }
 
-/** Famille d'une recette : origine puis variantes (de la plus ancienne à la plus récente). null s'il n'y a aucune variante. */
+/** Famille d'une recette : origine puis variantes (de la plus ancienne à la plus récente). null s'il n'y a aucune variante, ou sans le module « Variantes ». */
 export async function getVariantFamily(recipeId: number): Promise<VariantFamily | null> {
+  if (!(await moduleActif("variantes"))) return null;
   const rootId = await variantRootOf(recipeId);
   const links = await prisma.variant.findMany({
     where: { sourceRecipeId: rootId },

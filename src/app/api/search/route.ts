@@ -5,36 +5,64 @@ import { normalizeForSearch } from "@/lib/recipes";
 import { searchByIngredient, searchInText } from "@/lib/fullSearch";
 import { foldText } from "@/lib/textSearch";
 import { apiDenied } from "@/lib/auth/guard";
+import { getViewer, viewerCan } from "@/lib/auth/viewer";
 import { modulesCoupes } from "@/lib/droits";
+import type { ModuleCle } from "@/lib/modules";
 import { hiddenCookbookIds, visibleRecipeIds } from "@/lib/auth/visibility";
+
+const RIEN = { recipes: [], folders: [], ingredients: [], cookbooks: [], lists: [], withIngredient: [], inText: [], suppliers: [], products: [] };
 
 /**
  * Recherche globale (fenêtre Ctrl K) : recettes, dossiers, ingrédients, cahiers et
  * listes de courses dont le nom contient le texte saisi ; recettes qui utilisent
  * l'ingrédient cherché (sous-recettes comprises, « jaunes + crème » pour
  * plusieurs) ; recettes dont les étapes, les notes ou les commentaires le
- * contiennent (avec un extrait).
+ * contiennent (avec un extrait) ; fournisseurs et produits achetés, pour qui voit les prix.
+ *
+ * Module coupé dans le panel : ce qu'il range ne ressort pas ici non plus.
  */
 export async function GET(req: Request) {
   const denied = await apiDenied("read");
   if (denied) return denied;
   const q = (new URL(req.url).searchParams.get("q") ?? "").trim();
-  if (!q) return NextResponse.json({ recipes: [], folders: [], ingredients: [], cookbooks: [], lists: [], withIngredient: [], inText: [] });
+  if (!q) return NextResponse.json(RIEN);
+  const off = await modulesCoupes();
+  const [recettes, achats] = await Promise.all([
+    off.has("recettes") ? null : chercherRecettes(q, off),
+    off.has("fournisseurs") || !viewerCan(await getViewer(), "costs.view") ? null : chercherAchats(q),
+  ]);
+  return NextResponse.json({ ...RIEN, ...recettes, ...achats });
+}
 
+/** Sans accents ni majuscules (« creme » trouve « Crème », « oeufs » trouve « Œufs »). */
+const contient = (q: string) => {
+  const cherche = normalizeForSearch(q);
+  return (name: string) => foldText(name).includes(cherche);
+};
+
+async function chercherAchats(q: string) {
+  const has = contient(q);
+  const [suppliers, products] = await Promise.all([
+    prisma.supplier.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.supplierProduct.findMany({ select: { id: true, name: true, supplier: { select: { id: true, name: true } } }, orderBy: { name: "asc" } }),
+  ]);
+  return {
+    suppliers: suppliers.filter((s) => has(s.name)).slice(0, 4),
+    products: products.filter((p) => has(p.name)).slice(0, 6).map((p) => ({ id: p.id, name: p.name, supplierId: p.supplier.id, supplier: p.supplier.name })),
+  };
+}
+
+async function chercherRecettes(q: string, off: ReadonlySet<ModuleCle>) {
   const normalized = normalizeForSearch(q);
   const contains = { contains: q, mode: "insensitive" as const };
-  // Sans accents ni majuscules (« creme » trouve « Crème », « oeufs » trouve « Œufs ») :
-  // ces listes sont petites, on les filtre ici plutôt qu'en base.
-  const has = (name: string) => foldText(name).includes(normalized);
+  // Ces listes sont petites : on les filtre ici plutôt qu'en base.
+  const has = contient(q);
 
   // Rôle limité à certaines catégories (apprenti…) : seulement ses recettes et cahiers.
   const visible = await visibleRecipeIds();
   const vis = visible ? { id: { in: [...visible] } } : {};
   const hiddenBooks = await hiddenCookbookIds();
   const canSee = (id: number) => !visible || visible.has(id);
-
-  // Module coupé dans le panel : ses cahiers ou ses listes ne ressortent pas non plus ici.
-  const off = await modulesCoupes();
 
   const [byName, essays, folders, ingredients, cookbooks, lists] = await Promise.all([
     prisma.recipe.findMany({
@@ -50,7 +78,7 @@ export async function GET(req: Request) {
       take: 8,
     }),
     // Petit nom d'un essai (« moins sucré »).
-    prisma.variant.findMany({
+    off.has("variantes") ? [] : prisma.variant.findMany({
       where: { note: { not: null } },
       select: { note: true, variant: { select: { id: true, name: true, updatedAt: true, folder: { select: { name: true, color: true } } } } },
     }),
@@ -68,7 +96,7 @@ export async function GET(req: Request) {
   // Une recette déjà trouvée par son nom n'est pas répétée plus bas.
   const shown = new Set(recipes.map((r) => r.id));
 
-  return NextResponse.json({
+  return {
     recipes: recipes.map((r) => ({ id: r.id, name: r.name, folder: r.folder?.name ?? null, color: r.folder?.color ?? null })),
     folders: folders.filter((f) => has(f.name)).slice(0, 4).map((f) => ({ id: f.id, name: f.name, color: f.color, count: f._count.recipes })),
     ingredients: ingredients.filter((i) => has(i.name)).slice(0, 5).map((i) => ({ id: i.id, name: i.name, uses: i._count.usages })),
@@ -76,5 +104,5 @@ export async function GET(req: Request) {
     lists: lists.filter((l) => has(l.name)).slice(0, 4),
     withIngredient: withIngredient.filter((r) => canSee(r.id) && !shown.has(r.id)).slice(0, 8),
     inText: inText.filter((r) => canSee(r.id) && !shown.has(r.id) && !withIngredient.some((w) => w.id === r.id)).slice(0, 8),
-  });
+  };
 }

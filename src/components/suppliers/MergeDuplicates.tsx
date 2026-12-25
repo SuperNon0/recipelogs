@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, Combine } from "lucide-react";
 import { ModalOverlay } from "@/components/ModalOverlay";
 import { Help } from "@/components/ui/Help";
+import { SiModule } from "@/components/auth/Permissions";
 import { doublonsProduits, type ProduitDoublon } from "@/lib/ia/rapprochement";
 import { fusionnerDoublons } from "@/app/actions/supplierOrders";
 
@@ -48,8 +49,8 @@ export function MergeDuplicatesModal({ supplierId, products, onClose }: { suppli
           Le même produit enregistré deux fois, souvent par une lecture IA qui l&apos;a écrit en majuscules. Fusionner garde un seul produit :
           les prix du doublon rejoignent son historique, chacun à la date de sa facture.
           <Help title="Fusionner les doublons" example="« CREME LIQ.35%MG 1L BAIGNES UHT FR » fusionné dans « Crème liquide 35% MG 1 L Baignes UHT France ».">
-            Rien n&apos;est perdu : les factures restent les mêmes, leurs lignes pointent simplement sur le produit gardé, et l&apos;ingrédient
-            des recettes qui suivait le doublon suit le produit gardé. Choisis le nom à garder avec le rond, décoche ce qui n&apos;est pas un
+            Rien n&apos;est perdu : les factures restent les mêmes, leurs lignes pointent simplement sur le produit gardé
+            <SiModule module="cout">, et l&apos;ingrédient des recettes qui suivait le doublon suit le produit gardé</SiModule>. Choisis le nom à garder avec le rond, décoche ce qui n&apos;est pas un
             doublon. Le site ne propose jamais deux produits de % différents (chocolat 64 % / 70 %), de farines différentes, de poids
             différents ou de références différentes. Pour des variantes (Fraise France / Fraise Espagne), utilise plutôt « Regrouper ».
           </Help>

@@ -13,7 +13,7 @@ export async function addSubRecipe(
   parentId: number,
   formData: FormData,
 ): Promise<SubRecipeActionResult> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(parentId);
   const childId = Number(formData.get("childId"));
   const label = String(formData.get("label") ?? "").trim();
@@ -77,7 +77,7 @@ export async function updateSubRecipe(
   parentId: number,
   formData: FormData,
 ): Promise<SubRecipeActionResult> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(parentId);
   const label = String(formData.get("label") ?? "").trim();
   const calcMode = String(formData.get("calcMode") ?? "coefficient") as
@@ -114,14 +114,14 @@ export async function updateSubRecipe(
 }
 
 export async function removeSubRecipe(id: number, parentId: number) {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(parentId);
   await prisma.subRecipe.delete({ where: { id, parentId } });
   revalidatePath(`/recipes/${parentId}`);
 }
 
 export async function toggleSubRecipeLock(id: number, parentId: number) {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(parentId);
   const current = await prisma.subRecipe.findUnique({
     where: { id, parentId },
@@ -140,7 +140,7 @@ export async function moveSubRecipe(
   parentId: number,
   dir: -1 | 1,
 ): Promise<SubRecipeActionResult> {
-  await requireAccess("recipes.edit");
+  await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(parentId);
   const list = await prisma.subRecipe.findMany({
     where: { parentId },

@@ -6,6 +6,7 @@ import type { TreeNode } from "./recipeTree";
 import { allergensOf, costOfIngredient, loadIngredientInfo, pieceWeightOf } from "./ingredientInfo";
 import { visibleRecipeWhere } from "./auth/visibility";
 import { getViewer } from "./auth/viewer";
+import { moduleActif } from "./droits";
 
 /** Nom replié pour la recherche (sans accents, « œ » → « oe »), rangé dans `nameNormalized`. */
 export function normalizeForSearch(s: string): string {
@@ -31,6 +32,14 @@ export type RecipeListItem = {
   lastViewedAt: Date | null;
 };
 
+/**
+ * Les variantes sont rangées sous leur recette : la liste et les compteurs ne les montrent pas à part.
+ * Sans le module « Variantes », ce sont des recettes ordinaires : sinon on ne les retrouverait plus.
+ */
+export async function horsVariantes(): Promise<Prisma.RecipeWhereInput> {
+  return (await moduleActif("variantes")) ? { variantTargets: { none: {} } } : {};
+}
+
 export async function listRecipes(opts: {
   q?: string;
   tag?: string;
@@ -42,18 +51,18 @@ export async function listRecipes(opts: {
   withVariants?: boolean;
   /** Historique : les N dernières recettes ouvertes, de la plus récente à la plus ancienne (variantes comprises). */
   recentlyViewed?: number;
+  /** Seulement les N dernières modifiées. */
+  limit?: number;
 }): Promise<RecipeListItem[]> {
-  const where: Prisma.RecipeWhereInput = {};
-  if (!opts.withVariants && !opts.recentlyViewed && !hasSearchFilter(opts)) where.variantTargets = { none: {} };
-
-
+  const variantes = await moduleActif("variantes");
+  const where: Prisma.RecipeWhereInput = !opts.withVariants && !opts.recentlyViewed && !hasSearchFilter(opts) ? await horsVariantes() : {};
   if (opts.q && opts.q.trim()) {
     const normalized = normalizeForSearch(opts.q);
     where.OR = [
       { nameNormalized: { contains: normalized, mode: "insensitive" } },
       { name: { contains: opts.q.trim(), mode: "insensitive" } },
       // Petit nom d'un essai (« moins sucré »).
-      { variantTargets: { some: { note: { contains: opts.q.trim(), mode: "insensitive" } } } },
+      ...(variantes ? [{ variantTargets: { some: { note: { contains: opts.q.trim(), mode: "insensitive" as const } } } }] : []),
     ];
   }
   if (opts.favoritesOnly) where.favorite = true;
@@ -87,7 +96,7 @@ export async function listRecipes(opts: {
       _count: { select: { parentLinks: true, variantSources: true } },
     },
     orderBy: opts.recentlyViewed ? { lastViewedAt: "desc" } : { updatedAt: "desc" },
-    ...(opts.recentlyViewed ? { take: opts.recentlyViewed } : {}),
+    take: opts.recentlyViewed ?? opts.limit,
   });
   const info = await loadIngredientInfo(
     recipes.flatMap((r) => r.ingredients.filter((i) => i.unit === "pièce").map((i) => i.name ?? "")),
@@ -113,7 +122,7 @@ export async function listRecipes(opts: {
     })),
     folderId: r.folderId,
     subCount: r._count.parentLinks,
-    variantCount: r._count.variantSources,
+    variantCount: variantes ? r._count.variantSources : 0,
     updatedAt: r.updatedAt,
     lastViewedAt: personalViews ? viewsByRecipe.get(r.id)!.viewedAt : r.lastViewedAt,
   }));
@@ -126,6 +135,7 @@ function hasSearchFilter(opts: { q?: string; tag?: string; categoryId?: number; 
 
 /** Nombre de variantes rangées sous leur recette (donc absentes de la liste), dans un dossier ou partout. */
 export async function countHiddenVariants(folderId?: number | "none"): Promise<number> {
+  if (!(await moduleActif("variantes"))) return 0;
   return prisma.recipe.count({
     where: {
       variantTargets: { some: {} },
@@ -150,7 +160,7 @@ export async function listAllFolders() {
     include: {
       // Les variantes sont rangées sous leur recette : elles ne comptent pas dans le dossier.
       // Rôle limité à certaines catégories : seulement les recettes qu'il voit.
-      _count: { select: { recipes: { where: { AND: [{ variantTargets: { none: {} } }, await visibleRecipeWhere()] } } } },
+      _count: { select: { recipes: { where: { AND: [await horsVariantes(), await visibleRecipeWhere()] } } } },
     },
   });
 }
