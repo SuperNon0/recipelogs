@@ -21,7 +21,7 @@ from pathlib import Path
 
 CONF = Path("/etc/recipelog-vitrine")
 STORE = Path("/var/lib/recipelog-vitrine/messages.jsonl")
-TYPES = {"demo": "Demande de démonstration", "devis": "Demande de devis", "question": "Question"}
+TYPES = {"demo": "Demande de démonstration", "devis": "Demande de devis", "essai": "Demande d'essai gratuit", "question": "Question"}
 EMAIL_RE = re.compile(r"^[^\s@<>\"]+@[^\s@<>\"]+\.[^\s@<>\"]+$")
 LIMITS = {"nom": 120, "etab": 160, "email": 200, "tel": 40, "msg": 5000}
 RATE = {}  # ip -> [horodatages]

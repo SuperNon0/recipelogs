@@ -77,6 +77,76 @@
       el.hidden = false;
     });
   }
+  // ── Formules : celles que le panel publie (plateforme seulement). Tant qu'il n'y en a pas,
+  //    ou si le panel ne répond pas, la page garde « Sur devis » ──
+  if (window.VITRINE && window.VITRINE.pagesLegales && window.fetch) {
+    fetch("/_plateforme/offres.json", { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (v) { if (v && v.publie && Array.isArray(v.offres) && v.offres.length) montrerFormules(v); })
+      .catch(function () {});
+  }
+  function noeud(balise, classe, texte) {
+    var el = document.createElement(balise);
+    if (classe) el.className = classe;
+    if (texte) el.textContent = texte;
+    return el;
+  }
+  function prixFr(n) {
+    var d = Number.isInteger(n) ? 0 : 2;
+    return n.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }) + " €";
+  }
+  function montrerFormules(v) {
+    var liste = document.getElementById("formules-liste");
+    if (!liste) return;
+    v.offres.forEach(function (o) {
+      var surDevis = typeof o.prix !== "number";
+      var carte = noeud("article", "card offer");
+      carte.appendChild(noeud("h3", "offer-name", String(o.nom)));
+      var prix = noeud("p", "offer-price", surDevis ? "Sur devis" : prixFr(o.prix));
+      if (!surDevis) prix.appendChild(noeud("small", "", " / mois"));
+      carte.appendChild(prix);
+      if (o.texte) carte.appendChild(noeud("p", "", String(o.texte)));
+      var points = noeud("ul", "checks");
+      (Array.isArray(o.points) ? o.points : []).forEach(function (t) { points.appendChild(noeud("li", "", String(t))); });
+      carte.appendChild(points);
+      var essai = !surDevis && v.essai > 0;
+      var bouton = noeud("a", "btn btn-full " + (surDevis ? "btn-ghost" : "btn-primary"),
+        surDevis ? "Demander un devis" : essai ? "Demander un essai gratuit" : "Demander cette formule");
+      bouton.href = "#contact";
+      bouton.dataset.contact = essai ? "essai" : "devis";
+      bouton.dataset.formule = String(o.nom);
+      ouvreContact(bouton);
+      carte.appendChild(bouton);
+      liste.appendChild(carte);
+    });
+    var options = Array.isArray(v.options) ? v.options : [];
+    var enPlus = document.getElementById("formules-options");
+    options.forEach(function (o) {
+      var ligne = noeud("li");
+      ligne.appendChild(noeud("b", "", String(o.nom)));
+      ligne.appendChild(noeud("span", "", prixFr(o.prix) + " / mois"));
+      if (o.texte) ligne.appendChild(noeud("small", "", String(o.texte)));
+      enPlus.querySelector("ul").appendChild(ligne);
+    });
+    enPlus.hidden = !options.length;
+    document.getElementById("formules-conditions").textContent = [
+      v.essai > 0 ? "Essai gratuit de " + v.essai + " jours, sans carte bancaire." : "",
+      "Sans engagement : vous arrêtez quand vous voulez, à la fin du mois payé.",
+      v.annuel > 0 ? "À l'année, " + v.annuel + " mois offert" + (v.annuel > 1 ? "s" : "") + "." : "",
+    ].filter(Boolean).join(" ");
+    document.getElementById("formules-tva").textContent =
+      v.tva === "franchise" ? "Prix en euros par mois, TVA non applicable." : "Prix en euros par mois, hors taxes.";
+    var equipe = document.getElementById("faq-equipe");
+    if (equipe) equipe.textContent = "Cela dépend de votre formule, et vous pouvez en changer.";
+    if (v.essai > 0 && cForm) {
+      var choix = noeud("option", "", "Un essai gratuit");
+      choix.value = "essai";
+      cForm.elements.type.insertBefore(choix, cForm.elements.type.firstChild);
+      cForm.elements.type.value = "demo";
+    }
+    document.getElementById("sur-devis").hidden = true;
+    document.getElementById("formules").hidden = false;
+  }
   var missing = document.getElementById("demo-missing");
   if (missing && !demoUrl) missing.hidden = false;
 
@@ -213,18 +283,24 @@
   // ── Fenêtre « Nous écrire » (ne se ferme qu'avec la croix ou Échap) ──
   var cPop = document.getElementById("contact-pop");
   var cForm = document.getElementById("contact-form");
+  var ouvreContact = function () {};
   if (cPop && cForm) {
-    var SUJETS = { demo: "Demande de démonstration", devis: "Demande de devis", question: "Question" };
+    var SUJETS = { demo: "Demande de démonstration", devis: "Demande de devis", essai: "Demande d'essai gratuit", question: "Question" };
     document.getElementById("cf-mail").textContent = mail;
     if (!mail) document.getElementById("cf-direct").hidden = true;
     var cErr = document.getElementById("cf-err");
     var cOk = document.getElementById("cf-ok");
     var cSend = document.getElementById("cf-send");
     function showErr(t) { cErr.textContent = t; cErr.hidden = !t; }
-    document.querySelectorAll("[data-contact]").forEach(function (a) {
+    ouvreContact = function (a) {
       a.addEventListener("click", function (e) {
         e.preventDefault();
         if (SUJETS[a.dataset.contact]) cForm.elements.type.value = a.dataset.contact;
+        // Bouton d'une formule : son nom est déjà dans le message, sans effacer ce qui a été écrit.
+        var msg = cForm.elements.msg;
+        if (a.dataset.formule && (!msg.value.trim() || msg.value === msg.dataset.auto)) {
+          msg.value = msg.dataset.auto = "Formule souhaitée : " + a.dataset.formule + "\n";
+        }
         showErr("");
         cForm.hidden = false;
         cOk.hidden = true;
@@ -234,7 +310,8 @@
         opener = a;
         setTimeout(function () { cForm.elements.nom.focus(); }, 50);
       });
-    });
+    };
+    document.querySelectorAll("[data-contact]").forEach(ouvreContact);
     function mailto(v) {
       var sujet = SUJETS[v("type")] + " — RecipeLog" + (v("etab") ? " — " + v("etab") : "");
       var corps = ["Nom : " + v("nom"), "Établissement : " + (v("etab") || "—"), "E-mail : " + v("email"),
