@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Download, FileDown, Palette, Star } from "lucide-react";
 import { ModalOverlay } from "./ModalOverlay";
+import { SiModule } from "@/components/auth/Permissions";
 import { PdfPreview, usePdfFetch } from "./PdfPreview";
 import { ThemeThumb } from "./ThemeThumb";
 import { RECIPE_LAYOUT_LABELS, FONT_LABELS, type CookbookTheme } from "@/lib/pdf/theme";
@@ -109,10 +110,12 @@ export function RecipePdfDialog({
                 </button>
               );
             })}
-            <Link href="/settings/themes" className="fl-btn fl-btn-ghost" style={{ marginTop: 8, width: "100%", justifyContent: "flex-start" }} onClick={onClose}>
-              <Palette size={16} />
-              Gérer et créer des thèmes
-            </Link>
+            <SiModule module="themes">
+              <Link href="/settings/themes" className="fl-btn fl-btn-ghost" style={{ marginTop: 8, width: "100%", justifyContent: "flex-start" }} onClick={onClose}>
+                <Palette size={16} />
+                Gérer et créer des thèmes
+              </Link>
+            </SiModule>
           </div>
         )}
         {showPreview && (

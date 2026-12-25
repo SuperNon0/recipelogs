@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { moduleDeLaPage, modulesCoupes, permissionsSansModules } from "@/lib/modules";
+import { besoinCoupe, moduleDeLaPage, modulesCoupes, permissionsSansModules } from "@/lib/modules";
 import { AppSidebar, AppTabBar, AppTopBar, type NavCounts } from "@/components/AppNav";
 import { CommandPalette } from "@/components/ui/CommandPalette";
 import { ZoomReset } from "@/components/ZoomReset";
@@ -171,7 +171,7 @@ export default async function RootLayout({
   // Plateforme : modules coupés dans le panel admin (src/lib/modules.ts). Leur page renvoie vers l'accueil.
   const off = await modulesCoupes();
   const moduleIci = moduleDeLaPage(path);
-  if (moduleIci && off.has(moduleIci)) redirect("/");
+  if (moduleIci && besoinCoupe([moduleIci], off)) redirect("/");
 
   const [siteUrl, counts] = await Promise.all([getSiteUrl(), loadNavCounts()]);
   const viewingAs = viewer.kind === "account" && viewer.realAccount ? viewer.account : null;

@@ -12,7 +12,7 @@ import { requireVisibleRecipe } from "@/lib/auth/visibility";
  *  - ?inline=1 : affichage dans la page au lieu d'un téléchargement
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await apiDenied("pdf.export");
+  const denied = await apiDenied("pdf.export", "production");
   if (denied) return denied;
   const { id } = await params;
   const recipeId = Number(id);

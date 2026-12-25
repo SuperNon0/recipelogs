@@ -4,6 +4,7 @@ import { requireVisibleRecipe } from "@/lib/auth/visibility";
 
 import { requireAccess } from "@/lib/auth/guard";
 import { viewerCan, type Viewer } from "@/lib/auth/viewer";
+import { moduleActif } from "@/lib/modules";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -95,12 +96,13 @@ function parseForm(formData: FormData) {
   return { ...recipeFormSchema.parse(raw), mold };
 }
 
-/** parseForm avec un message d'erreur lisible (création ET modification). */
-/** La case « Produit vendu » ne compte que pour qui peut modifier les prix. */
-function soldAllowed<T extends { sold?: boolean }>(viewer: Viewer, data: T): T {
-  return data.sold !== undefined && !viewerCan(viewer, "costs.edit") ? { ...data, sold: undefined } : data;
+/** La case « Produit vendu » ne compte que pour qui peut modifier les prix (module « Produits vendus »). */
+async function soldAllowed<T extends { sold?: boolean }>(viewer: Viewer, data: T): Promise<T> {
+  if (data.sold === undefined || (viewerCan(viewer, "costs.edit") && (await moduleActif("ventes")))) return data;
+  return { ...data, sold: undefined };
 }
 
+/** parseForm avec un message d'erreur lisible (création ET modification). */
 function parseFormOrThrow(formData: FormData): ReturnType<typeof parseForm> {
   try {
     return parseForm(formData);
@@ -220,7 +222,7 @@ function insertRecipe(tx: Prisma.TransactionClient, data: RecipeData) {
 
 export async function createRecipe(formData: FormData) {
   const viewer = await requireAccess("recipes.edit");
-  const data = soldAllowed(viewer, parseFormOrThrow(formData));
+  const data = await soldAllowed(viewer, parseFormOrThrow(formData));
   const subs = await parsePendingSubRecipes(formData, null);
   if (data.ingredients.length === 0 && subs.length === 0) throw new Error(NO_INGREDIENT);
   await verifierRecettes();
@@ -248,7 +250,7 @@ export async function createRecipeInline(
   const viewer = await requireAccess("recipes.edit");
   let data: RecipeData;
   try {
-    data = soldAllowed(viewer, parseFormOrThrow(formData));
+    data = await soldAllowed(viewer, parseFormOrThrow(formData));
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Formulaire invalide." };
   }
@@ -269,7 +271,7 @@ export async function createRecipeInline(
 export async function updateRecipe(id: number, formData: FormData) {
   const viewer = await requireAccess("recipes.edit");
   await requireVisibleRecipe(id);
-  const data = soldAllowed(viewer, parseFormOrThrow(formData));
+  const data = await soldAllowed(viewer, parseFormOrThrow(formData));
   const subs = await parsePendingSubRecipes(formData, id);
   if (data.ingredients.length === 0 && subs.length === 0) {
     const existing = await prisma.subRecipe.count({ where: { parentId: id } });
@@ -586,7 +588,7 @@ export async function setRecipeSalePrice(
   price: number | null,
   vat: number,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", "ventes");
   await requireVisibleRecipe(id);
   if (price != null && (!Number.isFinite(price) || price < 0.01 || price > 100_000)) return { ok: false, error: "Prix de vente invalide." };
   if (!Number.isFinite(vat) || vat < 0 || vat > 50) return { ok: false, error: "TVA invalide." };
@@ -601,7 +603,7 @@ export async function setRecipeSalePrice(
 
 /** Case « Produit vendu » : la recette apparaît (ou plus) dans la page Produits vendus. */
 export async function setRecipeSold(id: number, sold: boolean): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireAccess("costs.edit");
+  await requireAccess("costs.edit", "ventes");
   await requireVisibleRecipe(id);
   const { count } = await prisma.recipe.updateMany({ where: { id }, data: { sold: !!sold } });
   if (!count) return { ok: false, error: "Recette introuvable." };

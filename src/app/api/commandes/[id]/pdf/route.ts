@@ -4,7 +4,7 @@ import { orderPdf } from "@/lib/pdf/orderPdf";
 
 /** PDF d'une commande fournisseur, refait à la demande depuis la commande gardée (léger : pas de navigateur). */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await apiDenied("costs.view");
+  const denied = await apiDenied("costs.view", "commandes");
   if (denied) return denied;
   const { id } = await params;
   const order = await loadSupplierOrder(Number(id) || 0);

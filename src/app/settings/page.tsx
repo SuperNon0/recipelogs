@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ModuleCle } from "@/lib/modules";
+import { DOCUMENTS, besoinCoupe, modulesCoupes, type Besoin } from "@/lib/modules";
 import { ChevronRight, Clapperboard, Download, KeyRound, LifeBuoy, LogOut, Scale, Users, Euro, Receipt, ShoppingCart, BadgeEuro, Sparkles, Store, FileArchive, FileJson, FolderOpen, Palette, Plug, Tag, Wheat } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { prisma } from "@/lib/prisma";
@@ -21,6 +21,9 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
   const viewer = await requirePage("read");
   const can = (p: Permission) => viewerCan(viewer, p);
+  // Module coupé dans le panel : sa ligne n'est pas envoyée du tout.
+  const off = await modulesCoupes();
+  const mod = (b: Besoin) => !besoinCoupe([b], off);
   const [folderCount, categoryCount, ingredientBaseCount, pricedCount, themes, siteUrl, mcpToken, supplierCount, invoiceCount, mcpOk] = await Promise.all([
     prisma.folder.count(),
     prisma.category.count(),
@@ -60,7 +63,7 @@ export default async function SettingsPage() {
     <div className="set-page">
       <div className="page-head">
         <h1>Réglages</h1>
-        <p className="sub">Apparence, rangement des recettes, PDF, imports et site</p>
+        <p className="sub">Apparence, recettes, comptes et site</p>
       </div>
 
       <div className="sect-title">
@@ -90,7 +93,7 @@ export default async function SettingsPage() {
         </>
       )}
 
-      {(can("organize.edit") || can("costs.view")) && (
+      {(can("organize.edit") || can("costs.view") || (can("site.update") && mod(DOCUMENTS))) && (
         <>
           <div className="sect-title">
             <h2>Recettes</h2>
@@ -118,58 +121,57 @@ export default async function SettingsPage() {
                 />
               </>
             )}
-            {can("costs.view") && (
+            {can("costs.view") && mod("fournisseurs") && (
               <Row
                 href="/settings/ingredients/prix"
-                module="fournisseurs"
                 icon={Euro}
                 title="Prix des ingrédients"
                 sub={`${pricedCount} sur ${ingredientBaseCount} renseignés · pour le coût de revient`}
               />
             )}
-            {can("costs.view") && (
-              <>
-                <Row
-                  href="/fournisseurs"
-                  module="fournisseurs"
-                  icon={Store}
-                  title="Comparer les prix des fournisseurs"
-                  sub={`${plural(supplierCount, "fournisseur")} · tableau des prix payés, article par article`}
-                />
-                <Row
-                  href="/fournisseurs/liste"
-                  module="fournisseurs"
-                  icon={Users}
-                  title="Mes fournisseurs"
-                  sub="créer, renommer, supprimer · ajouter ou corriger des produits et des prix"
-                />
-                <Row
-                  href="/factures"
-                  module="factures"
-                  icon={Receipt}
-                  title="Factures"
-                  sub={`${plural(invoiceCount, "facture")} · envoyées à Claude, avec tout l'historique des prix`}
-                />
-                <Row
-                  href="/fournisseurs/commandes"
-                  module="commandes"
-                  icon={ShoppingCart}
-                  title="Commandes fournisseurs"
-                  sub="passer une commande en quelques touches · texte pour le commercial et PDF gardés"
-                />
-                <Row
-                  href="/produits-vendus"
-                  module="ventes"
-                  icon={BadgeEuro}
-                  title="Produits vendus"
-                  sub="la marge de chaque produit coché « Produit vendu »"
-                />
-              </>
+            {can("costs.view") && mod("fournisseurs") && (
+              <Row
+                href="/fournisseurs"
+                icon={Store}
+                title="Comparer les prix des fournisseurs"
+                sub={`${plural(supplierCount, "fournisseur")} · tableau des prix payés, article par article`}
+              />
             )}
-            {can("site.update") && (
+            {can("costs.view") && mod("fournisseurs") && (
+              <Row
+                href="/fournisseurs/liste"
+                icon={Users}
+                title="Mes fournisseurs"
+                sub="créer, renommer, supprimer · ajouter ou corriger des produits et des prix"
+              />
+            )}
+            {can("costs.view") && mod("factures") && (
+              <Row
+                href="/factures"
+                icon={Receipt}
+                title="Factures"
+                sub={`${plural(invoiceCount, "facture")} · envoyées à Claude, avec tout l'historique des prix`}
+              />
+            )}
+            {can("costs.view") && mod("commandes") && (
+              <Row
+                href="/fournisseurs/commandes"
+                icon={ShoppingCart}
+                title="Commandes fournisseurs"
+                sub="passer une commande en quelques touches · texte pour le commercial et PDF gardés"
+              />
+            )}
+            {can("costs.view") && mod("ventes") && (
+              <Row
+                href="/produits-vendus"
+                icon={BadgeEuro}
+                title="Produits vendus"
+                sub="la marge de chaque produit coché « Produit vendu »"
+              />
+            )}
+            {can("site.update") && mod(DOCUMENTS) && (
               <Row
                 href="/settings/ia"
-                module="fournisseurs"
                 icon={Sparkles}
                 title="Lecture des factures"
                 sub="Par l'IA ou par Claude (MCP) · factures et mercuriales lues en lignes de prix"
@@ -179,15 +181,14 @@ export default async function SettingsPage() {
         </>
       )}
 
-      {can("organize.edit") && (
+      {can("organize.edit") && mod("themes") && (
         <>
-          <div className="sect-title" data-module="themes">
+          <div className="sect-title">
             <h2>PDF</h2>
           </div>
-          <div className="fl-list" data-module="themes">
+          <div className="fl-list">
             <Row
               href="/settings/themes"
-              module="themes"
               icon={Palette}
               title="Thèmes PDF"
               sub={`${plural(themes.length, "thème")} · couleurs, polices et mise en page des PDF`}
@@ -196,38 +197,41 @@ export default async function SettingsPage() {
         </>
       )}
 
-      {can("import.run") && (
+      {can("import.run") && (mod("import-json") || mod("import-recipekeeper")) && (
         <>
-          <div className="sect-title" data-module="imports">
+          <div className="sect-title">
             <h2>Importer et exporter</h2>
           </div>
-          <div className="fl-list" data-module="imports">
-            <Row
-              href="/settings/import-json"
-              module="import-json"
-              icon={FileJson}
-              title="Import JSON"
-              sub="Recettes depuis un fichier JSON, ou un livre converti par une IA"
-            />
-            <Row
-              href="/settings/export"
-              module="import-json"
-              icon={Download}
-              title="Exporter des recettes"
-              sub="Cocher les recettes voulues et les mettre dans un autre RecipeLog"
-            />
-            <Row
-              href="/settings/import-recipekeeper"
-              module="import-recipekeeper"
-              icon={FileArchive}
-              title="Import Recipe Keeper"
-              sub="Sauvegarde ZIP / HTML ou export CSV de l'application Recipe Keeper"
-            />
+          <div className="fl-list">
+            {mod("import-json") && (
+              <Row
+                href="/settings/import-json"
+                icon={FileJson}
+                title="Import JSON"
+                sub="Recettes depuis un fichier JSON, ou un livre converti par une IA"
+              />
+            )}
+            {mod("import-json") && (
+              <Row
+                href="/settings/export"
+                icon={Download}
+                title="Exporter des recettes"
+                sub="Cocher les recettes voulues et les mettre dans un autre RecipeLog"
+              />
+            )}
+            {mod("import-recipekeeper") && (
+              <Row
+                href="/settings/import-recipekeeper"
+                icon={FileArchive}
+                title="Import Recipe Keeper"
+                sub="Sauvegarde ZIP / HTML ou export CSV de l'application Recipe Keeper"
+              />
+            )}
           </div>
         </>
       )}
 
-      {(can("mcp.manage") || can("recipes.edit")) && (
+      {((can("mcp.manage") && mcpOk) || (can("recipes.edit") && mod("import-video"))) && (
         <>
           <div className="sect-title">
             <h2>Claude</h2>
@@ -241,10 +245,9 @@ export default async function SettingsPage() {
                 sub={(mcpToken && mcpKeyAllowed()) || oauthSetup() ? "Activé · Claude peut se connecter à RecipeLog" : "Coupé · permet à Claude de consulter et gérer RecipeLog"}
               />
             )}
-            {can("recipes.edit") && (
+            {can("recipes.edit") && mod("import-video") && (
               <Row
                 href="/settings/import-video"
-                module="import-video"
                 icon={Clapperboard}
                 title="Recettes depuis TikTok"
                 sub="Partager une vidéo TikTok, Instagram ou un lien à Claude, qui l'ajoute dans RecipeLog"
@@ -325,9 +328,9 @@ export default async function SettingsPage() {
   );
 }
 
-function Row({ href, icon: Icon, title, sub, module }: { href: string; icon: LucideIcon; title: string; sub: string; module?: ModuleCle }) {
+function Row({ href, icon: Icon, title, sub }: { href: string; icon: LucideIcon; title: string; sub: string }) {
   return (
-    <Link href={href} className="fl-row" data-module={module}>
+    <Link href={href} className="fl-row">
       <span className="ic">
         <Icon size={17} />
       </span>

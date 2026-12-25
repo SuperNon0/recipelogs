@@ -27,7 +27,7 @@ async function nextCookbookPosition(cookbookId: number): Promise<number> {
 }
 
 export async function createCookbook(formData: FormData) {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   const name = String(formData.get("name") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   const format = (String(formData.get("format") ?? "A4") === "A5"
@@ -58,7 +58,7 @@ export async function updateCookbookConfig(
   id: number,
   formData: FormData,
 ): Promise<ActionResult> {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(id);
   const name = String(formData.get("name") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
@@ -109,7 +109,7 @@ export async function updateCookbookConfig(
 }
 
 export async function deleteCookbook(id: number) {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(id);
   await prisma.cookbook.delete({ where: { id } });
   revalidatePath("/cookbooks");
@@ -121,7 +121,7 @@ export async function addMultipleRecipesToCookbook(
   recipeIds: number[],
   linkMode: "linked" | "snapshot",
 ): Promise<ActionResult & { added?: number; skipped?: number }> {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   for (const id of recipeIds) await requireVisibleRecipe(id);
   if (!recipeIds.length) return { ok: false, error: "Aucune recette sélectionnée." };
@@ -180,7 +180,7 @@ export async function addMultipleRecipesWithMassTarget(
   targetMassG: number,
   forceExact = false,
 ): Promise<ActionResult & { added?: number; skipped?: number }> {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   for (const id of recipeIds) await requireVisibleRecipe(id);
   if (!recipeIds.length) return { ok: false, error: "Aucune recette sélectionnée." };
@@ -237,7 +237,7 @@ export async function addRecipeToCookbook(
   multiplier = 1,
   massTarget?: number,
 ): Promise<ActionResult> {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   await requireVisibleRecipe(recipeId);
   const cookbook = await prisma.cookbook.findUnique({
@@ -281,7 +281,7 @@ export async function addRecipeToCookbook(
 }
 
 export async function removeFromCookbook(entryId: number, cookbookId: number) {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   await prisma.cookbookRecipe.delete({ where: { id: entryId, cookbookId } });
   revalidatePath(`/cookbooks/${cookbookId}`);
@@ -292,7 +292,7 @@ export async function setSectionTitle(
   title: string,
   cookbookId: number,
 ) {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   const t = title.trim().slice(0, 200);
   await prisma.cookbookRecipe.update({
@@ -308,7 +308,7 @@ export async function addChapter(
   cookbookId: number,
   data: { title: string; intro?: string },
 ): Promise<ActionResult> {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   const title = data.title.trim();
   if (!title) return { ok: false, error: "Le titre du chapitre est obligatoire." };
@@ -332,7 +332,7 @@ export async function updateChapter(
   data: { title: string; intro?: string },
   cookbookId: number,
 ): Promise<ActionResult> {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   const title = data.title.trim();
   if (!title) return { ok: false, error: "Le titre du chapitre est obligatoire." };
@@ -349,7 +349,7 @@ export async function updateChapter(
 }
 
 export async function deleteChapter(chapterId: number, cookbookId: number) {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   await prisma.cookbookChapter.delete({ where: { id: chapterId, cookbookId } });
   revalidatePath(`/cookbooks/${cookbookId}`);
@@ -366,7 +366,7 @@ export async function reorderCookbookEntries(
   cookbookId: number,
   entries: { type: "recipe" | "chapter"; id: number }[],
 ): Promise<ActionResult> {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   // Vérifie que tout appartient bien au cahier
   const recipeIds = entries.filter((e) => e.type === "recipe").map((e) => e.id);
@@ -414,7 +414,7 @@ export async function reorderCookbookEntries(
 }
 
 export async function refreshSnapshot(entryId: number, cookbookId: number) {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   const entry = await prisma.cookbookRecipe.findUnique({
     where: { id: entryId, cookbookId },
@@ -440,7 +440,7 @@ export async function refreshSnapshot(entryId: number, cookbookId: number) {
 }
 
 export async function convertToLinked(entryId: number, cookbookId: number) {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   await prisma.cookbookRecipe.updateMany({
     // Sans recette d'origine, il n'y a rien à relier : la copie reste.
@@ -475,7 +475,7 @@ export async function updateSnapshotMass(
   payload: UpdateSnapshotMassPayload,
   cookbookId: number,
 ): Promise<ActionResult> {
-  await requireAccess("cookbooks.edit");
+  await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
   const entry = await prisma.cookbookRecipe.findUnique({
     where: { id: entryId, cookbookId },

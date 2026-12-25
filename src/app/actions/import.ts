@@ -28,7 +28,7 @@ export type ImportResult = {
 export async function importRecipeKeeperCsv(
   formData: FormData,
 ): Promise<ImportResult> {
-  await requireAccess("import.run");
+  await requireAccess("import.run", "import-recipekeeper");
   const file = formData.get("file") as File | null;
   if (!file || file.size === 0) {
     return { ok: false, imported: 0, skipped: 0, errors: ["Aucun fichier fourni."] };
@@ -116,7 +116,7 @@ export async function importRecipeKeeperCsv(
 export async function importRecipeKeeperHtmlOrZip(
   formData: FormData,
 ): Promise<ImportResult> {
-  await requireAccess("import.run");
+  await requireAccess("import.run", "import-recipekeeper");
   const file = formData.get("file") as File | null;
   if (!file || file.size === 0) {
     return { ok: false, imported: 0, skipped: 0, errors: ["Aucun fichier fourni."] };
@@ -353,7 +353,7 @@ function normalizeImportUnit(rawUnit: string, rawQty: number): { unit: string; q
 export async function importRecipesFromJson(
   formData: FormData,
 ): Promise<ImportResult> {
-  await requireAccess("import.run");
+  await requireAccess("import.run", "import-json");
   const file = formData.get("file") as File | null;
   if (!file || file.size === 0)
     return { ok: false, imported: 0, skipped: 0, errors: ["Aucun fichier fourni."] };

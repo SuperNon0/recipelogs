@@ -10,7 +10,7 @@ import { requireVisibleRecipe } from "@/lib/auth/visibility";
  * recette récente, ou de la recette d'exemple.
  */
 export async function POST(req: Request) {
-  const denied = await apiDenied("pdf.export");
+  const denied = await apiDenied("pdf.export", "themes");
   if (denied) return denied;
   let body: Record<string, unknown> = {};
   try {

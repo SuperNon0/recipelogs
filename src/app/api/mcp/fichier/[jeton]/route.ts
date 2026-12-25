@@ -1,4 +1,5 @@
 import { mcpPermis } from "@/lib/mcp/allowed";
+import { moduleActif } from "@/lib/modules";
 import { attachInvoiceFile, consumeUploadLink } from "@/lib/invoiceFiles";
 
 /**
@@ -13,6 +14,7 @@ type Ctx = { params: Promise<{ jeton: string }> };
 
 async function upload(req: Request, ctx: Ctx) {
   if (!(await mcpPermis())) return Response.json({ error: "Accès MCP non compris dans l'offre." }, { status: 404 });
+  if (!(await moduleActif("factures"))) return Response.json({ error: "Les factures ne sont pas comprises dans l'offre." }, { status: 404 });
   const orderId = consumeUploadLink((await ctx.params).jeton);
   if (orderId == null) return Response.json({ error: "Lien inconnu, déjà utilisé ou expiré." }, { status: 404 });
   let bytes: Buffer;

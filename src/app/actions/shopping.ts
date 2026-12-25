@@ -18,7 +18,7 @@ async function requireShoppingList(id: number) {
 
 
 export async function createShoppingList(formData: FormData) {
-  await requireAccess("shopping.edit");
+  await requireAccess("shopping.edit", "courses");
   const name = String(formData.get("name") ?? "").trim();
   if (!name) throw new Error("Le nom est obligatoire.");
 
@@ -31,7 +31,7 @@ export async function createShoppingList(formData: FormData) {
 }
 
 export async function deleteShoppingList(id: number) {
-  await requireAccess("shopping.edit");
+  await requireAccess("shopping.edit", "courses");
   await requireShoppingList(id);
   await prisma.shoppingList.delete({ where: { id } });
   revalidatePath("/shopping");
@@ -43,7 +43,7 @@ export async function addRecipeToList(
   recipeId: number,
   coefficient: number,
 ): Promise<ActionResult> {
-  await requireAccess("shopping.edit");
+  await requireAccess("shopping.edit", "courses");
   await requireShoppingList(listId);
   if (!(await prisma.recipe.findFirst({ where: { AND: [{ id: recipeId }, await visibleRecipeWhere()] }, select: { id: true } }))) {
     return { ok: false, error: "Recette introuvable." };
@@ -65,7 +65,7 @@ export async function removeRecipeFromList(
   listId: number,
   recipeId: number,
 ): Promise<ActionResult> {
-  await requireAccess("shopping.edit");
+  await requireAccess("shopping.edit", "courses");
   await requireShoppingList(listId);
   await prisma.shoppingListRecipe.deleteMany({
     where: { shoppingListId: listId, recipeId },
@@ -81,7 +81,7 @@ export async function addManualItem(
   name: string,
   quantityG: number | null,
 ): Promise<ActionResult> {
-  await requireAccess("shopping.edit");
+  await requireAccess("shopping.edit", "courses");
   await requireShoppingList(listId);
   const trimmed = name.trim();
   if (!trimmed) return { ok: false, error: "Le nom est obligatoire." };
@@ -105,7 +105,7 @@ export async function addManualItem(
 }
 
 export async function toggleItem(itemId: number, listId: number): Promise<ActionResult> {
-  await requireAccess("shopping.edit");
+  await requireAccess("shopping.edit", "courses");
   await requireShoppingList(listId);
   const item = await prisma.shoppingListItem.findFirst({ where: { id: itemId, shoppingListId: listId } });
   if (!item) return { ok: false, error: "Item introuvable." };
@@ -120,7 +120,7 @@ export async function toggleItem(itemId: number, listId: number): Promise<Action
 }
 
 export async function removeItem(itemId: number, listId: number): Promise<ActionResult> {
-  await requireAccess("shopping.edit");
+  await requireAccess("shopping.edit", "courses");
   await requireShoppingList(listId);
   await prisma.shoppingListItem.deleteMany({ where: { id: itemId, shoppingListId: listId } });
   revalidatePath(`/shopping/${listId}`);
@@ -128,7 +128,7 @@ export async function removeItem(itemId: number, listId: number): Promise<Action
 }
 
 export async function uncheckAll(listId: number): Promise<ActionResult> {
-  await requireAccess("shopping.edit");
+  await requireAccess("shopping.edit", "courses");
   await requireShoppingList(listId);
   await prisma.shoppingListItem.updateMany({
     where: { shoppingListId: listId },
@@ -139,7 +139,7 @@ export async function uncheckAll(listId: number): Promise<ActionResult> {
 }
 
 export async function removeChecked(listId: number): Promise<ActionResult> {
-  await requireAccess("shopping.edit");
+  await requireAccess("shopping.edit", "courses");
   await requireShoppingList(listId);
   await prisma.shoppingListItem.deleteMany({
     where: { shoppingListId: listId, checked: true },
@@ -153,7 +153,7 @@ export async function addCookbookRecipesToList(
   targetListId: number | null,
   newListName: string | null,
 ): Promise<{ ok: true; listId: number } | { ok: false; error: string }> {
-  await requireAccess("shopping.edit");
+  await requireAccess("shopping.edit", "courses", "cahiers");
   await requireVisibleCookbook(cookbookId);
   const entries = await prisma.cookbookRecipe.findMany({
     where: { cookbookId },

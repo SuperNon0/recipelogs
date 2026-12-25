@@ -4,7 +4,7 @@ import { readInvoiceFile } from "@/lib/invoiceFiles";
 
 /** Photo ou PDF joint à une facture (permission « Voir les prix et les coûts »). */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await apiDenied("costs.view");
+  const denied = await apiDenied("costs.view", "factures");
   if (denied) return denied;
   const { id } = await params;
   const order = await prisma.purchaseOrder.findUnique({ where: { id: Number(id) || 0 }, select: { filePath: true } });

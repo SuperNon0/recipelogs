@@ -8,7 +8,7 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const denied = await apiDenied("pdf.export");
+  const denied = await apiDenied("pdf.export", "courses");
   if (denied) return denied;
   const { id } = await params;
   const listId = Number(id);

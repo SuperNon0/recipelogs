@@ -22,6 +22,7 @@ import {
 import type { ActionResult } from "@/lib/actionResult";
 import { PERMISSIONS, permissionGroups, STATUS_LABEL } from "@/lib/auth/permissions";
 import { ModalOverlay } from "@/components/ModalOverlay";
+import { usePermissionsCoupees } from "@/components/auth/Permissions";
 import { Help } from "@/components/ui/Help";
 import { demander } from "@/components/ui/demander";
 
@@ -690,6 +691,12 @@ function RoleEditor({ role, categories, onClose }: { role: RoleInfo | null; cate
       return next;
     });
 
+  // Les permissions d'un module coupé ne sont pas proposées ; un rôle qui les avait les garde.
+  const coupees = usePermissionsCoupees();
+  const groupes = permissionGroups()
+    .map((g) => ({ ...g, items: g.items.filter((p) => !coupees.includes(p.key)) }))
+    .filter((g) => g.items.length > 0);
+
   return (
     <ModalOverlay title={role ? `Rôle « ${role.name} »` : "Nouveau rôle"} onClose={onClose}>
       <form
@@ -723,7 +730,7 @@ function RoleEditor({ role, categories, onClose }: { role: RoleInfo | null; cate
         <p className="set-note">
           Coche ce que ce rôle peut faire ; ce qui reste décoché lui est interdit. Tout compte actif peut consulter les recettes qu&apos;il voit.
         </p>
-        {permissionGroups().map((g) => (
+        {groupes.map((g) => (
           <fieldset key={g.group} className="role-group">
             <legend>{g.group}</legend>
             {g.items.map((p) => (

@@ -10,6 +10,7 @@ import { RecipeView } from "@/components/recipe/RecipeView";
 import { RecipeMenuProvider } from "@/components/recipe/RecipeMenu";
 import { requirePage } from "@/lib/auth/guard";
 import { viewerCan } from "@/lib/auth/viewer";
+import { moduleActif } from "@/lib/modules";
 import { stripTreeCosts } from "@/lib/recipeTree";
 import { requireVisibleRecipe, visibleRecipeIds } from "@/lib/auth/visibility";
 import { RecordRecipeView } from "@/components/recipe/RecordRecipeView";
@@ -46,6 +47,8 @@ export default async function RecipePage({
   // Sans la permission « Voir les prix et les coûts », aucun prix ne quitte le serveur.
   const showCosts = viewerCan(viewer, "costs.view");
   if (tree && !showCosts) stripTreeCosts(tree);
+  // Prix de vente, TVA et case « Produit vendu » : module « Produits vendus ».
+  const showSales = showCosts && (await moduleActif("ventes"));
 
   // Retour : vers la liste d'où l'on vient, sinon vers le dossier de la recette.
   const back =
@@ -98,9 +101,9 @@ export default async function RecipePage({
           updatedAt: recipe.updatedAt.toISOString(),
           totalMassG: recipeMass(ingredients).avg,
           saleCoef: showCosts && recipe.saleCoef != null ? Number(recipe.saleCoef) : null,
-          salePrice: showCosts && recipe.salePrice != null ? Number(recipe.salePrice) : null,
-          saleVat: showCosts && recipe.saleVat != null ? Number(recipe.saleVat) : null,
-          sold: showCosts ? recipe.sold : false,
+          salePrice: showSales && recipe.salePrice != null ? Number(recipe.salePrice) : null,
+          saleVat: showSales && recipe.saleVat != null ? Number(recipe.saleVat) : null,
+          sold: showSales ? recipe.sold : false,
         }}
         ingredients={ingredients}
         subRecipes={subRecipes}

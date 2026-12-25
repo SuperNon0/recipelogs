@@ -6,7 +6,7 @@ import { apiDenied } from "@/lib/auth/guard";
 
 /** PDF de la fiche de production en cours (toutes les recettes ajoutées). ?inline=1 : aperçu, ?etapes=1 : avec les étapes. */
 export async function GET(req: Request) {
-  const denied = await apiDenied("pdf.export");
+  const denied = await apiDenied("pdf.export", "production");
   if (denied) return denied;
   const items = await listProductionItems();
   if (items.length === 0) return new NextResponse("Fiche de production vide", { status: 404 });

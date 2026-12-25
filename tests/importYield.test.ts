@@ -37,7 +37,7 @@ describe("persistance du rendement Recipe Keeper", () => {
     const result = await importRecipeKeeperCsv(data);
     expect(result.imported).toBe(1);
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ yieldCount: 40, yieldLabel: "financiers" }) }));
-    expect(mocks.guard).toHaveBeenCalledWith("import.run");
+    expect(mocks.guard).toHaveBeenCalledWith("import.run", "import-recipekeeper");
   });
 
   it.each([["12 parts", 12, "parts", null], ["1080g", null, null, "Rendement : 1080g"]])("enregistre le recipeYield HTML %s", async (text, count, label, notes) => {

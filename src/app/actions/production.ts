@@ -18,7 +18,7 @@ function refresh() {
 
 /** Ajoute une recette à la fiche de production (ou change sa quantité si elle y est déjà). */
 export async function addToProduction(recipeId: number, amount: number): Promise<Result> {
-  await requireAccess("production.edit");
+  await requireAccess("production.edit", "production");
   if (!valid(amount)) return { ok: false, error: "Quantité invalide." };
   const recipe = await prisma.recipe.findFirst({ where: { AND: [{ id: recipeId }, await visibleRecipeWhere()] }, select: { yieldCount: true } });
   if (!recipe) return { ok: false, error: "Recette introuvable." };
@@ -35,7 +35,7 @@ export async function addToProduction(recipeId: number, amount: number): Promise
 }
 
 export async function setProductionAmount(id: number, amount: number): Promise<Result> {
-  await requireAccess("production.edit");
+  await requireAccess("production.edit", "production");
   if (!valid(amount)) return { ok: false, error: "Quantité invalide." };
   const { count } = await prisma.productionItem.updateMany({ where: { id, recipe: await visibleRecipeWhere() }, data: { amount } });
   if (!count) return { ok: false, error: "Ligne introuvable sur la fiche de production." };
@@ -44,7 +44,7 @@ export async function setProductionAmount(id: number, amount: number): Promise<R
 }
 
 export async function removeProductionItem(id: number): Promise<Result> {
-  await requireAccess("production.edit");
+  await requireAccess("production.edit", "production");
   const { count } = await prisma.productionItem.deleteMany({ where: { id, recipe: await visibleRecipeWhere() } });
   if (!count) return { ok: false, error: "Ligne introuvable sur la fiche de production." };
   refresh();
@@ -53,7 +53,7 @@ export async function removeProductionItem(id: number): Promise<Result> {
 
 /** Vide la fiche de production (les recettes ne sont pas touchées). */
 export async function clearProduction(): Promise<Result> {
-  await requireAccess("production.edit");
+  await requireAccess("production.edit", "production");
   await prisma.productionItem.deleteMany({ where: { recipe: await visibleRecipeWhere() } });
   refresh();
   return { ok: true };
@@ -61,7 +61,7 @@ export async function clearProduction(): Promise<Result> {
 
 /** Rendement d'une recette, pour la fenêtre « Fiche de production ». */
 export async function fetchRecipeYield(recipeId: number): Promise<{ count: number | null; label: string | null; inProduction: number | null }> {
-  await requireAccess("read");
+  await requireAccess("read", "production");
   const r = await prisma.recipe.findFirst({
     where: { AND: [{ id: recipeId }, await visibleRecipeWhere()] },
     select: { yieldCount: true, yieldLabel: true, productionItem: { select: { amount: true } } },

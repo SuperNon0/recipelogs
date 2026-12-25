@@ -36,6 +36,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Avoirs : coche « C'est un avoir » en vérifiant ou en corrigeant une facture, le montant est compté en moins. « Marchandise rendue » fait la même chose pour une ligne, et Claude sait aussi les enregistrer",
       "Rôles limités : l'export ne contient plus les prix de vente sans le droit de voir les prix, et les pages Thèmes, Dossiers et Catégories ne montrent plus rien des recettes cachées",
       "Page introuvable : le message est en français, avec un bouton pour revenir à l'accueil",
+      "Une option qui n'est pas dans ton offre est vraiment fermée partout : ses boutons, ses pages, ses PDF et les outils de Claude. Rien n'est effacé, tout revient si l'option est rallumée",
       "Aide du multiplicateur corrigée (la masse voulue compte les sous-recettes), date du jour juste après minuit, et exemples plus neutres dans les aides",
     ],
     migrations: [

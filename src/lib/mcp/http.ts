@@ -2,7 +2,7 @@ import { mcpPermis, mcpKeyAllowed } from "@/lib/mcp/allowed";
 import { handleMcpBody } from "./protocol";
 import { getMcpToken, tokensMatch } from "./token";
 import { MCP_TOOLS } from "./tools";
-import { moduleDeLOutil, modulesCoupes } from "@/lib/modules";
+import { besoinCoupe, moduleDeLOutil, modulesCoupes } from "@/lib/modules";
 import { runAsService } from "@/lib/auth/service";
 import { authMode } from "@/lib/auth/config";
 import { getAnnonces } from "@/lib/auth/passerelle";
@@ -52,7 +52,7 @@ export async function mcpResponse(req: Request): Promise<Response> {
   const off = await modulesCoupes();
   const tools = off.size ? MCP_TOOLS.filter((t) => {
     const m = moduleDeLOutil(t.name);
-    return !m || !off.has(m);
+    return !m || !besoinCoupe([m], off);
   }) : MCP_TOOLS;
   const out = await runAsService("mcp", () => handleMcpBody(body, tools), publicOrigin(req));
   if (out === null) return new Response(null, { status: 202 });

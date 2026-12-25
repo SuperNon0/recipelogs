@@ -47,7 +47,7 @@ describe("autorisation des images d'upload", () => {
     mocks.apiDenied.mockResolvedValue(new Response("Forbidden", { status: 403 }));
     const response = await invoiceGET(new Request("https://example.com/api/factures/12/fichier"), { params: Promise.resolve({ id: "12" }) });
     expect(response.status).toBe(403);
-    expect(mocks.apiDenied).toHaveBeenCalledWith("costs.view");
+    expect(mocks.apiDenied).toHaveBeenCalledWith("costs.view", "factures");
     expect(mocks.findOrder).not.toHaveBeenCalled();
     expect(mocks.readInvoiceFile).not.toHaveBeenCalled();
   });
@@ -59,7 +59,7 @@ describe("autorisation des images d'upload", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe(type);
     expect(await response.text()).toBe("facture");
-    expect(mocks.apiDenied).toHaveBeenCalledWith("costs.view");
+    expect(mocks.apiDenied).toHaveBeenCalledWith("costs.view", "factures");
   });
 
   it("sert une image de recette à un lecteur ayant accès à toutes les recettes", async () => {
