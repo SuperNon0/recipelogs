@@ -16,6 +16,13 @@
 // résultat, recalculé quand la formule change : la passerelle et le site ne lisent que lui. Sans
 // formule (null), c'est un client « à la carte ».
 //
+// options (vente.mjs) : ce qu'il paie en plus de sa formule, « Claude » ou « 2 × 50 lectures ». Leurs
+// modules et leurs nombres s'ajoutent à ce qu'il a déjà ; sansOptions garde ce qu'il aurait sans elles :
+//   options: [{ id: "lectures", nom: "50 lectures de plus", nb: 2 }], sansOptions: { modules, limites }
+// prixConvenu : un prix à lui pour sa formule. historique : une ligne à chaque changement de ce qu'il a
+// ou de ce qu'il doit (formule, options, exceptions, prix, essai, lecture seule), jamais effacée ; elle
+// part dans son archive s'il est supprimé.
+//
 // lecture : essai fini ou client qui ne paie plus. Il lit et exporte, il ne modifie plus rien.
 //
 // On note ce qui est COMPRIS : un module ajouté plus tard reste donc éteint chez tout le monde
@@ -30,8 +37,9 @@
 // en attente, pages) suivent le nombre par défaut du panel quand elles sont absentes, et 0 = aucune.
 //
 // Le moteur sert ces routes :
-//   GET  /droits   { fiches, anciens, clients, sites, defauts }
-//   POST /droits   { client, formule: "essentiel" | null, modules: ["cahiers", …], limites: { recettes: 200 } }
+//   GET  /droits   { fiches, anciens, clients, sites, defauts } ; chaque client avec sa facture du mois
+//   POST /droits   { client, formule: "essentiel" | null, modules: ["cahiers", …], limites: { recettes: 200 },
+//                    options: [{ id: "claude", nb: 1 }], prixConvenu: 25 | null }   modules et limites : sans les options
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 
@@ -41,6 +49,12 @@ export const FICHES = JSON.parse(await readFile(new URL("./fiches.json", import.
 /** Tous les modules, dans l'ordre du panel. */
 export const CLES = FICHES.modules.map((m) => m.cle);
 const LIMITES = new Map([...FICHES.site, ...FICHES.modules.flatMap((m) => m.limites ?? [])].map((l) => [l.cle, l]));
+/** Le module de chaque limite (celles du site n'en ont pas). */
+const MODULE_DE = new Map(FICHES.modules.flatMap((m) => (m.limites ?? []).map((l) => [l.cle, m.cle])));
+/** Rien à vendre : ni formules, ni options. @type {{ offres: any[], options?: any[] }} */
+const RIEN = { offres: [], options: [] };
+/** Qui change une fiche, et l'historique d'un client qui revient d'une archive. @type {{ qui?: string | null, historique?: any[] | null }} */
+const SANS_SUIVI = {};
 
 export class RefusDroits extends Error {}
 
@@ -125,25 +139,118 @@ export function composer(formule, { plus = [], moins = [], ajustes = {} }) {
   return { modules, limites: nettoyerLimites({ ...formule.limites, ...ajustes }) };
 }
 
-/** Enregistre toute la fiche d'un client. formules : celles de vente.mjs. Rend { avant, apres } pour le journal. */
-export async function regler(donnees, corps, formules = []) {
+// ------------------------------------------------------------ options (vente.mjs)
+const MAX_NB = 99;
+/** Les options d'un client, dans l'ordre du panel : [{ id, nom, nb }]. Une option qui n'existe plus est oubliée. */
+export function nettoyerOptions(voulues, catalogue = []) {
+  const nb = new Map((Array.isArray(voulues) ? voulues : []).map((o) => [o?.id, o?.nb]));
+  // Un module ne s'ajoute qu'une fois ; des lectures ou des comptes, autant qu'on veut.
+  return (catalogue ?? []).filter((o) => nb.has(o.id)).map((o) => ({ id: o.id, nom: o.nom, nb: Object.keys(o.ajoute).length ? Math.min(MAX_NB, Math.max(1, Math.trunc(nb.get(o.id)) || 1)) : 1 }));
+}
+const nomOption = (o) => (o.nb > 1 ? `${o.nb} × ${o.nom}` : o.nom);
+
+/** Ce que le client a sans ses options : ce que règle l'onglet Modules. */
+const sansSesOptions = (c) => c.sansOptions ?? { modules: c.modules, limites: c.limites };
+
+/**
+ * { modules, limites } avec ce que donnent ses options. Les nombres s'ajoutent à ceux qu'il a : 30 lectures
+ * et « 50 de plus » font 80. Sans le module, on part de rien (d'un compte pour les comptes) ; ce qui est
+ * illimité le reste.
+ */
+export function avecOptions(propre, options, catalogue, defauts) {
+  const siennes = options.map((o) => [catalogue.find((x) => x.id === o.id), o.nb]).filter(([o]) => o);
+  const enPlus = {};
+  for (const [o, nb] of siennes) for (const [cle, n] of Object.entries(o.ajoute)) enPlus[cle] = (enPlus[cle] ?? 0) + n * nb;
+  const limites = { ...propre.limites };
+  for (const [cle, n] of Object.entries(enPlus)) {
+    const l = LIMITES.get(cle);
+    if (!l || l.type === "case") continue;
+    const module = MODULE_DE.get(cle);
+    const base = module && !propre.modules.includes(module) ? (cle === "comptes" ? (limites.comptes ?? 1) : 0) : (limites[cle] ?? (l.defaut ? defauts[cle] : undefined));
+    if (base !== undefined) limites[cle] = Math.min(l.max, base + n);
+  }
+  return { modules: nettoyerModules([...propre.modules, ...siennes.flatMap(([o]) => o.modules)]), limites: nettoyerLimites(limites) };
+}
+
+/** La fin d'une fiche : ses options, ce qu'il a sans elles, et le résultat. */
+const appliquer = (propre, options, vente, defauts) => ({
+  ...(options.length ? { options, sansOptions: propre } : {}),
+  ...(options.length ? avecOptions(propre, options, vente.options ?? [], defauts) : propre),
+});
+
+// ------------------------------------------------------------ ce qu'il doit, et depuis quand
+/** Ce que le client doit par mois : { total, manque: ["Complet"] (sans prix), etat: "client" | "essai" | "lecture" }. */
+export function facture(c, vente = RIEN) {
+  const formule = c.formule ? vente.offres?.find((x) => x.id === c.formule) : null;
+  const lignes = [
+    [c.offre ?? "À la carte", c.prixConvenu ?? formule?.prix ?? null, 1],
+    ...(c.options ?? []).map((o) => [o.nom, vente.options?.find((x) => x.id === o.id)?.prix ?? null, o.nb]),
+  ];
+  return {
+    total: Math.round(lignes.reduce((s, [, prix, nb]) => s + (prix ?? 0) * nb, 0) * 100) / 100,
+    manque: lignes.filter(([, prix]) => prix == null).map(([nom]) => nom),
+    etat: c.lecture ? "lecture" : c.essaiFin ? "essai" : "client",
+  };
+}
+
+/** Les clients qui paient et dont le montant du mois changerait d'une liste de prix à l'autre. */
+export async function prixChanges(donnees, avant, apres) {
+  return Object.entries((await lire(donnees))?.clients ?? {})
+    .map(([client, c]) => ({ client, etat: facture(c, avant).etat, avant: facture(c, avant).total, apres: facture(c, apres).total }))
+    .filter((x) => x.etat === "client" && x.avant !== x.apres)
+    .map(({ client, avant: a, apres: b }) => ({ client, avant: a, apres: b }));
+}
+
+/** Ses exceptions en clair : « plus Commandes, sans Cahiers, Comptes au plus : 5 ». */
+function texteExceptions({ plus = [], moins = [], ajustes = {} }) {
+  const noms = (l) => l.map((k) => FICHES.modules.find((m) => m.cle === k)?.nom ?? k).join(", ");
+  return [plus.length ? `plus ${noms(plus)}` : "", moins.length ? `sans ${noms(moins)}` : "", ...Object.entries(ajustes).map(([k, v]) => texteLimite(k, v ?? undefined))].filter(Boolean).join(", ");
+}
+
+/** Ajoute une ligne à l'historique de chaque client dont ce qu'il a, ou ce qu'il doit, vient de changer. */
+function historiser(d, vente, qui) {
+  for (const c of Object.values(d.clients)) {
+    const { total, manque, etat } = facture(c, vente);
+    const ligne = { etat, offre: c.offre ?? null, options: (c.options ?? []).map(nomOption), exceptions: texteExceptions(c), mois: total, manque };
+    const derniere = c.historique?.at(-1);
+    if (derniere && Object.keys(ligne).every((k) => JSON.stringify(derniere[k]) === JSON.stringify(ligne[k]))) continue;
+    // La première ligne date de sa fiche, pas du jour où l'historique a commencé.
+    c.historique = [...(c.historique ?? []), { depuis: (!derniere && c.depuis) || new Date().toISOString(), qui: qui || null, ...ligne }];
+  }
+}
+
+/**
+ * Enregistre toute la fiche d'un client. vente : { offres, options } de vente.mjs. Sans « options » ni
+ * « prixConvenu » dans la demande, ils ne changent pas (le prix convenu ne suit pas une autre formule).
+ * Rend { avant, apres } pour le journal.
+ */
+export async function regler(donnees, corps, vente = RIEN, { qui = null, historique = null } = SANS_SUIVI) {
   const client = corps?.client;
   if (!(typeof client === "string" && NOM_RE.test(client))) throw new RefusDroits("Client inconnu.");
-  const f = corps.formule == null ? null : formules.find((x) => x.id === corps.formule);
+  const f = corps.formule == null ? null : (vente.offres ?? []).find((x) => x.id === corps.formule);
   if (f === undefined) throw new RefusDroits("Cette formule n'existe plus : recharge la page.");
   const propre = controler(corps);
+  if (corps.options !== undefined && !(Array.isArray(corps.options) && corps.options.every((o) => vente.options?.some((x) => x.id === o?.id)))) throw new RefusDroits("Une de ces options n'existe plus : recharge la page.");
+  const convenu = corps.prixConvenu;
+  if (convenu != null && !(typeof convenu === "number" && convenu >= 0 && convenu <= 100_000)) throw new RefusDroits("Prix convenu : un nombre d'euros, ou rien.");
+  const defauts = await lireDefauts(donnees);
   return changer(donnees, (d) => {
     const avant = d.clients[client] ?? null;
+    const id = f?.id ?? null;
+    const prix = convenu === undefined ? (avant?.formule === id ? avant?.prixConvenu : null) : convenu;
     d.clients[client] = {
       ...(avant?.essaiFin ? { essaiFin: avant.essaiFin } : {}),
       ...(avant?.lecture ? { lecture: avant.lecture } : {}),
       ...(DEPARTS.includes(corps.depart) ? { depart: corps.depart } : avant?.depart ? { depart: avant.depart } : {}),
-      formule: f?.id ?? null,
+      formule: id,
       offre: f?.nom ?? null,
+      ...(prix == null ? {} : { prixConvenu: Math.round(prix * 100) / 100 }),
       ...ecarts(f, propre),
-      ...propre,
+      ...appliquer(propre, nettoyerOptions(corps.options ?? avant?.options, vente.options), vente, defauts),
       depuis: new Date().toISOString(),
+      historique: avant?.historique ?? historique ?? [],
     };
+    historiser(d, vente, qui);
     return { avant, apres: d.clients[client] };
   });
 }
@@ -152,36 +259,46 @@ export async function regler(donnees, corps, formules = []) {
 export const DEPARTS = ["vide", "rangement", "exemples"];
 
 /**
- * Une formule a changé : ses clients suivent, leurs exceptions ne bougent pas. Rend ceux que ça touche,
- * { client, formule, differences }. apercu : ne rien enregistrer.
+ * Une formule, une option ou un nombre par défaut a changé : les clients suivent, leurs exceptions ne
+ * bougent pas. Rend ceux dont ce qu'ils ont change, { client, formule, differences } ; un prix qui change
+ * s'écrit seulement dans leur historique. apercu : ne rien enregistrer.
  */
-export async function suivreFormules(donnees, formules, { apercu = false } = {}) {
+export async function suivreFormules(donnees, vente, { apercu = false, qui = null } = /** @type {{ apercu?: boolean, qui?: string | null }} */ ({})) {
   const touches = [];
+  const defauts = await lireDefauts(donnees);
   const f = (d) => {
     for (const [client, c] of Object.entries(d.clients)) {
-      const formule = c.formule && formules.find((x) => x.id === c.formule);
-      if (!formule) continue;
-      const apres = { ...c, ...composer(formule, c), offre: formule.nom };
+      const formule = c.formule && vente.offres.find((x) => x.id === c.formule);
+      const { options, sansOptions: _, ...reste } = c;
+      const propre = formule ? composer(formule, c) : sansSesOptions(c);
+      const apres = { ...reste, offre: formule ? formule.nom : c.offre, ...appliquer(propre, nettoyerOptions(options, vente.options), vente, defauts) };
       const diff = differences(c, apres);
       if (!Object.keys(diff).length) continue;
-      touches.push({ client, formule: formule.nom, differences: diff });
+      touches.push({ client, formule: formule?.nom ?? null, differences: diff });
       d.clients[client] = { ...apres, depuis: new Date().toISOString() };
     }
   };
   if (apercu) f((await lire(donnees)) ?? { clients: {} });
-  else await changer(donnees, f);
+  else
+    await changer(donnees, (d) => {
+      f(d);
+      historiser(d, vente, qui);
+    });
   return touches;
 }
 
+const clientsOu = async (donnees, f) => Object.entries((await lire(donnees))?.clients ?? {}).filter(([, c]) => f(c)).map(([nom]) => nom);
 /** Les clients qui suivent cette formule. */
-export const clientsDe = async (donnees, id) => Object.entries((await lire(donnees))?.clients ?? {}).filter(([, c]) => c.formule === id).map(([nom]) => nom);
+export const clientsDe = (donnees, id) => clientsOu(donnees, (c) => c.formule === id);
+/** Les clients qui ont cette option. */
+export const clientsAvecOption = (donnees, id) => clientsOu(donnees, (c) => c.options?.some((o) => o.id === id));
 
 // ------------------------------------------------------------ essai et lecture seule
 /**
  * Note la fin d'essai et la lecture seule de chaque client : etats = { maison: { essaiFin, lecture: "essai" | "manuel" | null } }.
  * lecture absente = ne pas y toucher. Rend les noms de ceux qui viennent de passer en lecture seule.
  */
-export async function noterEssais(donnees, etats) {
+export async function noterEssais(donnees, etats, vente = RIEN, qui = null) {
   const voulu = (c, e) => ({
     essaiFin: e.essaiFin || undefined,
     lecture: e.lecture === undefined ? c.lecture : !e.lecture ? undefined : c.lecture?.raison === e.lecture ? c.lecture : { raison: e.lecture, depuis: new Date().toISOString() },
@@ -199,6 +316,7 @@ export async function noterEssais(donnees, etats) {
       // undefined : la clé disparaît du fichier.
       Object.assign(c, v);
     }
+    historiser(d, vente, qui);
     return entres;
   });
 }
@@ -209,17 +327,22 @@ export function differences(avant, apres) {
   const [a, b] = [avant?.modules ?? [], apres.modules];
   const limites = [...new Set([...Object.keys(avant?.limites ?? {}), ...Object.keys(apres.limites)])]
     .filter((k) => avant?.limites?.[k] !== apres.limites[k])
-    .map((k) => {
-      const l = LIMITES.get(k);
-      const v = apres.limites[k];
-      return `${l?.nom ?? k} : ${v === undefined ? (l?.type === "case" ? "non" : l?.defaut ? "par défaut" : "sans limite") : v === true ? "oui" : v}`;
-    });
+    .map((k) => texteLimite(k, apres.limites[k]));
+  const options = (c) => (c?.options ?? []).map(nomOption).join(", ");
   return {
     ...(b.some((k) => !a.includes(k)) ? { ajoutes: b.filter((k) => !a.includes(k)).map(nom).join(", ") } : {}),
     ...(a.some((k) => !b.includes(k)) ? { retires: a.filter((k) => !b.includes(k)).map(nom).join(", ") } : {}),
     ...(limites.length ? { limites: limites.join(", ") } : {}),
     ...((avant?.offre ?? null) !== apres.offre ? { offre: apres.offre ?? "à la carte" } : {}),
+    ...(options(avant) !== options(apres) ? { options: options(apres) || "aucune" } : {}),
+    ...((avant?.prixConvenu ?? null) !== (apres.prixConvenu ?? null) ? { prix: apres.prixConvenu == null ? "celui de sa formule" : `${apres.prixConvenu} €` } : {}),
   };
+}
+
+/** « Comptes au plus : 5 ». */
+function texteLimite(k, v) {
+  const l = LIMITES.get(k);
+  return `${l?.nom ?? k} : ${v === undefined ? (l?.type === "case" ? "non" : l?.defaut ? "par défaut" : "sans limite") : v === true ? "oui" : v}`;
 }
 
 // ------------------------------------------------------------ reprise des réglages d'avant
@@ -265,10 +388,10 @@ export function suivre(modules, connus, fiches = FICHES.modules) {
 
 const sansFicheDans = (d, clients) => clients.filter((c) => NOM_RE.test(c.nom) && !(d && Object.hasOwn(d.clients, c.nom)));
 
-/** Reste-t-il une fiche à faire, ou un nouveau module à ranger ? */
+/** Reste-t-il une fiche à faire, un nouveau module à ranger ou un historique à commencer ? */
 export async function aPreparer(donnees, clients) {
   const d = await lire(donnees);
-  return !d || sansFicheDans(d, clients).length > 0 || CLES.some((k) => !d.connus.includes(k)) || Object.values(d.clients).some((c) => c.formule === undefined);
+  return !d || sansFicheDans(d, clients).length > 0 || CLES.some((k) => !d.connus.includes(k)) || Object.values(d.clients).some((c) => c.formule === undefined || !c.historique);
 }
 
 /**
@@ -285,17 +408,18 @@ function ranger(c, connus, formules) {
   const f = formules.find((x) => x.id === c.formule);
   const neufs = CLES.filter((k) => !connus.includes(k));
   if (!f || !neufs.length) return c;
-  const e = ecarts(f, c);
+  const e = ecarts(f, sansSesOptions(c));
   return { ...c, plus: [...(c.plus ?? []), ...e.plus.filter((k) => neufs.includes(k))], moins: [...(c.moins ?? []), ...e.moins.filter((k) => neufs.includes(k))] };
 }
 
 /**
  * Au démarrage du moteur, puis à chaque lecture (si aPreparer) : chaque client a sa fiche, et les
  * nouveaux modules sont rangés. clients : la liste de recipelog-instance ({ nom, mcp, mcpCle }) ;
- * comptes : { nom: max } ; formules : celles de vente.mjs. La première fois, les fiches sont faites avec les anciens réglages, qui
- * restent sur le disque ; ensuite, ils ne sont plus jamais lus.
+ * comptes : { nom: max } ; vente : { offres, options } de vente.mjs. La première fois, les fiches sont
+ * faites avec les anciens réglages, qui restent sur le disque ; ensuite, ils ne sont plus jamais lus.
  */
-export async function preparer(donnees, clients, comptes = {}, formules = []) {
+export async function preparer(donnees, clients, comptes = {}, vente = RIEN) {
+  const formules = vente.offres;
   const d0 = await lire(donnees);
   const [m, r] = d0 ? [{}, {}] : await Promise.all([lireJson(`${dossier(donnees)}/modules.json`, {}), lireJson(`${dossier(donnees)}/reglages.json`, {})]);
   return changer(donnees, (d) => {
@@ -316,10 +440,11 @@ export async function preparer(donnees, clients, comptes = {}, formules = []) {
       nouveaux.push(c.nom);
     }
     for (const [nom, c] of Object.entries(d.clients)) {
-      const f = { ...c, modules: suivre(c.modules, d.connus) };
+      const f = { ...c, modules: suivre(c.modules, d.connus), ...(c.sansOptions ? { sansOptions: { ...c.sansOptions, modules: suivre(c.sansOptions.modules, d.connus) } } : {}) };
       d.clients[nom] = f.formule === undefined ? rattacher(f, formules) : ranger(f, d.connus, formules);
     }
     d.connus = [...new Set([...CLES, ...d.connus])];
+    historiser(d, vente, null);
     return { nouveaux };
   });
 }
@@ -338,15 +463,21 @@ async function lireSites(donnees) {
   return sites;
 }
 
-export async function resume(donnees) {
-  const [d, r, sites] = await Promise.all([lire(donnees), lireJson(`${dossier(donnees)}/reglages.json`, {}), lireSites(donnees)]);
+/** Les nombres par défaut du panel, pour les clients dont la fiche n'en donne pas (page Factures par IA). */
+async function lireDefauts(donnees) {
+  const r = await lireJson(`${dossier(donnees)}/reglages.json`, {});
+  return { lectures: r.defaut ?? 30, facturesAttente: r.factures?.defaut?.attente ?? 30, facturesPages: r.factures?.defaut?.pages ?? 10 };
+}
+
+export async function resume(donnees, vente = RIEN) {
+  const [d, defauts, sites] = await Promise.all([lire(donnees), lireDefauts(donnees), lireSites(donnees)]);
   return {
     fiches: FICHES,
     // Ce que connaît un site pas encore mis à jour, qui n'annonce pas ses modules.
     anciens: ANCIENS,
-    clients: d?.clients ?? {},
+    clients: Object.fromEntries(Object.entries(d?.clients ?? {}).map(([nom, c]) => [nom, { ...c, facture: facture(c, vente) }])),
     sites,
-    defauts: { lectures: r.defaut ?? 30, facturesAttente: r.factures?.defaut?.attente ?? 30, facturesPages: r.factures?.defaut?.pages ?? 10 },
+    defauts,
   };
 }
 
@@ -368,7 +499,7 @@ export async function oublier(donnees, client) {
  * Client revenu d'une archive : il retrouve sa fiche. droits : le contenu de droits.json de l'archive,
  * { fiche } ou, pour une archive d'avant les fiches, { max, modules, ia } et mcp / mcpCle (instance.conf).
  */
-export async function remettre(donnees, client, droits, formules = []) {
+export async function remettre(donnees, client, droits, vente = RIEN, qui = null) {
   const f = droits?.fiche ?? ficheAncienne({
     coupes: droits?.modules?.clients,
     limites: droits?.modules?.limites,
@@ -380,7 +511,15 @@ export async function remettre(donnees, client, droits, formules = []) {
     mcpCle: droits?.mcpCle !== false,
     comptes: droits?.max || null,
   });
-  // Sa formule a pu disparaître ou changer depuis : il garde ce qu'il avait, le reste devient des exceptions.
-  const formule = formules.find((x) => x.id === f.formule) ?? formules.find((x) => f.offre && x.nom === f.offre) ?? null;
-  await regler(donnees, { client, formule: formule?.id ?? null, modules: suivre(nettoyerModules(f.modules), f.connus ?? ANCIENS), limites: nettoyerLimites(f.limites) }, formules);
+  // Sa formule ou ses options ont pu disparaître ou changer depuis : il garde ce qu'il avait, le reste devient des exceptions.
+  const formule = vente.offres.find((x) => x.id === f.formule) ?? vente.offres.find((x) => f.offre && x.nom === f.offre) ?? null;
+  const siennes = nettoyerOptions(f.options, vente.options);
+  const options = siennes.length === (f.options?.length ?? 0) ? siennes : [];
+  const { modules, limites } = options.length ? sansSesOptions(f) : f;
+  await regler(
+    donnees,
+    { client, formule: formule?.id ?? null, modules: suivre(nettoyerModules(modules), f.connus ?? ANCIENS), limites: nettoyerLimites(limites), options, prixConvenu: formule && formule.id === f.formule ? (f.prixConvenu ?? null) : null },
+    vente,
+    { qui, historique: Array.isArray(f.historique) ? f.historique : null },
+  );
 }

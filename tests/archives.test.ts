@@ -87,14 +87,14 @@ describe("archives des clients supprimés", () => {
     const c = "maison-du-pain";
     await droits.preparer(d, []);
     const pro = { id: "pro", nom: "Pro", modules: ["cahiers", "ia"], limites: { recettes: 200 } };
-    await droits.regler(d, { client: c, formule: "pro", modules: ["cahiers", "ia", "fournisseurs", "factures"], limites: { recettes: 200, comptes: 5, lectures: 0 } }, [pro]);
+    await droits.regler(d, { client: c, formule: "pro", modules: ["cahiers", "ia", "fournisseurs", "factures"], limites: { recettes: 200, comptes: 5, lectures: 0 } }, { offres: [pro] });
     await noterDroits(d, c, { fiche: await droits.oublier(d, c) });
     expect(await droits.ficheDe(d, c)).toBeNull();
-    await droits.remettre(d, c, await lireDroits(d, ID), [pro]);
+    await droits.remettre(d, c, await lireDroits(d, ID), { offres: [pro] });
     const eu = { modules: ["cahiers", "fournisseurs", "factures", "ia"], limites: { recettes: 200, comptes: 5, lectures: 0 } };
     expect(await droits.ficheDe(d, c)).toMatchObject({ ...eu, offre: "Pro", plus: ["fournisseurs", "factures"], ajustes: { comptes: 5, lectures: 0 } });
     // Sa formule n'existe plus : il garde ce qu'il avait, à la carte.
-    await droits.remettre(d, c, await lireDroits(d, ID), []);
+    await droits.remettre(d, c, await lireDroits(d, ID), { offres: [], options: [] });
     expect(await droits.ficheDe(d, c)).toMatchObject({ ...eu, formule: null, offre: null });
   });
 

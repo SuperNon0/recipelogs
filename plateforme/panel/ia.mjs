@@ -22,9 +22,13 @@ const PRIX_SORTIE = Number(process.env.IA_PRIX_SORTIE ?? 20);
 
 // IA proposées pour la clé de la plateforme, avec des modèles conseillés et leur prix
 // (dollars par million de jetons lus / écrits, à vérifier chez le fournisseur : modifiables dans le panel).
+// societe et pays : écrits dans les textes légaux (vente.mjs) tant que cette IA est choisie. C'est la société
+// qui signe avec un client européen ; pour Gemini, le nom exact est sur le compte de facturation Google.
 export const IA_PROPOSEES = {
   anthropic: {
     nom: "Claude (Anthropic)",
+    societe: "Anthropic Ireland, Limited",
+    pays: "Irlande et États-Unis",
     ou: "https://platform.claude.com/settings/keys",
     modeles: [
       { id: "claude-haiku-5-5", nom: "Claude Haiku 5.5", note: "le moins cher, rapide", prix: { entree: 0.1, sortie: 0.5 } },
@@ -34,6 +38,8 @@ export const IA_PROPOSEES = {
   },
   gemini: {
     nom: "Gemini (Google)",
+    societe: "Google LLC",
+    pays: "États-Unis",
     ou: "https://aistudio.google.com/apikey",
     modeles: [
       // Les modèles Gemini 2.5 sont en fin de vie chez Google (2026) : Gemini 3.8 Flash est le modèle stable actuel.
@@ -43,6 +49,8 @@ export const IA_PROPOSEES = {
   },
   openai: {
     nom: "ChatGPT (OpenAI)",
+    societe: "OpenAI Ireland Limited",
+    pays: "Irlande et États-Unis",
     ou: "https://platform.openai.com/api-keys",
     modeles: [
       { id: "gpt-5-mini", nom: "GPT-5 mini", note: "pas cher", prix: { entree: 0.25, sortie: 2 } },
@@ -77,6 +85,13 @@ export const cout = (u) => {
 
 // Ce qu'on montre d'une clé : jamais plus que ses 4 derniers caractères.
 const masquer = (c) => `…${c.slice(-4)}`;
+
+/** L'IA que nomment les textes légaux, { societe, pays }, ou null si la plateforme n'en fournit pas. */
+export async function iaLegale(donnees) {
+  const { fournisseur } = (await resume(donnees)).cleInfo;
+  const ia = fournisseur && IA_PROPOSEES[fournisseur];
+  return ia ? { societe: ia.societe, pays: ia.pays } : null;
+}
 
 export async function resume(donnees) {
   const d = dossier(donnees);
@@ -254,7 +269,13 @@ export async function reglerCle(donnees, corps, f = fetch) {
   if (essai.cleAQ) throw new RefusIA("Google refuse cette clé « AQ. » : elle est peut-être coupée au copier-coller, ou l'API Gemini n'est pas activée sur son projet. Recrée une clé sur aistudio.google.com → Get API key et colle-la en entier. Rien n'a été changé.");
   if (essai.refusee) throw new RefusIA(`${NOM_IA[fournisseur]} refuse cette clé (fausse, supprimée ou désactivée). Rien n'a été changé.`);
   if (essai.modeleInconnu) throw new RefusIA(`La clé marche, mais le modèle « ${modele} » n'existe pas chez ${NOM_IA[fournisseur]}. Rien n'a été changé.`);
+  const avant = await iaLegale(donnees);
   await mkdir(d, { recursive: true });
   await ecrireCle(fichier, { fournisseur, modele, cle, ...(prix ? { prix } : {}), depuis: new Date().toISOString() });
-  return { avertissement: essai.ok ? null : `Gardée, mais pas pu l'essayer (${essai.detail}). Fais une lecture de test pour vérifier.` };
+  const { societe } = IA_PROPOSEES[fournisseur];
+  const avertissements = [
+    essai.ok ? "" : `Gardée, mais pas pu l'essayer (${essai.detail}). Fais une lecture de test pour vérifier.`,
+    !avant || avant.societe === societe ? "" : `Tes textes légaux nomment maintenant ${societe}. Ils promettent de prévenir tes clients par e-mail 30 jours avant un nouveau sous-traitant : si tu as déjà des clients, écris-leur (page Maintenance et messages).`,
+  ].filter(Boolean);
+  return { avertissement: avertissements.join(" ") || null };
 }

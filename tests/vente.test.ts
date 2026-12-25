@@ -82,6 +82,29 @@ describe("vente : réglages", () => {
   });
 });
 
+describe("vente : options en plus d'une formule", () => {
+  it("ajoute, change et retire une option, sans rien perdre des formules ni des textes", async () => {
+    const d = mkdtempSync(join(tmpdir(), "vente-"));
+    const cent = { nom: "100 lectures de plus", prix: 9, texte: "", modules: ["ia"], ajoute: { lectures: 100, comptes: 0 } };
+    await vente.enregistrerFormules(d, await vente.avecOption(d, cent));
+    let v = await vente.lire(d);
+    expect(v.options.at(-1)).toEqual({ id: "100-lectures-de-plus", nom: cent.nom, prix: 9, texte: "", visible: false, modules: ["ia"], ajoute: { lectures: 100 } });
+    expect(v.offres).toEqual(vente.FORMULES);
+    await vente.regler(d, { ...v, essai: 14 });
+    v = await vente.lire(d);
+    expect(v.options).toHaveLength(vente.OPTIONS.length + 1);
+    for (const [faux, message] of [
+      [{ nom: "Claude" }, /existe déjà/],
+      [{ modules: [], ajoute: {} }, /ce qu'elle apporte/],
+      [{ ajoute: { mcpCle: true } }, /ne s'ajoute pas/],
+      [{ ajoute: { lectures: -3 } }, /lectures par mois/],
+      [{ prix: null, visible: true }, /prix/],
+      [{ id: "partie" }, /n'existe plus/],
+    ] as [object, RegExp][]) await expect(vente.avecOption(d, { ...cent, ...faux })).rejects.toThrow(message);
+    expect((await vente.retirerOption(d, "claude")).options.map((o: { id: string }) => o.id)).not.toContain("claude");
+  });
+});
+
 describe("vente : pages publiques", () => {
   const recettes = { id: "r", nom: "Solo", prix: 9, texte: "", visible: true, modules: ["recettes", "production", "ventes", "themes"], limites: { recettes: 1500 } };
   const achats = { id: "a", nom: "Achats", prix: 19, texte: "", visible: true, modules: ["fournisseurs", "factures", "commandes", "ia", "utilisateurs"], limites: { comptes: 3, lectures: 30 } };
@@ -99,8 +122,13 @@ describe("vente : pages publiques", () => {
 
   it("donne à la vitrine les formules montrées, une fois publié", () => {
     const v = { ...vente.PAR_DEFAUT, offres: [recettes, { ...achats, visible: false }] };
-    expect(vente.offresPubliques(v)).toEqual({ publie: false, essai: 30, annuel: 2, tva: "franchise", offres: [] });
+    expect(vente.offresPubliques(v)).toEqual({ publie: false, essai: 30, annuel: 2, tva: "franchise", offres: [], options: [] });
     expect(vente.offresPubliques({ ...v, publie: true }).offres).toEqual([{ nom: "Solo", prix: 9, texte: "", points: vente.pointsForts(recettes) }]);
+    // Une option se montre quand elle a un prix et qu'on l'a voulu.
+    const options = [{ ...vente.OPTIONS[0], prix: 8, visible: true }, { ...vente.OPTIONS[1], visible: true }, { ...vente.OPTIONS[2], prix: 4 }];
+    expect(vente.offresPubliques({ ...v, publie: true, options }).options).toEqual([{ nom: "Claude", prix: 8, texte: vente.OPTIONS[0].texte }]);
+    expect(vente.page("tarifs", { ...v, options }, opts)).toContain("<b>Claude</b> : 8 € / mois.");
+    expect(vente.page("tarifs", v, opts)).not.toContain("En plus, avec");
   });
 
   it("affiche « à compléter » et le bandeau brouillon tant que rien n'est rempli", () => {
@@ -124,7 +152,14 @@ describe("vente : pages publiques", () => {
     expect(t).toContain("Sur devis");
     expect(t).toContain("Essai gratuit de 30 jours");
     const s = vente.page("sous-traitance", { ...v, identite: { ...v.identite, sauvegardesExternes: "OVH SAS" } }, opts);
-    expect(s).toContain("Anthropic, PBC");
     expect(s).toContain("OVH SAS");
+  });
+
+  it("nomme l'IA choisie dans le panel dans les textes légaux, ou aucune", () => {
+    const ia = { societe: "OpenAI Ireland Limited", pays: "Irlande et États-Unis" };
+    for (const nom of ["cgv", "confidentialite", "sous-traitance"]) {
+      expect(vente.page(nom, { ...vente.PAR_DEFAUT, ia }, opts)).toContain(ia.societe);
+      expect(vente.page(nom, vente.PAR_DEFAUT, opts)).not.toMatch(/OpenAI|Anthropic|undefined/);
+    }
   });
 });

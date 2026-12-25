@@ -107,9 +107,11 @@ Google ne crée jamais de compte : il ne sert qu'aux personnes déjà invitées 
 - **Nouveau client** : nom, responsable (il reçoit son invitation), jours d'essai, formule,
   nombre de comptes, pack de départ (vide, dossiers et catégories, recettes d'exemple), version ;
 - par client : **Ouvrir** (tu entres comme administrateur caché), **Équipe** (inviter,
-  renvoyer, retirer), **Modules** (sa formule et ses exceptions), **Essai**, **Mettre à jour**,
+  renvoyer, retirer), **Modules** (sa formule, ses options, ses exceptions, ce qu'il doit par mois et
+  l'historique de tout ça), **Essai**, **Mettre à jour**,
   **Lecture seule**, **Pause** / **Réactiver**, **Supprimer** (en tapant son nom ; une archive est gardée) ;
-- **Formules** : ce que comprend chacune, son prix, et les clients qui la suivent ;
+- **Formules** : ce que comprend chacune, son prix, et les clients qui la suivent ; les **options**
+  à payer en plus ; et le tableau « Qui a quoi, par mois » ;
 - **Clients supprimés** (en bas de la page Clients) : les archives, la date où chacune
   s'efface, **Restaurer** (le client revient avec ses données et ses droits), **Garder 30
   jours de plus**, **Effacer**, et la durée de garde (6 mois au départ) ;
@@ -256,6 +258,13 @@ lectures par IA et l'accès de Claude. Son site suit en une minute, sans redéma
 - Les formules marquées « sur la page Tarifs » sont celles de **recipelog.cc/tarifs** et de la vitrine
   (`/_plateforme/offres.json`) : un prix se change à un seul endroit. Les autres servent en interne :
   « Complet » pour les clients d'avant les formules, « Essai » pour les essais gratuits.
+- Une **option** (page Formules) se paie en plus de n'importe quelle formule : Claude, 50 lectures IA, un
+  compte… Elle ouvre des modules et ajoute des nombres à ceux du client. Elle reste quand il change de
+  formule. Sans prix, elle marche mais n'est ni comptée, ni montrée aux visiteurs.
+- **Ce qu'il doit par mois** : le prix de sa formule, ou son « prix convenu », plus ses options. Un essai,
+  un client en pause ou en lecture seule ne compte pas dans le total. Le panel compte, il ne facture pas.
+- **L'historique** (bas de l'onglet Modules) gagne une ligne dès que sa formule, ses options, ses
+  exceptions ou son prix changent, avec la date et qui l'a fait. Il part dans l'archive du client.
 
 Fichiers, dans `/srv/recipelog/ia/` : `droits.json` (les fiches, écrites par le moteur, lues par la
 passerelle), `sites/<client>.json` (ce que chaque site annonce), `reglages.json` (nombres par
@@ -273,7 +282,9 @@ partie **Vente : tarifs et textes légaux** → **Modifier** :
 - l'essai gratuit et les mois offerts à l'année ;
 - la date d'entrée en vigueur et la case **Publier**.
 
-Les prix viennent de la page **Formules** (nom, prix par mois ou « sur devis », modules et limites).
+Les prix viennent de la page **Formules** (nom, prix par mois ou « sur devis », modules et limites, options).
+Le nom et le pays du **fournisseur d'IA** suivent ton choix de la page **Factures par IA** ; sans IA, les
+textes n'en parlent pas. Si tu en changes, le panel te rappelle de prévenir tes clients 30 jours avant.
 Au départ : **prix d'exemple** (29 €, 59 €, sur devis), à changer quand tu auras décidé.
 
 Tout est facultatif : un champ vide s'affiche « à compléter ». Tant que « Publier » n'est pas
@@ -367,6 +378,7 @@ prix, vente).
 
 | Date | Lot | Ce qui a été fait | Ce qu'il te reste à faire |
 |---|---|---|---|
+| 2026-12-25 | Modules, options et suivi | Cinquième et dernier lot de « RecipeLog en modules », côté plateforme. **Options** à payer en plus d'une formule (Claude, 50 lectures IA, un compte), que tu peux changer ou compléter ; elles s'ajoutent dans la fiche du client. Le panel additionne **ce que chaque client doit par mois**, avec un « prix convenu » si tu lui en as fait un. Tableau **« Qui a quoi, par mois »** en bas de la page Formules : clients, essais et montant par formule et par option, puis client par client. **Historique** de chaque client : quelle formule, quelles options, quel prix, de quand à quand. Changer un prix montre d'abord qui paiera combien. Les **textes légaux** nomment tout seuls le fournisseur d'IA choisi, avec son pays. Essayé avec le vrai panel et le vrai moteur (Docker et Authentik imités), pas sur ta machine. | Mettre la plateforme à jour. Page **Formules** : fixer le prix des trois options et cocher « Montrer » si tu veux les vendre ; mettre 0 en « prix convenu » pour ton propre site. |
 | 2026-12-25 | Modules, les formules | Quatrième lot de « RecipeLog en modules », côté plateforme. Nouvelle page **Formules** : ce que comprend chacune, son prix, si elle est montrée sur la page Tarifs, et quels clients la suivent. **Chaque client suit une formule**, avec ses exceptions (« Essentiel, plus Commandes, comptes : 5 ») ; changer la formule change tous ses clients, après un aperçu de qui gagne ou perd quoi. Tes clients d'aujourd'hui gardent tout : ils suivent la formule du même nom que leur offre, sinon « Complet », cachée des tarifs. La formule se choisit à la création, avec un **pack de départ** (dossiers et catégories, recettes d'exemple) ; les essais ont la leur (« Essai »). **Fin d'essai en douceur** : lecture et export au lieu du site fermé, et le même mode à la main pour un client qui ne paie plus. « Illimité », « Par défaut » et « Aucun » sont écrits en toutes lettres. La page Tarifs est écrite à partir des modules, avec un tableau pour comparer, et la vitrine peut lire les mêmes formules. L'exemple « Essentiel », s'il n'avait jamais été retouché, ne comprend plus Mercuriales, Commandes, Produits vendus, Thèmes PDF ni Rôles. Essayé avec le vrai panel et le vrai moteur (Docker et Authentik imités), pas sur ta machine. | Mettre la plateforme à jour, puis tes clients (la lecture seule demande la V3.2). Regarder la page **Formules** : contenu et prix sont des exemples à changer avant de publier tes tarifs. |
 | 2026-12-25 | Modules, les recettes en option | Troisième lot de « RecipeLog en modules », côté plateforme. L'onglet Modules et les offres de Tarifs passent à **19 modules** : Recettes, Variantes, Mode labo, Historique et Coût de revient s'ajoutent. Sans Recettes, tout ce qui en part se grise avec la raison, et il reste une offre « achats » qui tient debout (Fournisseurs, Factures, Mercuriales, Commandes). Chaque client et chaque offre gardent ce qu'ils avaient : Recettes, Variantes, Labo et Historique sont cochés partout, Coût de revient chez ceux qui avaient Fournisseurs, client revenu d'une archive compris. Tant qu'un client n'est pas à jour, les modules que sa version ne connaît pas sont marqués « pas encore dans sa version ». La page Tarifs ne parle de recettes que si l'offre les comprend. Essayé avec le vrai panel et le vrai moteur (Docker et Authentik imités), pas sur ta machine. | Mettre la plateforme à jour, puis tes clients. Rien à régler : tout est coché comme avant. |
 | 2026-12-25 | Modules, une fiche par client | Deuxième lot de « RecipeLog en modules », côté plateforme. **Une seule fiche de droits par client** : modules, limites, nombre de comptes, lectures par IA et accès de Claude étaient réglés à quatre endroits, ils sont maintenant dans l'onglet Modules et enregistrés d'un seul coup (tout passe, ou rien ne change). « Lecture par IA » et « Claude » deviennent des modules comme les autres : le réglage « Analyse des documents » disparaît, et changer l'accès de Claude ne redémarre plus le site. La fiche note ce qui est **compris** : un nouveau module reste éteint tant qu'il n'est dans aucune offre, et l'accueil prévient. Un module à qui il en manque un autre est grisé avec la raison. Chaque site annonce sa version et ses modules : le panel grise ce qu'il ne connaît pas encore. Les offres de Tarifs se remplissent avec les mêmes cases. Le journal dit ce qui a changé (« + Cahiers, − Claude »). Au premier démarrage, les réglages de chaque client sont repris tels quels ; les anciens fichiers restent sur le disque. Essayé avec le vrai panel, la vraie passerelle et un vrai site branchés ensemble (Docker et Authentik imités), pas sur ta machine. | Rien de spécial : mettre la plateforme à jour, puis chaque client quand tu veux (dans l'ordre que tu veux). Ensuite, regarder l'onglet Modules de tes deux clients : tout doit y être coché comme avant. |

@@ -433,13 +433,16 @@ et ta situation **TVA** (franchise ou pas).
 
 ### ☐ H2. Les mettre dans le panel et choisir tes prix (10 min)
 Panel → **Tarifs et textes légaux** → **Modifier**, puis panel → **Formules** : ce que comprend
-chacune et son prix (29 €, 59 € et sur devis sont des exemples). Ouvre chaque page avec les liens au bas de cette partie.
+chacune et son prix (29 €, 59 € et sur devis sont des exemples). Plus bas, fixe le prix des trois
+**options** (Claude, 50 lectures IA, un compte) et coche « Montrer » pour celles que tu veux vendre. Pour
+ton propre site, mets 0 dans « Prix convenu » (sa fiche, onglet Modules). Ouvre chaque page avec les liens au bas de cette partie.
 
 ### ☐ H3. Faire relire, puis publier
 1. Fais relire les CGV, la politique de confidentialité et l'accord de sous-traitance
    (expert-comptable, avocat, ou le service juridique de ta CCI ou de ta banque).
-2. Dans tes comptes **Cloudflare** et **Anthropic**, accepte leur accord de traitement des
-   données (DPA), et garde-en une copie.
+2. Dans tes comptes **Cloudflare** et **du fournisseur d'IA** (Anthropic, OpenAI ou Google), accepte
+   leur accord de traitement des données (DPA), et garde-en une copie. Vérifie que la société écrite
+   dans tes textes est bien celle de ton contrat, surtout avec Google : je n'ai pas pu le confirmer.
 3. Coche **Publier** et mets la date du jour dans « En vigueur au ».
 
 ### ☐ H4. À garder pour toi

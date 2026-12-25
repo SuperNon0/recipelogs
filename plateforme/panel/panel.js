@@ -979,7 +979,7 @@ function ongletResume(c, z) {
     ["Places", places(c), c.connexion !== "authentik" ? "connexion par Cloudflare" : plein ? "complet" : c.places?.max ? `${c.places.max - c.places.membres} de libre${c.places.max - c.places.membres > 1 ? "s" : ""}` : "pas de limite"],
     ["Version", `${e(c.version ?? "—")} <span class="canal">${e(nomCanal(c.canal))}</span>`, c.versionBloquee ? "dernière mise à jour ratée" : majDispo(c) > 0 ? `nouvelle version : ${c.maj.enRetard} changement${c.maj.enRetard > 1 ? "s" : ""}` : majDispo(c) === 0 && !c.suspendu ? "à jour" : "version installée"],
     ["Sauvegarde", s ? e(dateSauv(s.id).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) : "aucune", sv === "test" ? "test de restauration raté" : c.sauvegarde?.test ? `testée le ${dateFr(c.sauvegarde.test.date)}` : "pas encore testée"],
-    ["Formule", formule(c), exceptionsDe(c.nom) || (c.essaiFin ? `essai jusqu'au ${dateFr(c.essaiFin)}` : `client depuis le ${dateFr(c.creeLe)}`)],
+    ["Formule", formule(c), [enPlusDe(c.nom), exceptionsDe(c.nom), c.essaiFin ? `essai jusqu'au ${dateFr(c.essaiFin)}` : montantDe(c) || `client depuis le ${dateFr(c.creeLe)}`].filter(Boolean).join(" · ")],
     ["Lectures IA", lim === null ? "—" : lim === 0 ? "coupées" : `${u} / ${lim}`, "ce mois-ci"],
     ["Claude", c.mcp ? "compris" : "pas compris", c.mcp ? (c.mcpCle === false ? "connexion par compte seulement" : "compte ou clé secrète") : "réglable dans Modules"],
     ["Disponibilité", SANTE ? pct(SANTE.disponibilite?.[`client:${c.nom}`] ?? 100) : "—", "sur 30 jours"],
@@ -1130,6 +1130,8 @@ const NOMS_ACTIONS = {
   "lecture-fin": "a rendu la modification à",
   formule: "a changé la formule",
   "formule-retiree": "a retiré la formule",
+  option: "a changé l'option",
+  "option-retiree": "a retiré l'option",
   sauvegarder: "a sauvegardé",
   restaurer: "a restauré",
   "tester-sauvegarde": "a testé la sauvegarde de",
@@ -1166,7 +1168,7 @@ const NOMS_ACTIONS = {
 };
 let JOURNAL = [];
 const resumeDroitsJournal = (d) => {
-  const t = [d.suit ? `suit ${d.suit}` : "", d.offre ? `formule : ${d.offre}` : "", d.ajoutes ? `+ ${d.ajoutes}` : "", d.retires ? `− ${d.retires}` : "", d.limites ?? ""].filter(Boolean).join(" ; ");
+  const t = [d.suit ? `suit ${d.suit}` : "", d.offre ? `formule : ${d.offre}` : "", d.ajoutes ? `+ ${d.ajoutes}` : "", d.retires ? `− ${d.retires}` : "", d.limites ?? "", d.options ? `options : ${d.options}` : "", d.prix ? `prix : ${d.prix}` : ""].filter(Boolean).join(" ; ");
   return t ? ` (${e(t)})` : "";
 };
 function afficherJournal() {
@@ -1585,7 +1587,7 @@ function manque(modules, cle) {
 /** Nouveaux modules qui ne sont ni dans une formule, ni chez un client. */
 function modulesARanger() {
   if (!DROITS || !VENTE || !CLIENTS.length) return [];
-  const ranges = new Set([...VENTE.offres, ...Object.values(DROITS.clients)].flatMap((x) => x.modules));
+  const ranges = new Set([...VENTE.offres, ...VENTE.options, ...Object.values(DROITS.clients)].flatMap((x) => x.modules));
   return DROITS.fiches.modules.filter((m) => !ranges.has(m.cle));
 }
 
@@ -1614,7 +1616,64 @@ function texteExceptions(f, { modules, limites }) {
 function exceptionsDe(nom) {
   const fiche = DROITS?.clients[nom];
   const f = fiche?.formule && formuleDe(fiche.formule);
-  return f ? texteExceptions(f, fiche) : "";
+  return f ? texteExceptions(f, sansOptions(fiche)) : "";
+}
+
+// ------------------------------------------------------------ options et montant du mois
+/** Ce que le client a sans ses options : ce que montrent les cases de l'onglet Modules. */
+const sansOptions = (fiche) => fiche.sansOptions ?? { modules: fiche.modules, limites: fiche.limites };
+const nomOption = (o) => (o.nb > 1 ? `${o.nb} × ${o.nom}` : o.nom);
+/** « avec Claude, 2 × Un compte de plus » ; "" = aucune option. */
+const enPlusDe = (nom) => {
+  const l = DROITS?.clients[nom]?.options ?? [];
+  return l.length ? `avec ${l.map(nomOption).join(", ")}` : "";
+};
+/** « 37 € / mois », en disant ce qui n'a pas de prix. */
+function montant(total, manque) {
+  if (!manque.length) return euros(total);
+  return total ? `${euros(total)}, sans compter ${manque.join(" ni ")} (sans prix)` : "prix à fixer";
+}
+/** Ce que doit ce client chaque mois ; "" pendant un essai, en pause, en lecture seule ou pour la démo. */
+function montantDe(c) {
+  const f = DROITS?.clients[c.nom]?.facture;
+  return f?.etat === "client" && !c.demo && !c.suspendu ? montant(f.total, f.manque) : "";
+}
+const unites = (n, unite) => `+ ${n.toLocaleString("fr-FR")} ${n > 1 ? unite : unite.replace(/s$/, "")}`;
+/** Ce qu'apporte une option : « ouvre Claude, + 50 lectures ». */
+const apporte = (o) =>
+  [
+    ...(o.modules.length ? [`ouvre ${o.modules.map((k) => ficheModule(k)?.nom ?? k).join(", ")}`] : []),
+    ...Object.entries(o.ajoute).map(([k, n]) => unites(n, toutesLimites().find((l) => l.cle === k)?.unite ?? k)),
+  ].join(", ");
+
+/** Une ligne par option : une case, ou un nombre pour celles qui s'ajoutent plusieurs fois. */
+const lignesOptions = (siennes) =>
+  VENTE.options
+    .map((o) => {
+      const nb = siennes.find((x) => x.id === o.id)?.nb ?? 0;
+      const texte = `<span><b>${e(o.nom)}</b><small>${o.prix == null ? "prix à fixer" : e(euros(o.prix))} · ${e(apporte(o))}</small></span>`;
+      return Object.keys(o.ajoute).length
+        ? `<label class="option-ligne">${texte}<input type="number" min="0" max="99" step="1" value="${nb}" data-option="${e(o.id)}" aria-label="${e(o.nom)}, combien"></label>`
+        : `<label class="option-ligne">${texte}<input type="checkbox" data-option="${e(o.id)}" ${nb ? "checked" : ""}></label>`;
+    })
+    .join("");
+const lireOptions = (racine) =>
+  [...racine.querySelectorAll("[data-option]")]
+    .map((i) => ({ id: i.dataset.option, nb: i.type === "checkbox" ? Number(i.checked) : Math.min(99, Math.max(0, Math.trunc(Number(i.value)) || 0)) }))
+    .filter((o) => o.nb);
+
+/** L'historique d'un client, le plus récent en premier. */
+function historique(fiche) {
+  const l = fiche.historique ?? [];
+  const ligne = (h, i) => {
+    const [debut, jusque] = [dateFr(h.depuis), l[i + 1] && dateFr(l[i + 1].depuis)];
+    const quand = !jusque ? `Depuis le ${debut}` : jusque === debut ? `Le ${debut}` : `Du ${debut} au ${jusque}`;
+    const quoi = `${[h.offre ?? "À la carte", ...h.options].join(" + ")}${h.exceptions ? `, ${h.exceptions}` : ""}`;
+    const prix = h.etat === "essai" ? "essai gratuit" : `${montant(h.mois, h.manque)}${h.etat === "lecture" ? ", en lecture seule" : ""}`;
+    return `<li><b>${e(quand)}</b><span>${e(quoi)}</span><small>${e(prix)}${h.qui ? ` · changé par ${e(h.qui)}` : ""}</small></li>`;
+  };
+  const lignes = l.map(ligne).reverse();
+  return `<ul class="histo">${lignes.slice(0, 6).join("")}</ul>${lignes.length > 6 ? `<details class="histo-suite"><summary>Voir les ${lignes.length - 6} plus anciennes</summary><ul class="histo">${lignes.slice(6).join("")}</ul></details>` : ""}`;
 }
 
 /** Ce que comprend une formule, en une ligne. */
@@ -1672,16 +1731,19 @@ const nombreOublie = ({ limites }) => toutesLimites().find((l) => l.type !== "ca
 
 /**
  * Branche les flèches, les nombres et le grisé des modules à qui il manque quelque chose. suite : appelé
- * à chaque changement avec ce que disent les cases ; formule() : pour marquer les exceptions. Rend de quoi tout refaire.
+ * à chaque changement avec ce que disent les cases ; formule() : pour marquer les exceptions ; enPlus() : les
+ * modules donnés par ses options. Rend de quoi tout refaire.
  */
-function brancherArbre(racine, suite = null, formule = () => null) {
+function brancherArbre(racine, suite = null, formule = () => null, enPlus = () => []) {
   const refaire = () => {
     const lu = lireArbre(racine);
     const f = formule();
+    const donnes = enPlus();
+    const tous = [...lu.modules, ...donnes];
     for (const d of racine.querySelectorAll("[data-ligne]")) {
       const cle = d.dataset.ligne;
       if (!d.classList.contains("inconnu")) {
-        const quoi = manque(lu.modules, cle);
+        const quoi = manque(tous, cle);
         const note = d.querySelector(".module-note");
         d.classList.toggle("eteint", Boolean(quoi));
         note.hidden = !quoi;
@@ -1689,9 +1751,10 @@ function brancherArbre(racine, suite = null, formule = () => null) {
       }
       const x = d.querySelector(".exception");
       const [la, prevu] = [lu.modules.includes(cle), f?.modules.includes(cle)];
-      x.hidden = !f || la === prevu;
-      x.textContent = la ? "en plus" : "retiré";
-      x.className = `etiquette petite exception ${la ? "acc" : "pause"}`;
+      const parOption = !la && donnes.includes(cle);
+      x.hidden = !parOption && (!f || la === prevu);
+      x.textContent = parOption ? "par une option" : la ? "en plus" : "retiré";
+      x.className = `etiquette petite exception ${parOption ? "ok" : la ? "acc" : "pause"}`;
     }
     for (const i of racine.querySelectorAll("select[data-limite]")) i.nextElementSibling.hidden = i.value !== "n";
     suite?.(lu);
@@ -1754,35 +1817,57 @@ function ongletModules(c, z) {
         <select id="mo-formule" aria-label="Sa formule">${optionsFormules(f.formule ?? "")}</select>
         <button class="btn petit" type="button" id="mo-revenir" hidden>Retirer ses exceptions</button></div>
       <p class="texte-aide" id="mo-a-formule">Il reçoit ce que comprend sa formule (composée dans la page <a href="#formules">Formules</a>) : si tu la changes, il suit. Ce que tu coches ou décoches ici en plus est une <b>exception</b>, pour lui seul ; elle reste quand la formule change. Choisir une autre formule remet les cases comme elle. <b>À la carte</b> : il ne suit aucune formule, tu règles tout ici. Rien ne change chez lui avant « Enregistrer ».</p>
+      ${VENTE.options.length ? `<div class="aide-ligne"><b>En plus de sa formule</b> <button class="aide" type="button" data-aide="mo-a-options" aria-label="Aide sur les options">?</button></div>
+      <p class="texte-aide" id="mo-a-options">Les options se paient en plus, chacune avec son prix (page <a href="#formules">Formules</a>). Leurs lectures et leurs comptes s'ajoutent à ceux de sa formule. Elles restent quand il change de formule.</p>
+      <div class="options-client">${lignesOptions(f.options ?? [])}</div>` : ""}
+      <div class="champ"><label for="mo-prix">Prix convenu pour sa formule ${aide("mo-a-prix", "Vide : le prix de sa formule. Un nombre : le prix que tu as négocié avec lui, options non comprises. Il ne bouge pas si le prix de la formule change, et s'efface s'il change de formule. Écris 0 pour un site gratuit, comme le tien. Sert au calcul de ce qu'il doit et à son historique.")}
+        <div class="suffixe"><input id="mo-prix" type="number" min="0" step="0.01" value="${f.prixConvenu ?? ""}"><span>€ / mois</span></div></div>
       <div class="formule-client" id="mo-resume" aria-live="polite"></div>
       <div class="aide-ligne"><b>Ce que ${e(c.nom)} peut utiliser</b> <button class="aide" type="button" data-aide="mo-a-tout" aria-label="Aide sur les modules">?</button>
         <span class="droite"><button class="btn petit" type="button" data-m-tout="1">Tout activer</button> <button class="btn petit" type="button" data-m-tout="0">Tout couper</button></span></div>
       <p class="texte-aide" id="mo-a-tout">Coché = compris dans son RecipeLog. Un module décoché disparaît de ses menus, une page « Mon offre » lui explique pourquoi s'il suit un vieux lien, et Claude ne s'en sert plus. <b>Ses données ne sont jamais effacées</b> : en le recochant, tout revient. Un module grisé a besoin d'un autre, qui est éteint ; il garde sa case et revient avec lui. La flèche ▸ ouvre les réglages d'une ligne (limites, comptes, lectures…). Tout est enregistré d'un coup et arrive sur son site en une minute environ, sans le redémarrer.</p>
-      ${arbreModules("mo", f, site)}
+      ${arbreModules("mo", sansOptions(f), site)}
       <p class="erreur" id="m-erreur"></p>
       <div class="pied"><button class="btn principal" type="submit">Enregistrer</button></div>
-    </form>`;
+    </form>
+    <div class="tete-page"><h2>Historique</h2><button class="aide" type="button" data-aide="mo-a-histo" aria-label="Aide sur l'historique">?</button></div>
+    <p class="texte-aide" id="mo-a-histo">Une ligne à chaque changement de sa formule, de ses options, de ses exceptions ou de ce qu'il doit, avec les dates. Rien ne s'efface : utile pour facturer, ou s'il n'est pas d'accord.</p>
+    ${historique(f)}`;
   const form = $("#f-modules");
   const racine = form.querySelector(".arbre-modules");
   const choisie = () => formuleDe($("#mo-formule").value);
   const noms = (l) => l.map((k) => ficheModule(k)?.nom ?? k).join(", ");
+  const optionDe = (id) => VENTE.options.find((o) => o.id === id);
+  const donnes = () => lireOptions(form).flatMap((o) => optionDe(o.id).modules);
+  const prixConvenu = () => ($("#mo-prix").value === "" ? null : Number($("#mo-prix").value));
   const refaire = brancherArbre(
     racine,
     (lu) => {
       const o = choisie();
       const x = o ? texteExceptions(o, lu) : "";
-      const gagne = lu.modules.filter((k) => !f.modules.includes(k));
-      const perd = f.modules.filter((k) => !lu.modules.includes(k));
+      const siennes = lireOptions(form).map((s) => ({ ...optionDe(s.id), nb: s.nb }));
+      const apres = [...new Set([...lu.modules, ...donnes()])];
+      const gagne = apres.filter((k) => !f.modules.includes(k));
+      const perd = f.modules.filter((k) => !apres.includes(k));
+      const lignes = [{ nom: o?.nom ?? "À la carte", prix: prixConvenu() ?? o?.prix ?? null, nb: 1 }, ...siennes];
+      const doit = montant(Math.round(lignes.reduce((s, x) => s + (x.prix ?? 0) * x.nb, 0) * 100) / 100, lignes.filter((x) => x.prix == null).map((x) => x.nom));
+      $("#mo-prix").placeholder = o?.prix == null ? "à fixer" : `${o.prix.toLocaleString("fr-FR")}, comme sa formule`;
       $("#mo-revenir").hidden = !x;
       $("#mo-resume").innerHTML = `<p>${o ? `<b>${e(o.nom)}</b>${x ? `, ${e(x)}` : ", sans exception"}` : "<b>À la carte</b> : il ne suit aucune formule"}</p>
+        ${siennes.length ? `<p>Avec ${e(siennes.map(nomOption).join(", "))}</p>` : ""}
+        <p>${f.facture.etat === "essai" ? "Après son essai, il devra" : "Il doit"} : <b>${e(doit)}</b></p>
         ${gagne.length || perd.length ? `<p class="sub">En enregistrant, ${e(c.nom)}${gagne.length ? ` gagne ${e(noms(gagne))}` : ""}${gagne.length && perd.length ? " et" : ""}${perd.length ? ` perd ${e(noms(perd))} (rien n'est effacé)` : ""}.</p>` : ""}`;
     },
     choisie,
+    donnes,
   );
+  form.addEventListener("input", (ev) => ev.target.matches("[data-option], #mo-prix") && refaire());
   const suivre = () => {
     if (choisie()) remplirArbre(racine, choisie());
     refaire();
   };
+  // Le prix convenu valait pour l'autre formule.
+  $("#mo-formule").addEventListener("change", () => ($("#mo-prix").value = $("#mo-formule").value === (f.formule ?? "") ? (f.prixConvenu ?? "") : ""));
   form.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-m-tout]");
     if (!b) return;
@@ -1797,9 +1882,14 @@ function ongletModules(c, z) {
     const formule = $("#mo-formule").value || null;
     if (nombreOublie(lu)) return ($("#m-erreur").textContent = `${nombreOublie(lu)} : écris un nombre, ou choisis autre chose.`);
     const pareil = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
-    if (formule === (f.formule ?? null) && lu.modules.join() === f.modules.join() && pareil(lu.limites, f.limites)) return ($("#m-erreur").textContent = "Rien n'a changé.");
+    const options = lireOptions(form);
+    const prix = prixConvenu();
+    if (prix != null && !(prix >= 0 && prix <= 100000)) return ($("#m-erreur").textContent = "Prix convenu : un nombre d'euros, ou rien.");
+    const avant = sansOptions(f);
+    const memesOptions = JSON.stringify(options) === JSON.stringify((f.options ?? []).map(({ id, nb }) => ({ id, nb })));
+    if (formule === (f.formule ?? null) && lu.modules.join() === avant.modules.join() && pareil(lu.limites, avant.limites) && memesOptions && prix === (f.prixConvenu ?? null)) return ($("#m-erreur").textContent = "Rien n'a changé.");
     await executer(`Modules de ${c.nom}`, async () => {
-      const r = await api("POST", "/droits", { client: c.nom, formule, ...lu });
+      const r = await api("POST", "/droits", { client: c.nom, formule, ...lu, options, prixConvenu: prix });
       return r.fiches ? { ok: true, sortie: "Enregistré. Son site suit dans la minute." } : { ok: false, sortie: r.message ?? "Rien n'a été changé." };
     });
   });
@@ -2643,6 +2733,151 @@ function afficherFormules() {
       <p class="sub">${suivie(clientsDeFormule(o.id))}</p></article>`,
     )
     .join("")}${libres.length ? `<p class="sub">À la carte, sans formule : ${libres.map((n) => `<a href="#client/${e(n)}/modules">${e(n)}</a>`).join(", ")}.</p>` : ""}`;
+  $("#options").innerHTML =
+    VENTE.options
+      .map(
+        (o) => `<article class="formule"><div class="formule-t"><h3>${e(o.nom)}</h3><b class="prix">${o.prix == null ? "prix à fixer" : e(euros(o.prix))}</b>
+      <span class="etiquette ${o.visible ? "ok" : ""}">${o.visible ? "sur la page Tarifs" : "cachée"}</span>
+      <span class="droite"><button class="btn petit" type="button" data-op="${e(o.id)}">Modifier</button></span></div>
+      ${o.texte ? `<p>${e(o.texte)}</p>` : ""}<p class="sub">${e(apporte(o).replace(/^./, (x) => x.toUpperCase()))}.</p>
+      <p class="sub">${suivie(clientsAvecOption(o.id))}</p></article>`,
+      )
+      .join("") || `<p class="sub">Aucune option.</p>`;
+  afficherQuiAQuoi();
+}
+const clientsAvecOption = (id) => CLIENTS.filter((c) => DROITS.clients[c.nom]?.options?.some((o) => o.id === id)).map((c) => c.nom);
+
+/** Combien de clients par formule et par option, ce que ça fait par mois, puis chaque client. */
+function afficherQuiAQuoi() {
+  const vrais = CLIENTS.filter((c) => !c.demo && DROITS.clients[c.nom]);
+  if (!vrais.length) return void ($("#qui-a-quoi").innerHTML = `<div class="vide">Aucun client pour l'instant.</div>`);
+  const fiche = (c) => DROITS.clients[c.nom];
+  const paie = (c) => fiche(c).facture.etat === "client" && !c.suspendu;
+  const payants = vrais.filter(paie);
+  const essais = vrais.filter((c) => fiche(c).facture.etat === "essai" && !c.suspendu);
+  const arretes = vrais.filter((c) => !paie(c) && !essais.includes(c));
+  const total = Math.round(payants.reduce((s, c) => s + fiche(c).facture.total, 0) * 100) / 100;
+  const sansPrix = payants.filter((c) => fiche(c).facture.manque.length);
+  const s = (n) => (n > 1 ? "s" : "");
+  const parMois = (n) => e(euros(Math.round(n * 100) / 100).replace(" / mois", ""));
+  const rang = (nom, clients, prix, sous = "") => {
+    const p = clients.filter(paie);
+    const somme = p.reduce((t, c) => t + (prix(c) ?? 0), 0);
+    return `<tr><th>${e(nom)}${sous}</th><td>${p.length || "–"}</td><td>${clients.filter((c) => essais.includes(c)).length || "–"}</td><td>${p.length ? (p.some((c) => prix(c) == null) && !somme ? "à fixer" : parMois(somme)) : "–"}</td></tr>`;
+  };
+  const formules = [...VENTE.offres, { id: null, nom: "À la carte", prix: null }]
+    .map((o) => [o, vrais.filter((c) => (fiche(c).formule ?? null) === o.id)])
+    .filter(([, l]) => l.length)
+    .map(([o, l]) => rang(o.nom, l, (c) => fiche(c).prixConvenu ?? o.prix));
+  const nbDe = (c, id) => fiche(c).options?.find((x) => x.id === id)?.nb ?? 0;
+  const options = VENTE.options
+    .map((o) => [o, vrais.filter((c) => nbDe(c, o.id))])
+    .filter(([, l]) => l.length)
+    .map(([o, l]) => rang(o.nom, l, (c) => (o.prix == null ? null : o.prix * nbDe(c, o.id)), `<small>option</small>`));
+  const etat = (c) => (c.suspendu ? "en pause" : fiche(c).facture.etat === "lecture" ? "lecture seule" : fiche(c).facture.etat === "essai" ? `essai jusqu'au ${dateFr(c.essaiFin)}` : "");
+  $("#qui-a-quoi").innerHTML = `<div class="kv">
+      <div><span class="lbl-mono">Par mois</span><b>${parMois(total)}</b><small>${sansPrix.length ? `sans compter ${e(sansPrix.map((c) => c.nom).join(", "))} : prix à fixer` : `${payants.length} client${s(payants.length)}`}</small></div>
+      <div><span class="lbl-mono">Clients</span><b>${payants.length}</b><small>qui paient</small></div>
+      <div><span class="lbl-mono">Essais</span><b>${essais.length}</b><small>en cours</small></div>
+      <div><span class="lbl-mono">Arrêtés</span><b>${arretes.length}</b><small>pause ou lecture seule, pas comptés</small></div></div>
+    <div class="tableau-sante"><table><thead><tr><th>Formule</th><th>Clients</th><th>Essais</th><th>Par mois</th></tr></thead><tbody>${formules.join("")}${options.join("")}</tbody>
+      <tfoot><tr><td>Total</td><td>${payants.length}</td><td>${essais.length || "–"}</td><td>${parMois(total)}</td></tr></tfoot></table></div>
+    <div class="tableau-sante qui"><table><thead><tr><th>Client</th><th>Ce qu'il a</th><th>Par mois</th></tr></thead><tbody>${vrais
+      .map((c) => {
+        const f = fiche(c);
+        const details = [enPlusDe(c.nom), exceptionsDe(c.nom)].filter(Boolean).join(" · ");
+        return `<tr><th><a href="#client/${e(c.nom)}/modules">${e(c.nom)}</a>${etat(c) ? `<small>${e(etat(c))}</small>` : ""}</th><td>${e(f.offre ?? "À la carte")}${details ? `<small>${e(details)}</small>` : ""}</td><td>${montantDe(c) ? (f.facture.total || !f.facture.manque.length ? parMois(f.facture.total) : "à fixer") : "–"}${f.facture.total && f.facture.manque.length && montantDe(c) ? `<small>+ à fixer</small>` : ""}${f.prixConvenu != null ? `<small>prix convenu</small>` : ""}</td></tr>`;
+      })
+      .join("")}</tbody></table></div>`;
+}
+$("#option-nouvelle").addEventListener("click", () => VENTE && DROITS && fenetreOption(null));
+$("#options").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-op]");
+  if (b) fenetreOption(b.dataset.op);
+});
+
+/**
+ * Enregistre une formule ou une option. Si des clients la suivent, on montre d'abord qui gagne ou perd quoi,
+ * et qui paiera un autre prix. zone : là où l'aperçu s'affiche, à la place du formulaire.
+ */
+async function enregistrerVente(route, corps, { form, zone, dire, fini }) {
+  const retour = () => {
+    zone.hidden = true;
+    form.hidden = false;
+  };
+  const enregistrer = async () => {
+    const r = await api("POST", route, corps);
+    if (r.offres) return fini(r, r.touches.length ? `${r.touches.map((t) => t.client).join(", ")} : leur site suit dans la minute.` : "La page Tarifs et la vitrine sont à jour dans la minute.");
+    retour();
+    dire(r.message || "Échec.");
+  };
+  const p = await api("POST", `${route}/apercu`, corps);
+  if (!p.touches) return dire(p.message || "Échec.");
+  dire("");
+  if (!p.touches.length && !p.prix.length) return enregistrer();
+  const quoi = (d) => [d.offre ? `formule : ${d.offre}` : "", d.ajoutes ? `gagne ${d.ajoutes}` : "", d.retires ? `perd ${d.retires}` : "", d.limites ?? "", d.options ? `options : ${d.options}` : ""].filter(Boolean).join(" ; ");
+  const liste = (l) => `<ul class="apercu-formule">${l.map(([nom, t]) => `<li><b>${e(nom)}</b> ${e(t)}</li>`).join("")}</ul>`;
+  zone.innerHTML = `${p.touches.length ? `<p>${p.touches.length > 1 ? `${p.touches.length} clients changent` : "Un client change"} tout de suite :</p>${liste(p.touches.map((t) => [t.client, quoi(t.differences)]))}
+      <p class="sub">Leurs exceptions ne bougent pas. Rien n'est jamais effacé : un module perdu revient comme avant si tu le remets.</p>` : ""}
+    ${p.prix.length ? `<p>${p.prix.length > 1 ? "Leur prix change" : "Son prix change"} :</p>${liste(p.prix.map((x) => [x.client, `${euros(x.avant)}, puis ${euros(x.apres)}`]))}
+      <p class="sub">Tes conditions de vente promettent de prévenir par e-mail 30 jours avant. Pour ne rien changer pour un client, ${route === "/options" ? "baisse d'autant son" : "écris d'abord l'ancien prix dans"} « Prix convenu » (sa fiche, onglet Modules).</p>` : ""}
+    <div class="pied"><button class="btn" type="button" id="fo-retour">Retour</button><button class="btn principal" type="button" id="fo-ok">Confirmer</button></div>`;
+  form.hidden = true;
+  zone.hidden = false;
+  $("#fo-retour").addEventListener("click", retour);
+  $("#fo-ok").addEventListener("click", enregistrer);
+}
+const venteEnregistree = (r, texte) => {
+  VENTE = r;
+  $("#fenetre-corps").innerHTML = `<p class="etiquette ok">Enregistré</p><p class="sub">${e(texte)}</p>`;
+};
+
+/** Les nombres qu'une option peut ajouter, les plus utiles d'abord. */
+const AJOUTS = ["comptes", "lectures", "recettes", "fichiersMo"];
+function fenetreOption(id) {
+  const o = VENTE.options.find((x) => x.id === id) ?? { nom: "", prix: null, texte: "", visible: false, modules: [], ajoute: {} };
+  const prise = id ? clientsAvecOption(id) : [];
+  const nombres = toutesLimites().filter((l) => AJOUTS.includes(l.cle) || o.ajoute[l.cle]);
+  ouvrir(
+    id ? `Option ${o.nom}` : "Nouvelle option",
+    `<form id="f-option" novalidate>
+      <div class="deux">
+        <div class="champ"><label for="op-nom">Nom</label><input id="op-nom" type="text" maxlength="40" value="${e(o.nom)}"></div>
+        <div class="champ"><label for="op-prix">Prix par mois ${aide("op-a-prix", "En euros, en plus de la formule. Vide = à fixer : l'option marche, mais elle n'est pas comptée dans ce que doit le client.")}<div class="suffixe"><input id="op-prix" type="number" min="0" step="0.01" value="${o.prix ?? ""}" placeholder="à fixer"><span>€</span></div></div>
+      </div>
+      <div class="champ"><label for="op-texte">Description</label><input id="op-texte" type="text" maxlength="200" value="${e(o.texte ?? "")}"></div>
+      <div class="champ"><label class="case"><input id="op-visible" type="checkbox" ${o.visible ? "checked" : ""}> Montrer sur la page Tarifs et la vitrine ${aide("op-a-visible", "Décoché : tu peux la donner à un client, mais personne ne la voit. Pour la montrer, il lui faut un prix.")}</div>
+      <div class="aide-ligne"><b>Ce qu'elle ajoute</b> <button class="aide" type="button" data-aide="op-a-ajoute" aria-label="Aide sur ce qu'elle ajoute">?</button></div>
+      <p class="texte-aide" id="op-a-ajoute">Un nombre s'ajoute à celui du client : avec 30 lectures dans sa formule et une option de 50, il en a 80. Une option qui ajoute un nombre peut être prise plusieurs fois. Si le client n'a pas le module qui va avec (la lecture par IA, les utilisateurs), coche-le en dessous.</p>
+      <div class="deux">${nombres.map((l) => `<div class="champ"><label for="op-n-${e(l.cle)}">${e(l.nom)}</label><div class="suffixe"><input id="op-n-${e(l.cle)}" type="number" min="0" max="${l.max}" step="1" value="${o.ajoute[l.cle] ?? ""}" placeholder="0" data-ajoute="${e(l.cle)}"><span>${e(l.unite)}</span></div></div>`).join("")}</div>
+      <div class="aide-ligne"><b>Les modules qu'elle ouvre</b></div>
+      <div class="cases-modules">${DROITS.fiches.modules.map((m) => `<label class="case"><input type="checkbox" data-ouvre="${e(m.cle)}" ${o.modules.includes(m.cle) ? "checked" : ""}> ${e(m.nom)}</label>`).join("")}</div>
+      <p class="erreur" id="op-erreur"></p>
+      <div class="pied">${id ? `<button class="btn danger" type="button" id="op-retirer"${prise.length ? " disabled" : ""}>Retirer</button>` : ""}<button class="btn principal" type="submit">${prise.length ? "Continuer" : "Enregistrer"}</button></div>
+      ${prise.length ? `<p class="sub">Prise par ${e(prise.join(", "))} : pour la retirer, enlève-la d'abord chez eux.</p>` : ""}
+    </form><div id="op-apercu" hidden></div>`,
+    charger,
+  );
+  const form = $("#f-option");
+  const dire = (t) => ($("#op-erreur").textContent = t);
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const corps = {
+      ...(id ? { id } : {}),
+      nom: $("#op-nom").value.trim(),
+      prix: $("#op-prix").value === "" ? null : Number($("#op-prix").value),
+      texte: $("#op-texte").value.trim(),
+      visible: $("#op-visible").checked,
+      modules: [...form.querySelectorAll("[data-ouvre]")].filter((i) => i.checked).map((i) => i.dataset.ouvre),
+      ajoute: Object.fromEntries([...form.querySelectorAll("[data-ajoute]")].filter((i) => i.value !== "").map((i) => [i.dataset.ajoute, Number(i.value)])),
+    };
+    await enregistrerVente("/options", corps, { form, zone: $("#op-apercu"), dire, fini: venteEnregistree });
+  });
+  $("#op-retirer")?.addEventListener("click", async () => {
+    const r = await api("POST", "/options/retirer", { id });
+    if (r.offres) venteEnregistree(r, `« ${o.nom} » n'existe plus.`);
+    else dire(r.message || "Échec.");
+  });
 }
 $("#formule-nouvelle").addEventListener("click", () => VENTE && DROITS && fenetreFormule(null));
 $("#formules").addEventListener("click", async (ev) => {
@@ -2681,10 +2916,6 @@ function fenetreFormule(id) {
   const racine = form.querySelector(".arbre-modules");
   brancherArbre(racine);
   const dire = (t) => ($("#fo-erreur").textContent = t);
-  const fini = (r, texte) => {
-    VENTE = r;
-    $("#fenetre-corps").innerHTML = `<p class="etiquette ok">Enregistré</p><p class="sub">${e(texte)}</p>`;
-  };
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const lu = lireArbre(racine);
@@ -2698,35 +2929,11 @@ function fenetreFormule(id) {
       essai: $("#fo-essai").checked,
       ...lu,
     };
-    const enregistrer = async () => {
-      const r = await api("POST", "/formules", corps);
-      if (r.offres) return fini(r, r.touches.length ? `${r.touches.map((t) => t.client).join(", ")} : leur site suit dans la minute.` : "La page Tarifs et la vitrine sont à jour dans la minute.");
-      retour();
-      dire(r.message || "Échec.");
-    };
-    const apercu = $("#fo-apercu");
-    const retour = () => {
-      apercu.hidden = true;
-      form.hidden = false;
-    };
-    const p = await api("POST", "/formules/apercu", corps);
-    if (!p.touches) return dire(p.message || "Échec.");
-    dire("");
-    if (!p.touches.length) return enregistrer();
-    const n = p.touches.length;
-    const quoi = (d) => [d.offre ? `formule : ${d.offre}` : "", d.ajoutes ? `gagne ${d.ajoutes}` : "", d.retires ? `perd ${d.retires}` : "", d.limites ?? ""].filter(Boolean).join(" ; ");
-    apercu.innerHTML = `<p>${n > 1 ? `${n} clients suivent` : "Un client suit"} cette formule et ${n > 1 ? "changeront" : "changera"} tout de suite :</p>
-      <ul class="apercu-formule">${p.touches.map((t) => `<li><b>${e(t.client)}</b> ${e(quoi(t.differences))}</li>`).join("")}</ul>
-      <p class="sub">Leurs exceptions ne bougent pas. Rien n'est jamais effacé : un module perdu revient comme avant si tu le remets.</p>
-      <div class="pied"><button class="btn" type="button" id="fo-retour">Retour</button><button class="btn principal" type="button" id="fo-ok">Confirmer</button></div>`;
-    form.hidden = true;
-    apercu.hidden = false;
-    $("#fo-retour").addEventListener("click", retour);
-    $("#fo-ok").addEventListener("click", enregistrer);
+    await enregistrerVente("/formules", corps, { form, zone: $("#fo-apercu"), dire, fini: venteEnregistree });
   });
   $("#fo-retirer")?.addEventListener("click", async () => {
     const r = await api("POST", "/formules/retirer", { id });
-    if (r.offres) fini(r, `« ${o.nom} » n'existe plus.`);
+    if (r.offres) venteEnregistree(r, `« ${o.nom} » n'existe plus.`);
     else dire(r.message || "Échec.");
   });
 }

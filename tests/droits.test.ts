@@ -48,7 +48,7 @@ describe("reprise des réglages d'avant", () => {
     const quotas = await Promise.all(["noe", "maison", "petit"].map((c) => p.ia.quota(c)));
 
     expect(await droits.aPreparer(d, clients)).toBe(true);
-    expect(await droits.preparer(d, clients, { noe: null, maison: 8, petit: 1 }, FORMULES)).toEqual({ nouveaux: ["noe", "maison", "petit"] });
+    expect(await droits.preparer(d, clients, { noe: null, maison: 8, petit: 1 }, { offres: FORMULES })).toEqual({ nouveaux: ["noe", "maison", "petit"] });
     expect(await droits.aPreparer(d, clients)).toBe(false);
 
     const { clients: f } = await droits.resume(d);
@@ -102,34 +102,104 @@ describe("nouveaux modules", () => {
 
 describe("formules et exceptions", () => {
   const essentiel = { id: "essentiel", nom: "Essentiel", modules: ["recettes", "cahiers", "fournisseurs"], limites: { comptes: 3, recettes: 200 } };
-  const poser = (client: string, modules: string[], limites: object) => droits.regler(d, { client, formule: "essentiel", modules, limites }, [essentiel]);
+  const poser = (client: string, modules: string[], limites: object) => droits.regler(d, { client, formule: "essentiel", modules, limites }, { offres: [essentiel] });
 
   it("note ce que le client a de différent", async () => {
     const { apres } = await poser("maison", ["recettes", "fournisseurs", "commandes"], { comptes: 5 });
     expect(apres).toMatchObject({ formule: "essentiel", offre: "Essentiel", plus: ["commandes"], moins: ["cahiers"], ajustes: { comptes: 5, recettes: null } });
-    await expect(droits.regler(d, { client: "maison", formule: "partie", modules: [], limites: {} }, [essentiel])).rejects.toThrow(/n'existe plus/);
+    await expect(droits.regler(d, { client: "maison", formule: "partie", modules: [], limites: {} }, { offres: [essentiel] })).rejects.toThrow(/n'existe plus/);
   });
 
   it("une formule changée est suivie, sans toucher aux exceptions", async () => {
     await poser("maison", ["recettes", "fournisseurs", "commandes"], { comptes: 5 });
     await poser("petit", essentiel.modules, essentiel.limites);
-    await droits.regler(d, { client: "libre", formule: null, modules: ["recettes"], limites: {} }, [essentiel]);
+    await droits.regler(d, { client: "libre", formule: null, modules: ["recettes"], limites: {} }, { offres: [essentiel] });
     const neuve = { ...essentiel, modules: ["recettes", "cahiers", "factures", "fournisseurs"], limites: { comptes: 4, recettes: 300 } };
     const avant = lire("droits.json");
-    const vus = await droits.suivreFormules(d, [neuve], { apercu: true });
+    const vus = await droits.suivreFormules(d, { offres: [neuve] }, { apercu: true });
     expect(lire("droits.json")).toEqual(avant);
     expect(vus).toEqual([
       { client: "maison", formule: "Essentiel", differences: { ajoutes: "Factures" } },
       { client: "petit", formule: "Essentiel", differences: { ajoutes: "Factures", limites: "Comptes au plus : 4, Recettes au plus : 300" } },
     ]);
-    expect(await droits.suivreFormules(d, [neuve])).toEqual(vus);
+    expect(await droits.suivreFormules(d, { offres: [neuve] })).toEqual(vus);
     const { clients: f } = await droits.resume(d);
     expect(f.maison).toMatchObject({ modules: ["recettes", "fournisseurs", "factures", "commandes"], limites: { comptes: 5 } });
     expect(f.maison.limites).not.toHaveProperty("recettes");
     expect(f.petit).toMatchObject({ modules: neuve.modules.sort((a, b) => droits.CLES.indexOf(a) - droits.CLES.indexOf(b)), limites: neuve.limites });
     expect(f.libre.modules).toEqual(["recettes"]);
     expect(await droits.clientsDe(d, "essentiel")).toEqual(["maison", "petit"]);
-    expect(await droits.suivreFormules(d, [neuve])).toEqual([]);
+    expect(await droits.suivreFormules(d, { offres: [neuve] })).toEqual([]);
+  });
+});
+
+describe("options, facture du mois et historique", () => {
+  const solo = { id: "solo", nom: "Solo", prix: 20, modules: ["recettes", "cahiers"], limites: { comptes: 1, lectures: 30 } };
+  const options = [
+    { id: "claude", nom: "Claude", prix: 8, modules: ["mcp"], ajoute: {} },
+    { id: "lectures", nom: "50 lectures", prix: 5, modules: ["ia"], ajoute: { lectures: 50 } },
+    { id: "compte", nom: "Un compte", prix: null, modules: ["utilisateurs"], ajoute: { comptes: 1 } },
+  ];
+  const vente: { offres: object[]; options: object[] } = { offres: [solo], options };
+  const poser = (corps: object, v = vente) => droits.regler(d, { client: "maison", formule: "solo", modules: solo.modules, limites: solo.limites, ...corps }, v, { qui: "noe@exemple.fr" });
+
+  it("les options s'ajoutent à ce qu'il a, sans devenir des exceptions", async () => {
+    const { apres } = await poser({ options: [{ id: "lectures", nb: 2 }, { id: "claude", nb: 5 }, { id: "compte", nb: 2 }] });
+    // La formule n'a pas la lecture par IA : ses 30 lectures ne comptent pas. Un module ne s'ajoute qu'une fois.
+    expect(apres).toMatchObject({ plus: [], moins: [], ajustes: {}, limites: { comptes: 3, lectures: 100 }, sansOptions: { modules: solo.modules, limites: solo.limites } });
+    expect(apres.modules).toEqual(expect.arrayContaining(["recettes", "cahiers", "utilisateurs", "ia", "mcp"]));
+    expect(apres.options.map((o: { nom: string; nb: number }) => [o.nom, o.nb])).toEqual([["Claude", 1], ["50 lectures", 2], ["Un compte", 2]]);
+    expect((await droits.resume(d, vente)).clients.maison.facture).toEqual({ total: 38, manque: ["Un compte"], etat: "client" });
+    // Une demande qui n'en parle pas les garde ; une option inconnue est refusée.
+    expect((await poser({})).apres.options).toEqual(apres.options);
+    await expect(poser({ options: [{ id: "partie" }] })).rejects.toThrow(/n'existe plus/);
+    await expect(poser({ prixConvenu: -1 })).rejects.toThrow(/Prix convenu/);
+  });
+
+  it("s'ajoute au nombre par défaut, et laisse illimité ce qui l'est", async () => {
+    ecrire("reglages.json", { defaut: 12 });
+    const { apres } = await poser({ formule: null, modules: ["fournisseurs", "factures", "ia", "utilisateurs"], limites: {}, options: [{ id: "lectures", nb: 1 }, { id: "compte", nb: 1 }] });
+    expect(apres.limites).toEqual({ lectures: 62 });
+    // Le nombre par défaut change : le client suit.
+    ecrire("reglages.json", { defaut: 20 });
+    expect(await droits.suivreFormules(d, vente)).toEqual([{ client: "maison", formule: null, differences: { limites: "Lectures par mois : 70" } }]);
+  });
+
+  it("garde une ligne par changement : formule, option, prix, essai", async () => {
+    await poser({ prixConvenu: 15 });
+    await poser({ prixConvenu: 15 });
+    await poser({ prixConvenu: 15, options: [{ id: "claude" }], modules: ["recettes"] });
+    // Un prix qui change ne touche pas ce qu'il a, mais ce qu'il doit.
+    const cher = { offres: [solo], options: options.map((o) => (o.id === "claude" ? { ...o, prix: 10 } : o)) };
+    expect(await droits.suivreFormules(d, cher, { qui: "noe@exemple.fr" })).toEqual([]);
+    await droits.noterEssais(d, { maison: { essaiFin: "2027-01-01", lecture: "essai" } }, cher);
+    const h = (await droits.ficheDe(d, "maison")).historique;
+    expect(h.map((l: Record<string, unknown>) => [l.etat, l.offre, l.options, l.exceptions, l.mois, l.qui])).toEqual([
+      ["client", "Solo", [], "", 15, "noe@exemple.fr"],
+      ["client", "Solo", ["Claude"], "sans Cahiers de recettes", 23, "noe@exemple.fr"],
+      ["client", "Solo", ["Claude"], "sans Cahiers de recettes", 25, "noe@exemple.fr"],
+      ["lecture", "Solo", ["Claude"], "sans Cahiers de recettes", 25, null],
+    ]);
+    // Un prix convenu ne suit pas le client dans une autre formule.
+    expect((await poser({ formule: null, limites: {} }, cher)).apres).not.toHaveProperty("prixConvenu");
+  });
+
+  it("commence l'historique des clients d'avant à la date de leur fiche", async () => {
+    ecrire("droits.json", { v: 1, connus: droits.CLES, clients: { maison: { ...solo, formule: "solo", offre: "Solo", plus: [], moins: [], ajustes: {}, depuis: "2026-12-01T10:00:00.000Z" } } });
+    expect(await droits.aPreparer(d, [])).toBe(true);
+    await droits.preparer(d, [], {}, vente);
+    expect((await droits.ficheDe(d, "maison")).historique).toEqual([{ depuis: "2026-12-01T10:00:00.000Z", qui: null, etat: "client", offre: "Solo", options: [], exceptions: "", mois: 20, manque: [] }]);
+    expect(await droits.aPreparer(d, [])).toBe(false);
+  });
+
+  it("la passerelle les annonce au site, et la ligne de commande règle le total", async () => {
+    await poser({ options: [{ id: "compte", nb: 2 }] });
+    const { m } = await passerelle();
+    expect(await m.modulesPour("maison")).toMatchObject({ offre: "Solo", options: [{ nom: "Un compte", nb: 2 }], limites: { comptes: 3 } });
+    await m.changerFiche("maison", { limites: { comptes: 6 }, modules: { mcp: true } });
+    expect(await droits.ficheDe(d, "maison")).toMatchObject({ limites: { comptes: 6 }, ajustes: { comptes: 4 }, plus: ["mcp"], sansOptions: { limites: { comptes: 4 } } });
+    await droits.suivreFormules(d, vente);
+    expect((await droits.ficheDe(d, "maison")).limites.comptes).toBe(6);
   });
 });
 
@@ -210,7 +280,7 @@ describe("la passerelle lit la fiche", () => {
 
   it("change la fiche depuis la ligne de commande", async () => {
     const pro = { id: "pro", nom: "Pro", modules: ["cahiers", "mcp"], limites: { comptes: 2 } };
-    await droits.regler(d, { client: "maison", formule: "pro", ...pro }, [pro]);
+    await droits.regler(d, { client: "maison", formule: "pro", ...pro }, { offres: [pro] });
     const { m } = await passerelle();
     expect(await m.changerFiche("maison", { modules: { mcp: false }, limites: { comptes: null, mcpCle: true } })).toBe(true);
     expect(await droits.ficheDe(d, "maison")).toMatchObject({ modules: ["cahiers"], limites: { mcpCle: true }, offre: "Pro", moins: ["mcp"], ajustes: { comptes: null, mcpCle: true } });

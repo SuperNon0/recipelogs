@@ -7,11 +7,14 @@
 // bandeau « brouillon » et ne sont pas indexées par les moteurs de recherche.
 // Les formules de paiement sont ici aussi (« offres » dans le fichier) : c'est la seule source, pour le
 // panel, la page Tarifs et la vitrine. Une formule = { id, nom, prix, texte, visible, modules, limites }.
+// Les options aussi (« options »), payées en plus de n'importe quelle formule :
+//   { id, nom, prix, texte, visible, modules: ["mcp"], ajoute: { lectures: 50 } }
+// modules : ce qu'elle ouvre ; ajoute : ce qu'elle ajoute aux nombres du client (droits.mjs, avecOptions).
 //
-// Le moteur sert GET et POST /vente (textes légaux) et /formules ; le panel affiche les pages.
+// Le moteur sert GET et POST /vente (textes légaux), /formules et /options ; le panel affiche les pages.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { ANCIENS, CLES, FICHES, RefusDroits, anciensModules, controler, nettoyerLimites, suivre } from "./droits.mjs";
+import { ANCIENS, CLES, FICHES, RefusDroits, anciensModules, controler, nettoyerLimites, nettoyerModules, suivre } from "./droits.mjs";
 
 export class RefusVente extends Error {}
 
@@ -51,6 +54,16 @@ export const FORMULES = [
   ...AJOUTEES,
 ];
 const MAX_FORMULES = 12;
+
+// Les options de départ, sans prix : à fixer dans le panel avant de les montrer sur la page Tarifs.
+export const OPTIONS = [
+  { id: "claude", nom: "Claude", prix: null, texte: "Claude branché sur votre RecipeLog, avec votre propre abonnement Claude.", visible: false, modules: ["mcp"], ajoute: {} },
+  { id: "lectures", nom: "50 lectures IA de plus", prix: null, texte: "50 documents de plus lus par IA chaque mois.", visible: false, modules: ["ia"], ajoute: { lectures: 50 } },
+  { id: "compte", nom: "Un compte de plus", prix: null, texte: "Une personne de plus dans votre équipe.", visible: false, modules: ["utilisateurs"], ajoute: { comptes: 1 } },
+];
+const MAX_OPTIONS = 12;
+/** Ce qu'une option peut ajouter : les nombres, pas les cases. */
+const AJOUTABLES = new Map([...FICHES.site, ...FICHES.modules.flatMap((m) => m.limites ?? [])].filter((l) => l.type !== "case").map((l) => [l.cle, l]));
 
 const identifiant = (nom) => nom.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "formule";
 /** Un identifiant qui n'est pas déjà pris : il ne change plus, même si la formule change de nom. */
@@ -97,6 +110,7 @@ export const PAR_DEFAUT = {
   essai: 30,
   annuel: 2,
   offres: FORMULES,
+  options: OPTIONS,
   // La formule proposée quand on crée un client à l'essai.
   essaiFormule: "essai",
   enVigueur: "",
@@ -140,12 +154,14 @@ export function pointsForts(o) {
 
 /** Les formules montrées sur la page Tarifs, et ce que la vitrine en reprend (GET /_plateforme/offres.json). */
 const visibles = (v) => v.offres.filter((o) => o.visible);
+const optionsVisibles = (v) => v.options.filter((o) => o.visible && o.prix != null);
 export const offresPubliques = (v) => ({
   publie: v.publie,
   essai: v.essai,
   annuel: v.annuel,
   tva: v.tva,
   offres: v.publie ? visibles(v).map((o) => ({ nom: o.nom, prix: o.prix, texte: o.texte, points: pointsForts(o) })) : [],
+  options: v.publie ? optionsVisibles(v).map((o) => ({ nom: o.nom, prix: o.prix, texte: o.texte })) : [],
 });
 
 const fichier = (donnees) => `${donnees}/vente/vente.json`;
@@ -164,6 +180,7 @@ export async function lire(donnees) {
     ...garde,
     identite: { ...PAR_DEFAUT.identite, ...(v.identite ?? {}) },
     offres,
+    options: Array.isArray(v.options) ? v.options.map((o) => ({ ...o, modules: suivre(o.modules, connus) })) : OPTIONS,
     essaiFormule: [v.essaiFormule, "essai"].find((id) => offres.some((o) => o.id === id)) ?? null,
   };
 }
@@ -241,8 +258,8 @@ export async function resume(donnees) {
 }
 
 export async function regler(donnees, corps) {
-  const { offres, essaiFormule } = await lire(donnees);
-  return ecrire(donnees, { ...nettoyer(corps), offres, essaiFormule });
+  const { offres, options, essaiFormule } = await lire(donnees);
+  return ecrire(donnees, { ...nettoyer(corps), offres, options, essaiFormule });
 }
 
 // ------------------------------------------------------------ formules
@@ -273,6 +290,43 @@ export async function monterFormule(donnees, id) {
   return ecrire(donnees, v);
 }
 
+// ------------------------------------------------------------ options en plus d'une formule
+/** Contrôle une option envoyée par le panel. */
+function nettoyerOption(o) {
+  const nom = texte(o?.nom, 40, "Nom");
+  if (!nom) throw new RefusVente("Donne un nom à cette option.");
+  const prix = entier(o.prix, 0, 100000, `${nom}, prix`);
+  const modules = nettoyerModules(o.modules);
+  const ajoute = {};
+  for (const [k, v] of Object.entries(o.ajoute && typeof o.ajoute === "object" ? o.ajoute : {})) {
+    const l = AJOUTABLES.get(k);
+    if (!l) throw new RefusVente(`${nom} : « ${k.slice(0, 40)} » ne s'ajoute pas.`);
+    if (v == null || v === 0) continue;
+    if (!(Number.isInteger(v) && v > 0 && v <= l.max)) throw new RefusVente(`${nom}, ${l.nom.toLowerCase()} : un nombre entier de 1 à ${nombre(l.max)}.`);
+    ajoute[k] = v;
+  }
+  if (!modules.length && !Object.keys(ajoute).length) throw new RefusVente(`${nom} : dis ce qu'elle apporte (un module, ou un nombre en plus).`);
+  if (o.visible === true && prix == null) throw new RefusVente(`${nom} : donne-lui un prix avant de la montrer sur la page Tarifs.`);
+  return { nom, prix: prix == null ? null : Math.round(prix * 100) / 100, texte: texte(o.texte, 200, `${nom}, description`), visible: o.visible === true, modules, ajoute };
+}
+
+/** La liste avec cette option, sans rien enregistrer. id absent = nouvelle option. */
+export async function avecOption(donnees, corps) {
+  const v = await lire(donnees);
+  const o = nettoyerOption(corps);
+  const id = corps.id ?? idLibre(o.nom, v.options.map((x) => x.id));
+  if (corps.id && !v.options.some((x) => x.id === id)) throw new RefusVente("Cette option n'existe plus : recharge la page.");
+  if (v.options.some((x) => x.id !== id && x.nom === o.nom)) throw new RefusVente(`« ${o.nom} » existe déjà.`);
+  if (!corps.id && v.options.length >= MAX_OPTIONS) throw new RefusVente(`${MAX_OPTIONS} options au plus.`);
+  return { ...v, options: corps.id ? v.options.map((x) => (x.id === id ? { id, ...o } : x)) : [...v.options, { id, ...o }] };
+}
+
+export async function retirerOption(donnees, id) {
+  const v = await lire(donnees);
+  if (!v.options.some((x) => x.id === id)) throw new RefusVente("Cette option n'existe plus : recharge la page.");
+  return ecrire(donnees, { ...v, options: v.options.filter((x) => x.id !== id) });
+}
+
 // ------------------------------------------------------------ pages publiques
 
 const echapper = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -297,10 +351,17 @@ function comparer(offres) {
       ${actifs.some((a) => a.includes("recettes")) ? `<tr><th scope="row">Recettes</th>${cellules(limite("recettes", "recettes", "sans limite", "sans limite"))}</tr>` : ""}
       ${actifs.some((a) => a.includes("ia")) ? `<tr><th scope="row">Factures lues par IA, par mois</th>${cellules(limite("lectures", "ia", "comprises"))}</tr>` : ""}
       ${groupes}</tbody></table></div>
-      <p class="petit">Vos données restent à vous : l'export de vos recettes est possible avec toutes les formules.</p>`;
+      <p class="petit">Vos données restent à vous : l'export de vos recettes et de vos achats est possible avec toutes les formules.</p>`;
 }
 
-/** Rend une page. nom = clé de PAGES. */
+/** Les options montrées, sous les formules. */
+const enPlus = (options) =>
+  `<h2>En plus, avec n'importe quelle formule</h2><ul class="options">${options.map((o) => `<li><b>${echapper(o.nom)}</b> : ${prixFr(o.prix)} / mois.${o.texte ? ` ${echapper(o.texte)}` : ""}</li>`).join("")}</ul>`;
+
+/**
+ * Rend une page. nom = clé de PAGES. v.ia : l'IA choisie dans le panel, { societe, pays } (ia.mjs), ou rien
+ * si la plateforme n'en fournit pas : les textes légaux la suivent.
+ */
 export function page(nom, v, { domaine, cssUrl }) {
   if (!PAGES[nom]) return null;
   const i = v.identite;
@@ -312,7 +373,7 @@ export function page(nom, v, { domaine, cssUrl }) {
   const editeur = `${ac(i.nom)}${facultatif(i.statut, ", ")}`;
   const sousTraitants = [
     ["Cloudflare, Inc.", "Réseau, protection et connexion", "États-Unis"],
-    ["Anthropic, PBC", "Lecture des factures par IA, seulement avec l'IA de la plateforme", "États-Unis"],
+    ...(v.ia ? [[v.ia.societe, "Lecture des factures et des mercuriales par IA, quand un utilisateur la demande", v.ia.pays]] : []),
     ["Google LLC", "Connexion « avec Google », si elle est choisie", "États-Unis"],
     [i.emailsService || "Service d'envoi d'e-mails", "Envoi des e-mails (invitations, mots de passe, annonces)", i.emailsService ? "voir ce service" : "à compléter"],
     ...(i.sauvegardesExternes ? [[i.sauvegardesExternes, "Copie chiffrée des sauvegardes", "France"]] : []),
@@ -334,6 +395,7 @@ export function page(nom, v, { domaine, cssUrl }) {
         .join("");
       return `<p class="chapo">${v.essai ? `Essai gratuit de ${v.essai} jours, sans carte bancaire. ` : ""}Sans engagement : vous arrêtez quand vous voulez, à la fin du mois payé.${v.annuel ? ` À l'année, ${v.annuel} mois offert${v.annuel > 1 ? "s" : ""}.` : ""}</p>
       <div class="offres">${cartes || "<p>Les offres arrivent bientôt.</p>"}</div>
+      ${optionsVisibles(v).length ? enPlus(optionsVisibles(v)) : ""}
       ${offres.length > 1 ? comparer(offres) : ""}
       <p class="petit">Prix en euros par mois, ${ht}. Réservé aux professionnels. Voir les <a href="/cgv">conditions générales de vente</a>.</p>`;
     },
@@ -351,13 +413,13 @@ export function page(nom, v, { domaine, cssUrl }) {
       <h2>1. Objet</h2><p>Ces conditions encadrent l'abonnement au service en ligne RecipeLog (recettes, coûts de revient, fournisseurs et factures), fourni par ${editeur} (« RecipeLog », voir les <a href="/mentions-legales">mentions légales</a>) à un client professionnel (« le Client »). Elles priment sur tout autre document du Client.</p>
       <h2>2. Clients concernés</h2><p>Le service est réservé aux professionnels (artisans, restaurants, pâtisseries, traiteurs, écoles…) agissant pour leur activité. Le Client déclare avoir cette qualité ; le droit de rétractation du Code de la consommation ne s'applique donc pas.</p>
       <h2>3. Commande et essai</h2><p>L'abonnement démarre à la création de l'espace du Client (son adresse &lt;nom&gt;.${echapper(domaine)}).${v.essai ? ` Un essai gratuit de ${v.essai} jours est proposé ; à son terme, l'espace passe en lecture seule : le Client peut consulter et exporter ses données, mais plus les modifier, tant qu'il n'a pas choisi d'offre. Les données de l'essai sont gardées 30 jours.` : ""}</p>
-      <h2>4. Offres et prix</h2><p>Les offres, ce qu'elles comprennent (utilisateurs, lectures de factures par IA, accès MCP) et leurs prix sont ceux de la page <a href="/tarifs">Tarifs</a> au jour de la commande, en euros, ${ht}. RecipeLog peut changer ses prix pour l'avenir en prévenant le Client par e-mail au moins 30 jours avant ; le Client peut alors résilier sans frais.</p>
+      <h2>4. Offres et prix</h2><p>Les offres, leurs options, ce qu'elles comprennent (utilisateurs, lectures de factures par IA, accès MCP) et leurs prix sont ceux de la page <a href="/tarifs">Tarifs</a> au jour de la commande, en euros, ${ht}. RecipeLog peut changer ses prix pour l'avenir en prévenant le Client par e-mail au moins 30 jours avant ; le Client peut alors résilier sans frais.</p>
       <h2>5. Paiement</h2><p>L'abonnement est payable d'avance, chaque mois ou chaque année, par virement ou par le moyen indiqué sur la facture. Une facture est émise à chaque échéance. En cas de retard, sont dues des pénalités au taux de trois fois le taux d'intérêt légal et l'indemnité forfaitaire de 40 € pour frais de recouvrement (articles L441-10 et D441-5 du Code de commerce). Après une relance restée sans réponse 15 jours, l'espace peut passer en lecture seule (consultation et export), puis être mis en pause, sans perte de données.</p>
       <h2>6. Durée et résiliation</h2><p>L'abonnement se renouvelle tout seul pour la même période. Le Client peut le résilier à tout moment par e-mail ou depuis « Signaler un problème » ; la résiliation prend effet à la fin de la période déjà payée, sans remboursement de la période en cours. RecipeLog peut résilier en cas de manquement grave du Client (usage illégal, impayé persistant, atteinte à la sécurité) après une mise en demeure restée sans effet 15 jours, ou avec un préavis de 3 mois s'il arrête le service.</p>
       <h2>7. Fin de contrat et données</h2><p>Pendant 30 jours après la fin, le Client peut demander l'export de ses données (recettes, photos et factures). Ensuite son espace, sa base et ses fichiers sont supprimés ; les sauvegardes disparaissent au plus tard 6 mois après, au fil de leur rotation.</p>
       <h2>8. Ce que fournit RecipeLog</h2><p>L'accès au service, ses mises à jour, une sauvegarde chaque nuit (gardée 7 jours, 4 semaines et 6 mois), la surveillance et le support en français par « Signaler un problème » ou par e-mail, les jours ouvrés. RecipeLog vise une disponibilité de 99 % par mois hors maintenances annoncées ; c'est un objectif, pas une garantie. L'état du service est affiché sur status.${echapper(domaine)}. Les maintenances sont annoncées par bandeau et par e-mail au moins 24 heures avant, sauf urgence de sécurité.</p>
       <h2>9. Ce que fait le Client</h2><p>Il garde ses mots de passe secrets, ne donne l'accès qu'à ses équipes, n'utilise pas le service pour des contenus illégaux et ne cherche pas à en contourner la sécurité. Il reste responsable des recettes, prix et calculs qu'il saisit et de leur usage (étiquetage, allergènes, prix de vente) : RecipeLog est un outil d'aide, ses chiffres sont calculés à partir des données du Client.</p>
-      <h2>10. Lecture par IA</h2><p>La lecture des factures et des mercuriales par IA propose des lignes à vérifier avant enregistrement ; elle peut se tromper. Avec l'IA fournie par RecipeLog, le fichier est envoyé à Anthropic (États-Unis) pour la seule lecture, dans la limite de lectures de l'offre.</p>
+      <h2>10. Lecture par IA</h2><p>La lecture des factures et des mercuriales par IA propose des lignes à vérifier avant enregistrement ; elle peut se tromper. ${v.ia ? `Avec l'IA fournie par RecipeLog, le fichier est envoyé à ${echapper(v.ia.societe)} (${echapper(v.ia.pays)}) pour la seule lecture, dans la limite de lectures de l'offre.` : "Le nom du service qui lit le fichier est donné ici et dans l'accord de sous-traitance dès que cette lecture est proposée."}</p>
       <h2>11. Responsabilité</h2><p>Chaque partie répond des dommages directs qu'elle cause. La responsabilité de RecipeLog est limitée aux sommes payées par le Client pendant les 12 mois précédant le fait en cause, et ne couvre pas les dommages indirects (perte de chiffre d'affaires, de clientèle). Rien ici ne limite la responsabilité en cas de faute lourde ou intentionnelle.</p>
       <h2>12. Données personnelles</h2><p>Pour les données de ses équipes et de ses fournisseurs, le Client est responsable du traitement et RecipeLog son sous-traitant, selon l'<a href="/sous-traitance">accord de sous-traitance</a>, qui fait partie de ces conditions. La <a href="/confidentialite">politique de confidentialité</a> décrit le reste.</p>
       <h2>13. Référence</h2><p>Sauf refus écrit du Client, RecipeLog peut citer son nom comme référence commerciale.</p>
