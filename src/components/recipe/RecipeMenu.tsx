@@ -164,7 +164,7 @@ export function useRecipeMenu(r: RecipeMenuTarget, opts: { onPage?: boolean; var
                     if (res && !res.ok) prevenir(res.error);
                   }),
               },
-              { label: variantsLabel, icon: GitBranch, submenu: variantsMenu },
+              ...(mod("variantes") ? [{ label: variantsLabel, icon: GitBranch, submenu: variantsMenu }] : []),
             ]
           : nVariants > 0
             ? [{ label: variantsLabel, icon: GitBranch, submenu: variantsMenu.slice(0, 1) }]
@@ -193,7 +193,7 @@ export function useRecipeMenu(r: RecipeMenuTarget, opts: { onPage?: boolean; var
         ...(can("recipes.delete") ? [{ label: "Supprimer…", icon: Trash2, danger: true, onSelect: remove }] : []),
       ]),
     };
-  }, [r, folders, opts.onPage, opts.variants, router, can]);
+  }, [r, folders, opts.onPage, opts.variants, router, can, mod]);
 
   const dialogs =
     dialog === "pdf" ? (

@@ -12,17 +12,22 @@ import {
   FolderOpen,
   History,
   Library,
+  Package,
   Palette,
   Plus,
+  Receipt,
   Search,
   Settings2,
   ShoppingBasket,
+  ShoppingCart,
   Star,
+  Store,
   Wheat,
   type LucideIcon,
 } from "lucide-react";
 import { STOP } from "./Menu";
-import { useAdresseOuverte } from "@/components/auth/Permissions";
+import { useAdresseOuverte, useCan } from "@/components/auth/Permissions";
+import type { Permission } from "@/lib/auth/permissions";
 import { peutQuitter } from "./quitterSansPerdre";
 
 /** Événement global pour ouvrir la recherche depuis n'importe quel bouton. */
@@ -50,24 +55,31 @@ type Results = {
   ingredients: { id: number; name: string; uses: number }[];
   cookbooks: { id: number; name: string }[];
   lists: { id: number; name: string }[];
+  suppliers: { id: number; name: string }[];
+  products: { id: number; name: string; supplierId: number; supplier: string }[];
   withIngredient: { id: number; name: string; detail: string }[];
   inText: { id: number; name: string; where: string; before: string; match: string; after: string }[];
 };
 
-const ACTIONS: Item[] = [
-  { key: "a-new", group: "Actions", label: "Nouvelle recette", href: "/recipes/new", icon: Plus },
+const ACTIONS: (Item & { needs?: Permission })[] = [
+  { key: "a-new", group: "Actions", label: "Nouvelle recette", href: "/recipes/new", icon: Plus, needs: "recipes.edit" },
+  { key: "a-rec", group: "Actions", label: "Toutes les recettes", href: "/recipes", icon: BookOpen },
   { key: "a-fav", group: "Actions", label: "Favoris", href: "/favorites", icon: Star },
   { key: "a-hist", group: "Actions", label: "Historique (recettes ouvertes)", href: "/history", icon: History },
-  { key: "a-cb", group: "Actions", label: "Nouveau cahier", href: "/cookbooks/new", icon: Library },
-  { key: "a-sh", group: "Actions", label: "Nouvelle liste de courses", href: "/shopping/new", icon: ShoppingBasket },
+  { key: "a-cb", group: "Actions", label: "Nouveau cahier", href: "/cookbooks/new", icon: Library, needs: "cookbooks.edit" },
+  { key: "a-sh", group: "Actions", label: "Nouvelle liste de courses", href: "/shopping/new", icon: ShoppingBasket, needs: "shopping.edit" },
   { key: "a-prod", group: "Actions", label: "Fiche de production", href: "/production", icon: ClipboardList },
-  { key: "a-th", group: "Actions", label: "Thèmes PDF", href: "/settings/themes", icon: Palette },
+  { key: "a-four", group: "Actions", label: "Prix fournisseurs", href: "/fournisseurs", icon: Store, needs: "costs.view" },
+  { key: "a-fact", group: "Actions", label: "Factures", href: "/factures", icon: Receipt, needs: "costs.view" },
+  { key: "a-com", group: "Actions", label: "Commandes fournisseurs", href: "/fournisseurs/commandes", icon: ShoppingCart, needs: "costs.view" },
+  { key: "a-th", group: "Actions", label: "Thèmes PDF", href: "/settings/themes", icon: Palette, needs: "organize.edit" },
   { key: "a-set", group: "Actions", label: "Réglages", href: "/settings", icon: Settings2 },
 ];
 
 /** Fenêtre de recherche globale, ouverte par Ctrl K (ou ⌘ K sur Mac). */
 export function CommandPalette() {
   const ouvert = useAdresseOuverte();
+  const can = useCan();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -127,7 +139,7 @@ export function CommandPalette() {
 
   const items = useMemo<Item[]>(() => {
     const term = q.trim().toLowerCase();
-    const permises = ACTIONS.filter((a) => ouvert(a.href));
+    const permises = ACTIONS.filter((a) => ouvert(a.href) && (!a.needs || can(a.needs)));
     const actions = term ? permises.filter((a) => a.label.toLowerCase().includes(term)) : permises;
     if (!res) return actions;
     return [
@@ -151,7 +163,7 @@ export function CommandPalette() {
         ),
       })),
       ...res.folders.map((f) => ({
-        key: `f${f.id}`, group: "Dossiers", label: f.name, href: `/?folder=${f.id}`,
+        key: `f${f.id}`, group: "Dossiers", label: f.name, href: `/recipes?folder=${f.id}`,
         icon: FolderOpen, side: `${f.count} recette${f.count > 1 ? "s" : ""}`, color: f.color,
       })),
       ...res.ingredients.map((i) => ({
@@ -163,6 +175,12 @@ export function CommandPalette() {
       })),
       ...res.lists.map((l) => ({
         key: `l${l.id}`, group: "Courses", label: l.name, href: `/shopping/${l.id}`, icon: ShoppingBasket,
+      })),
+      ...res.suppliers.map((s) => ({
+        key: `s${s.id}`, group: "Fournisseurs", label: s.name, href: `/fournisseurs/${s.id}`, icon: Store,
+      })),
+      ...res.products.map((p) => ({
+        key: `p${p.id}`, group: "Produits achetés", label: p.name, href: `/fournisseurs/${p.supplierId}`, icon: Package, side: p.supplier,
       })),
       ...actions,
     ];
@@ -193,7 +211,7 @@ export function CommandPalette() {
           <input
             ref={inputRef}
             value={q}
-            placeholder="Recette, ingrédient (jaunes + crème), mot dans les étapes…"
+            placeholder={ouvert("/recipes") ? "Recette, ingrédient (jaunes + crème), mot dans les étapes…" : "Fournisseur, produit…"}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") close();

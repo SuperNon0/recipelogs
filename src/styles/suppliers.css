@@ -399,7 +399,8 @@ button.cost-line {
   cursor: pointer;
 }
 
-button.cost-line:hover {
+button.cost-line:hover,
+a.cost-line:hover {
   background: color-mix(in srgb, var(--text) 2%, transparent);
 }
 

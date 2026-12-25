@@ -70,8 +70,8 @@ export function ProductHistoryModal({
   /** Les variantes de l'article (une seule s'il n'y en a pas d'autre). */
   products: ProductDetail[];
   supplier: string;
-  /** Ingrédients des recettes, pour relier le produit (si on peut modifier les prix). */
-  bases?: { id: number; name: string }[];
+  /** Ingrédients des recettes, pour relier le produit ; null sans le module « Coût de revient ». */
+  bases: { id: number; name: string }[] | null;
   onClose: () => void;
 }) {
   const can = useCan();
@@ -120,7 +120,7 @@ export function ProductHistoryModal({
         </div>
       )}
       {editable && !several && <ProductActions product={single} onDialog={setDialog} />}
-      {bases && editable && !several && <ProductSettings product={single} bases={bases} />}
+      {editable && !several && <ProductSettings product={single} bases={bases} />}
       <div className="sup-range">
         <span className="sup-dates">
         <span>Du</span>
@@ -205,7 +205,7 @@ export function ProductHistoryModal({
                 </summary>
                 <div style={{ marginTop: 10 }}>
                   <ProductActions product={p} onDialog={setDialog} />
-                  {bases && <ProductSettings product={p} bases={bases} />}
+                  <ProductSettings product={p} bases={bases} />
                 </div>
               </details>
             ))}
@@ -241,7 +241,7 @@ export function ProductHistoryModal({
 }
 
 /** Ingrédient relié, nom pour comparer et famille d'un produit. */
-function ProductSettings({ product, bases }: { product: ProductDetail; bases: { id: number; name: string }[] }) {
+function ProductSettings({ product, bases }: { product: ProductDetail; bases: { id: number; name: string }[] | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -261,7 +261,7 @@ function ProductSettings({ product, bases }: { product: ProductDetail; bases: { 
 
   return (
     <div className="fl-card" style={{ padding: 12, marginBottom: 14, display: "grid", gap: 10 }}>
-      <label style={{ display: "grid", gap: 4 }}>
+      {bases && <label style={{ display: "grid", gap: 4 }}>
         <span className="fl-label">Ingrédient des recettes</span>
         <select
           className="fl-input"
@@ -277,8 +277,8 @@ function ProductSettings({ product, bases }: { product: ProductDetail; bases: { 
             <option key={b.id} value={b.id}>{b.name}</option>
           ))}
         </select>
-      </label>
-      {baseId != null &&
+      </label>}
+      {bases && baseId != null &&
         (chosen ? (
           <span style={{ color: "var(--accent-2)", fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}>
             <Check size={14} /> Ce prix est utilisé dans le coût des recettes

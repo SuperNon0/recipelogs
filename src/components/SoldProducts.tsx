@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, BadgeEuro, Plus, Search } from "lucide-react";
-import { useCan } from "@/components/auth/Permissions";
+import { useCan, useModule } from "@/components/auth/Permissions";
 import { EmptyState } from "@/components/EmptyState";
 import { Help } from "@/components/ui/Help";
 import { formatEuro } from "@/lib/cost";
@@ -19,6 +19,7 @@ const pct = (v: number) => `${v.toLocaleString("fr-FR", { maximumFractionDigits:
 /** Tableau des produits vendus : coût, prix, marge en € et en %, triable. */
 export function SoldProducts({ products, pricedNotSold }: { products: SoldProduct[]; pricedNotSold: { id: number; name: string }[] }) {
   const can = useCan();
+  const factures = useModule()("factures");
   const router = useRouter();
   const [sort, setSort] = useState<Sort>("name");
   const [query, setQuery] = useState("");
@@ -53,8 +54,8 @@ export function SoldProducts({ products, pricedNotSold }: { products: SoldProduc
             example="Croissant : coût 0,42 €, vendu 1,30 € TTC (1,23 € HT) → marge 0,81 €, 66 %."
           >
             Pour qu&apos;un produit apparaisse ici, coche « Produit vendu » sur sa recette (dans « Modifier », ou dans la carte du coût sur la
-            fiche) et tape son prix de vente. Le coût de revient vient des prix de tes ingrédients et sous-recettes : il suit tout seul tes
-            dernières factures. Prix à la pièce quand la recette a un rendement, sinon pour la recette entière. Touche un produit pour ouvrir
+            fiche) et tape son prix de vente. Le coût de revient vient des prix de tes ingrédients et sous-recettes
+            {factures ? " : il suit tout seul tes dernières factures" : ""}. Prix à la pièce quand la recette a un rendement, sinon pour la recette entière. Touche un produit pour ouvrir
             sa recette.
           </Help>
         </p>
@@ -65,7 +66,7 @@ export function SoldProducts({ products, pricedNotSold }: { products: SoldProduc
           icon={BadgeEuro}
           title="Aucun produit vendu pour l'instant"
           description="Ouvre une recette, tape son prix de vente dans la carte du coût et coche « Produit vendu » : elle apparaît ici avec sa marge."
-          ctaHref="/"
+          ctaHref="/recipes"
           ctaLabel="Mes recettes"
         />
       ) : (

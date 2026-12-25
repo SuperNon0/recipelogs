@@ -15,7 +15,7 @@ import { visibleRecipeWhere } from "@/lib/auth/visibility";
  *  - limit            : max résultats (défaut 50, max 200)
  */
 export async function GET(req: Request) {
-  const denied = await apiDenied("read");
+  const denied = await apiDenied("read", "recettes");
   if (denied) return denied;
   const url = new URL(req.url);
   const q = url.searchParams.get("q") ?? "";

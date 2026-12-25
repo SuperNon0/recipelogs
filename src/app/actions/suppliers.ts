@@ -35,19 +35,19 @@ const fail = (e: unknown): ActionResult => ({ ok: false, error: e instanceof Err
 
 /** Produits possibles pour les ingrédients d'une recette (fenêtre du coût matière). */
 export async function getProductChoices(names: string[]): Promise<ProductChoice[]> {
-  await requireAccess("costs.view", "fournisseurs");
+  await requireAccess("costs.view", "fournisseurs", "cout");
   return productChoicesFor(names.slice(0, 300));
 }
 
 /** Tous les produits des fournisseurs avec un prix (recherche depuis le coût d'une recette). */
 export async function getSearchableProducts(): Promise<SearchableProduct[]> {
-  await requireAccess("costs.view", "fournisseurs");
+  await requireAccess("costs.view", "fournisseurs", "cout");
   return searchableProducts();
 }
 
 /** L'ingrédient utilise le prix de ce produit (null : plus de produit choisi). */
 export async function chooseIngredientProduct(baseId: number, productId: number | null): Promise<ActionResult> {
-  await requireAccess("costs.edit", "fournisseurs");
+  await requireAccess("costs.edit", "fournisseurs", "cout");
   try {
     await chooseProductForIngredient(baseId, productId);
   } catch (e) {
@@ -59,7 +59,7 @@ export async function chooseIngredientProduct(baseId: number, productId: number 
 
 /** Relie un produit à un ingrédient des recettes (null pour le détacher). */
 export async function linkProduct(productId: number, baseId: number | null): Promise<ActionResult> {
-  await requireAccess("costs.edit", "fournisseurs");
+  await requireAccess("costs.edit", "fournisseurs", "cout");
   try {
     await linkProductToIngredient(productId, baseId);
   } catch (e) {

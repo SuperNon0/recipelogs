@@ -8,7 +8,7 @@ import { formatQty } from "@/lib/format";
 import { renameIngredientBase, mergeIngredientBases, setIngredientAllergens, setIngredientPieceWeight } from "@/app/actions/settings";
 import { formatEuro } from "@/lib/cost";
 import { PriceInput, SaveState } from "@/components/PriceInput";
-import { useCan } from "@/components/auth/Permissions";
+import { useCan, useModule } from "@/components/auth/Permissions";
 import { ALLERGENS } from "@/lib/allergens";
 import { Help } from "@/components/ui/Help";
 import { EmptyState } from "@/components/EmptyState";
@@ -45,6 +45,7 @@ export function IngredientDetailClient({
 }) {
   const router = useRouter();
   const can = useCan();
+  const mod = useModule();
   const [renaming, setRenaming] = useState(false);
   const [merging, setMerging] = useState(false);
 
@@ -79,7 +80,7 @@ export function IngredientDetailClient({
       </div>
 
       <section className="fl-card ing-facts">
-        {can("costs.view") && <PriceField id={base.id} initial={base.price} initialUnit={base.priceUnit} history={base.priceHistory} />}
+        {can("costs.view") && mod("cout") && <PriceField id={base.id} initial={base.price} initialUnit={base.priceUnit} history={base.priceHistory} />}
         <AllergensField id={base.id} initial={base.allergens} />
         <PieceWeightField id={base.id} initial={base.pieceG} />
       </section>

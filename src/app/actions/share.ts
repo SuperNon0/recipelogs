@@ -11,7 +11,7 @@ export async function generateShareToken(
   entityType: "recipe" | "cookbook",
   entityId: number,
 ): Promise<ShareActionResult> {
-  await requireAccess("site.update");
+  await requireAccess("site.update", "recettes");
   if (!SHARE_ENABLED) return { ok: false, error: "Le partage est désactivé." };
   try {
     const token = await createShareToken(entityType, entityId);
@@ -29,7 +29,7 @@ export async function revokeToken(
   entityType: "recipe" | "cookbook",
   entityId: number,
 ): Promise<{ ok: boolean }> {
-  await requireAccess("site.update");
+  await requireAccess("site.update", "recettes");
   await revokeShareToken(token);
   revalidatePath(
     entityType === "recipe" ? `/recipes/${entityId}` : `/cookbooks/${entityId}`,

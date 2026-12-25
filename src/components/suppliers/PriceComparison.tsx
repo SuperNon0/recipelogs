@@ -34,7 +34,8 @@ export function PriceComparison({
 }: {
   suppliers: Supplier[];
   products: ProductDetail[];
-  bases: { id: number; name: string }[];
+  /** Ingrédients des recettes ; null sans le module « Coût de revient ». */
+  bases: { id: number; name: string }[] | null;
 }) {
   const defaults = useMemo(
     () => suppliers.slice().sort((a, b) => b.products - a.products).slice(0, MAX).map((s) => s.id),

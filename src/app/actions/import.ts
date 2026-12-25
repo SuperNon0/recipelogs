@@ -105,6 +105,7 @@ export async function importRecipeKeeperCsv(
   }
 
   revalidatePath("/");
+  revalidatePath("/recipes");
   revalidatePath("/settings");
 
   if (horsOffre) errors.push(`${horsOffre} recette${horsOffre > 1 ? "s" : ""} pas importée${horsOffre > 1 ? "s" : ""} : ton offre est pleine (nombre de recettes). Demande à RecipeLog de l'agrandir.`);
@@ -283,6 +284,7 @@ export async function importRecipeKeeperHtmlOrZip(
   }
 
   revalidatePath("/");
+  revalidatePath("/recipes");
   revalidatePath("/settings");
 
   if (horsOffre) errors.push(`${horsOffre} recette${horsOffre > 1 ? "s" : ""} pas importée${horsOffre > 1 ? "s" : ""} : ton offre est pleine (nombre de recettes). Demande à RecipeLog de l'agrandir.`);
@@ -517,6 +519,7 @@ export async function importRecipesFromJson(
   }
 
   revalidatePath("/");
+  revalidatePath("/recipes");
   revalidatePath("/settings");
   if (horsOffre) errors.push(`${horsOffre} recette${horsOffre > 1 ? "s" : ""} pas importée${horsOffre > 1 ? "s" : ""} : ton offre est pleine (nombre de recettes). Demande à RecipeLog de l'agrandir.`);
   return { ok: true, imported, skipped, errors };

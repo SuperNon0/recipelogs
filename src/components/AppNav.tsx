@@ -9,13 +9,16 @@ import {
   ChefHat,
   ClipboardList,
   History,
+  House,
   MoreHorizontal,
   Library,
   Palette,
   Plus,
+  Receipt,
   Search,
   Settings2,
   ShoppingBasket,
+  ShoppingCart,
   Star,
   Store,
   SunMoon,
@@ -23,7 +26,8 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useAdresseOuverte } from "@/components/auth/Permissions";
+import { useAdresseOuverte, useCan } from "@/components/auth/Permissions";
+import type { Permission } from "@/lib/auth/permissions";
 import { fullVersion } from "@/lib/version";
 import { openSearch } from "@/components/ui/CommandPalette";
 import { useEscape } from "@/components/ui/useMedia";
@@ -42,40 +46,29 @@ export type NavCounts = {
 type NavItem = {
   href: string;
   /** Permission nécessaire (lien masqué sinon, voir styles/auth.css). */
-  needs?: string;
+  needs?: Permission;
   label: string;
+  /** Nom court, sous l'icône de la barre du téléphone. */
+  court?: string;
   icon: LucideIcon;
   match: (p: string, folder: string | null) => boolean;
   count?: (c: NavCounts) => number;
+  /** Seulement pour un site sans recettes : avec elles, la page s'ouvre depuis « Prix fournisseurs ». */
+  sansRecettes?: true;
 };
 
-const NAV: NavItem[] = [
-  {
-    href: "/",
-    label: "Recettes",
-    icon: BookOpen,
-    match: (p, f) => (p === "/" && !f) || p.startsWith("/recipes"),
-    count: (c) => c.recipes,
-  },
-  { href: "/favorites", label: "Favoris", icon: Star, match: (p) => p.startsWith("/favorites"), count: (c) => c.favorites },
-  { href: "/history", label: "Historique", icon: History, match: (p) => p.startsWith("/history") },
-  { href: "/cookbooks", label: "Cahiers", icon: Library, match: (p) => p.startsWith("/cookbooks"), count: (c) => c.cookbooks },
-  { href: "/shopping", label: "Courses", icon: ShoppingBasket, match: (p) => p.startsWith("/shopping"), count: (c) => c.lists },
-  { href: "/production", label: "Production", icon: ClipboardList, match: (p) => p.startsWith("/production"), count: (c) => c.production },
-  { href: "/settings/ingredients", needs: "organize.edit", label: "Ingrédients", icon: Wheat, match: (p) => p.startsWith("/settings/ingredients") },
-  {
-    href: "/fournisseurs",
-    needs: "costs.view",
-   
-    label: "Prix fournisseurs",
-    icon: Store,
-    match: (p) => p.startsWith("/fournisseurs") || p.startsWith("/factures"),
-  },
-];
-
-/** Onglets de la barre flottante (téléphone) : 4 onglets + « Plus » (encre : 5 cases au plus). */
-const TABS: NavItem[] = [NAV[0], NAV[1], NAV[3], NAV[4]];
-
+const ACCUEIL: NavItem = { href: "/", label: "Accueil", icon: House, match: (p) => p === "/" };
+const RECETTES: NavItem = { href: "/recipes", label: "Recettes", icon: BookOpen, match: (p, f) => p.startsWith("/recipes") && !f, count: (c) => c.recipes };
+const FAVORIS: NavItem = { href: "/favorites", label: "Favoris", icon: Star, match: (p) => p.startsWith("/favorites"), count: (c) => c.favorites };
+const HISTORIQUE: NavItem = { href: "/history", label: "Historique", icon: History, match: (p) => p.startsWith("/history") };
+const CAHIERS: NavItem = { href: "/cookbooks", label: "Cahiers", icon: Library, match: (p) => p.startsWith("/cookbooks"), count: (c) => c.cookbooks };
+const COURSES: NavItem = { href: "/shopping", label: "Courses", icon: ShoppingBasket, match: (p) => p.startsWith("/shopping"), count: (c) => c.lists };
+const PRODUCTION: NavItem = { href: "/production", label: "Production", icon: ClipboardList, match: (p) => p.startsWith("/production"), count: (c) => c.production };
+const INGREDIENTS: NavItem = { href: "/settings/ingredients", needs: "organize.edit", label: "Ingrédients", icon: Wheat, match: (p) => p.startsWith("/settings/ingredients") };
+const FOURNISSEURS: NavItem = { href: "/fournisseurs", needs: "costs.view", label: "Prix fournisseurs", court: "Fournisseurs", icon: Store, match: (p) => p.startsWith("/fournisseurs") || p.startsWith("/factures") };
+const FACTURES: NavItem = { href: "/factures", needs: "costs.view", label: "Factures", icon: Receipt, match: (p) => p.startsWith("/factures"), sansRecettes: true };
+const COMMANDES: NavItem = { href: "/fournisseurs/commandes", needs: "costs.view", label: "Commandes", icon: ShoppingCart, match: (p) => p.startsWith("/fournisseurs/commandes"), sansRecettes: true };
+const THEMES: NavItem = { href: "/settings/themes", needs: "organize.edit", label: "Thèmes PDF", icon: Palette, match: (p) => p.startsWith("/settings/themes") };
 const SETTINGS: NavItem = {
   href: "/settings",
   label: "Réglages",
@@ -83,22 +76,33 @@ const SETTINGS: NavItem = {
   match: (p) => p.startsWith("/settings") && !p.startsWith("/settings/themes") && !p.startsWith("/settings/ingredients"),
 };
 
-const THEMES: NavItem = {
-  href: "/settings/themes",
-  needs: "organize.edit",
- 
-  label: "Thèmes PDF",
-  icon: Palette,
-  match: (p) => p.startsWith("/settings/themes"),
-};
+/** Menu de gauche. */
+const NAV = [ACCUEIL, RECETTES, FAVORIS, HISTORIQUE, CAHIERS, COURSES, PRODUCTION, INGREDIENTS, FOURNISSEURS, FACTURES, COMMANDES];
+const PIED = [THEMES, SETTINGS];
 
-/** Ce que montre « Plus » : de grandes tuiles (les pages sans onglet). */
-const PLUS: NavItem[] = [NAV[5], NAV[2], NAV[6], NAV[7], THEMES, SETTINGS];
+/**
+ * Barre flottante du téléphone : les 4 premières pages ouvertes de cette liste, puis « Plus »
+ * (encre : 5 cases au plus). Sans les recettes, les achats prennent leur place.
+ */
+const ONGLETS = [ACCUEIL, RECETTES, CAHIERS, COURSES, FOURNISSEURS, FACTURES, COMMANDES, PRODUCTION, FAVORIS];
+const NB_ONGLETS = 4;
+/** « Plus » : toutes les autres, en grandes tuiles. */
+const PLUS = [FAVORIS, PRODUCTION, HISTORIQUE, RECETTES, CAHIERS, COURSES, INGREDIENTS, FOURNISSEURS, FACTURES, COMMANDES, THEMES, SETTINGS];
 
-/** Une page d'un module éteint dans le panel n'est pas dans les menus. */
-function useOuvert(): (item: NavItem) => boolean {
+/** Les pages d'un module éteint, ou interdites au rôle du visiteur, ne sont pas dans les menus. */
+function useMenus() {
   const adresse = useAdresseOuverte();
-  return (item) => adresse(item.href);
+  const can = useCan();
+  const recettes = adresse(RECETTES.href);
+  const ouvertes = (liste: NavItem[]) => liste.filter((i) => adresse(i.href) && (!i.needs || can(i.needs)) && !(i.sansRecettes && recettes));
+  const onglets = ouvertes(ONGLETS).slice(0, NB_ONGLETS);
+  return { recettes, menu: ouvertes(NAV), pied: ouvertes(PIED), onglets, plus: ouvertes(PLUS).filter((i) => !onglets.includes(i)) };
+}
+
+/** La page du menu où l'on est : la plus précise (« Commandes » plutôt que « Prix fournisseurs »). */
+function pageActive(liste: NavItem[], pathname: string, folder: string | null): NavItem | undefined {
+  const precise = (i: NavItem) => (pathname.startsWith(i.href) ? i.href.length : 0);
+  return liste.filter((i) => i.match(pathname, folder)).sort((a, b) => precise(b) - precise(a))[0];
 }
 
 const currentVersion = fullVersion();
@@ -150,7 +154,9 @@ function SidebarInner({
   pathname: string;
 }) {
   const isHome = pathname === "/";
-  const ouvert = useOuvert();
+  const { recettes, menu, pied } = useMenus();
+  const active = pageActive([...menu, ...pied], pathname, folder);
+  const dossier = pathname === "/recipes" ? folder : null;
   const external = Boolean(isHome && siteUrl);
   return (
     <aside className="side" aria-label="Navigation">
@@ -162,21 +168,21 @@ function SidebarInner({
         <span className="kbd">Ctrl K</span>
       </button>
 
-      {NAV.filter(ouvert).map((item) => (
-        <SideLink key={item.href} item={item} counts={counts} active={item.match(pathname, folder)} />
+      {menu.map((item) => (
+        <SideLink key={item.href} item={item} counts={counts} active={item === active} />
       ))}
 
-      <div className="side-lbl">
+      {recettes && <div className="side-lbl">
         Dossiers
         <Link href="/settings/folders" data-needs="organize.edit" aria-label="Gérer les dossiers" title="Gérer les dossiers" className="side-lbl-a">
           <Plus size={14} />
         </Link>
-      </div>
+      </div>}
       <div className="side-listes">
         {counts.folders.map((f) => {
-          const active = isHome && folder === String(f.id);
+          const ici = dossier === String(f.id);
           return (
-            <Link key={f.id} href={`/?folder=${f.id}`} className={active ? "side-it on" : "side-it"} aria-current={active ? "page" : undefined}>
+            <Link key={f.id} href={`/recipes?folder=${f.id}`} className={ici ? "side-it on" : "side-it"} aria-current={ici ? "page" : undefined}>
               <span className="dot" style={{ background: f.color }} />
               <span className="nom">{f.name}</span>
               <span className="n">{f.count}</span>
@@ -185,9 +191,9 @@ function SidebarInner({
         })}
         {counts.noFolder > 0 && (
           <Link
-            href="/?folder=none"
-            className={isHome && folder === "none" ? "side-it on" : "side-it"}
-            aria-current={isHome && folder === "none" ? "page" : undefined}
+            href="/recipes?folder=none"
+            className={dossier === "none" ? "side-it on" : "side-it"}
+            aria-current={dossier === "none" ? "page" : undefined}
           >
             <span className="dot" />
             <span className="nom">Sans dossier</span>
@@ -197,8 +203,8 @@ function SidebarInner({
       </div>
 
       <div className="side-foot">
-        {[THEMES, SETTINGS].filter(ouvert).map((item) => (
-          <SideLink key={item.href} item={item} counts={counts} active={item.match(pathname, folder)} />
+        {pied.map((item) => (
+          <SideLink key={item.href} item={item} counts={counts} active={item === active} />
         ))}
       </div>
     </aside>
@@ -218,6 +224,7 @@ function SideLink({ item, counts, active }: { item: NavItem; counts: NavCounts; 
 
 /** Barre du haut en verre (téléphone et tablette). */
 export function AppTopBar() {
+  const { menu, pied } = useMenus();
   return (
     <header className="top">
       <Brand href="/" />
@@ -225,11 +232,13 @@ export function AppTopBar() {
       <button type="button" className="ib" onClick={openSearch} aria-label="Rechercher">
         <Search size={19} />
       </button>
-      <Link href="/history" className="ib" aria-label="Historique">
-        <History size={19} />
-      </Link>
-      {useOuvert()(THEMES) && (
-        <Link href={THEMES.href} data-needs={THEMES.needs} className="ib" aria-label={THEMES.label}>
+      {menu.includes(HISTORIQUE) && (
+        <Link href={HISTORIQUE.href} className="ib" aria-label={HISTORIQUE.label}>
+          <History size={19} />
+        </Link>
+      )}
+      {pied.includes(THEMES) && (
+        <Link href={THEMES.href} className="ib" aria-label={THEMES.label}>
           <Palette size={19} />
         </Link>
       )}
@@ -239,37 +248,29 @@ export function AppTopBar() {
 
 /** Barre d'onglets flottante en verre flouté (téléphone et tablette). */
 export function AppTabBar() {
-  return (
-    <Suspense fallback={null}>
-      <TabBarInner />
-    </Suspense>
-  );
-}
-
-function TabBarInner() {
   const pathname = usePathname();
-  const folder = useSearchParams().get("folder");
   const [plus, setPlus] = useState(false);
-  const ouvert = useOuvert();
-  const plusActive = !TABS.some((t) => t.match(pathname, folder) || (t.href === "/" && pathname === "/"));
+  const { onglets, plus: autres } = useMenus();
+  // Un dossier de recettes ouvert reste dans l'onglet Recettes.
+  const ici = pageActive([...onglets, ...autres], pathname, null);
   return (
     <>
       <nav className="tabbar" aria-label="Navigation principale">
-        {TABS.filter(ouvert).map((t) => {
+        {onglets.map((t) => {
           const Icon = t.icon;
-          const active = t.match(pathname, folder) || (t.href === "/" && pathname === "/");
+          const active = t === ici;
           return (
             <Link key={t.href} href={t.href} className={active ? "tab on" : "tab"} aria-current={active ? "page" : undefined}>
               <span className="ti">
                 <Icon size={22} />
               </span>
-              {t.label}
+              {t.court ?? t.label}
             </Link>
           );
         })}
         <button
           type="button"
-          className={plusActive ? "tab on" : "tab"}
+          className={ici && onglets.includes(ici) ? "tab" : "tab on"}
           aria-haspopup="dialog"
           aria-expanded={plus}
           onClick={() => setPlus(true)}
@@ -280,7 +281,7 @@ function TabBarInner() {
           Plus
         </button>
       </nav>
-      {plus && <PlusSheet pathname={pathname} folder={folder} onClose={() => setPlus(false)} />}
+      {plus && <PlusSheet pages={autres} ici={ici} onClose={() => setPlus(false)} />}
     </>
   );
 }
@@ -290,10 +291,9 @@ function TabBarInner() {
  * recherche. Se ferme par la croix, Échap ou en touchant une page ;
  * jamais en touchant à côté (règle de RecipeLog pour toutes les fenêtres).
  */
-function PlusSheet({ pathname, folder, onClose }: { pathname: string; folder: string | null; onClose: () => void }) {
+function PlusSheet({ pages, ici, onClose }: { pages: NavItem[]; ici: NavItem | undefined; onClose: () => void }) {
   useEscape(true, onClose);
   useOverlayOpen(true);
-  const ouvert = useOuvert();
   if (typeof document === "undefined") return null;
   return createPortal(
     <>
@@ -308,11 +308,11 @@ function PlusSheet({ pathname, folder, onClose }: { pathname: string; folder: st
           </button>
         </div>
         <div className="q-tuiles plus-t">
-          {PLUS.filter(ouvert).map((item) => {
+          {pages.map((item) => {
             const Icon = item.icon;
-            const on = item.match(pathname, folder);
+            const on = item === ici;
             return (
-              <Link key={item.href} href={item.href} data-needs={item.needs} className={on ? "qt on" : "qt"} onClick={onClose}>
+              <Link key={item.href} href={item.href} className={on ? "qt on" : "qt"} onClick={onClose}>
                 <Icon size={22} />
                 {item.label}
               </Link>
@@ -328,7 +328,7 @@ function PlusSheet({ pathname, folder, onClose }: { pathname: string; folder: st
           }}
         >
           <Search size={20} />
-          Rechercher une recette, un ingrédient…
+          Rechercher…
         </button>
         <Link href="/settings#apparence" className="q-ext" onClick={onClose}>
           <SunMoon size={20} />

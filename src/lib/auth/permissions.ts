@@ -31,13 +31,13 @@ export const PERMISSIONS = [
     key: "costs.view",
     group: "Prix et chiffres",
     label: "Voir les prix et les coûts",
-    help: "Voir le prix d'achat des ingrédients, le coût de revient des recettes et le prix de vente conseillé. Sans cette permission, ces chiffres n'apparaissent nulle part.",
+    help: "Voir les fournisseurs, les factures et les commandes, le prix d'achat des ingrédients, le coût de revient des recettes et le prix de vente conseillé. Sans cette permission, ces chiffres n'apparaissent nulle part.",
   },
   {
     key: "costs.edit",
     group: "Prix et chiffres",
     label: "Modifier les prix",
-    help: "Changer le prix d'achat des ingrédients et le coefficient de prix de vente d'une recette. Va avec « Voir les prix et les coûts ».",
+    help: "Enregistrer une facture, passer une commande, changer un prix d'achat et le coefficient de prix de vente d'une recette. Va avec « Voir les prix et les coûts ».",
   },
   {
     key: "cookbooks.edit",
@@ -72,8 +72,8 @@ export const PERMISSIONS = [
   {
     key: "import.run",
     group: "Rangement et import",
-    label: "Importer des recettes",
-    help: "Importer des recettes depuis un fichier JSON ou une sauvegarde Recipe Keeper.",
+    label: "Importer et exporter des recettes",
+    help: "Importer des recettes depuis un fichier JSON ou une sauvegarde Recipe Keeper, et exporter les recettes dans un fichier.",
   },
   {
     key: "accounts.manage",

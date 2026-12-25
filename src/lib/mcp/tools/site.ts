@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { modulesCoupes } from "@/lib/droits";
 import { BOOT_TIME } from "@/lib/bootTime";
 import { CHANGELOG } from "@/lib/changelog";
 import { getMergedPrs } from "@/lib/pr-log";
@@ -35,19 +36,28 @@ export const SITE_TOOLS: McpTool[] = [
     name: "infos_recipelog",
     title: "Infos RecipeLog",
     description:
-      "Donne un aperçu de RecipeLog : nombre de recettes, d'ingrédients, de dossiers, de catégories, de cahiers et de listes de courses.",
+      "Donne un aperçu de RecipeLog : nombre de recettes, d'ingrédients, de dossiers, de catégories, de cahiers, de listes de courses, de fournisseurs et de factures (selon les parties activées sur ce site).",
     inputSchema: { type: "object", properties: {} },
     annotations: READ,
     run: async () => {
-      const [recettes, ingredients, dossiers, categories, cahiers, listes] = await Promise.all([
+      const off = await modulesCoupes();
+      const [recettes, ingredients, dossiers, categories, cahiers, listes, fournisseurs, factures] = await Promise.all([
         prisma.recipe.count(),
         prisma.ingredientBase.count(),
         prisma.folder.count(),
         prisma.category.count(),
         prisma.cookbook.count(),
         prisma.shoppingList.count(),
+        prisma.supplier.count(),
+        prisma.purchaseOrder.count({ where: { manual: false } }),
       ]);
-      return text({ recettes, ingredients, dossiers, categories, cahiers, listes_de_courses: listes });
+      return text({
+        ...(off.has("recettes") ? {} : { recettes, ingredients, dossiers, categories }),
+        ...(off.has("cahiers") ? {} : { cahiers }),
+        ...(off.has("courses") ? {} : { listes_de_courses: listes }),
+        ...(off.has("fournisseurs") ? {} : { fournisseurs }),
+        ...(off.has("factures") ? {} : { factures }),
+      });
     },
   },
 

@@ -37,8 +37,8 @@ function priceNote(r: Row): string {
 }
 
 /** Tous les prix d'achat sur une page, modifiables sur place. */
-export function IngredientPriceList({ ingredients }: { ingredients: Row[] }) {
-  const [search, setSearch] = useState("");
+export function IngredientPriceList({ ingredients, recherche = "" }: { ingredients: Row[]; recherche?: string }) {
+  const [search, setSearch] = useState(recherche);
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("az");
 

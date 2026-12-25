@@ -13,7 +13,7 @@ describe("données de calcul de la fenêtre cahier", () => {
     mocks.visible.mockResolvedValue(false);
     expect(await fetchRecipeMassInfo(1)).toBeNull();
     expect(mocks.loadTree).not.toHaveBeenCalled();
-    expect(mocks.guard).toHaveBeenCalledWith("read");
+    expect(mocks.guard).toHaveBeenCalledWith("read", "recettes");
   });
   it("convertit les pivots en grammes et retire les prix de tout l'arbre renvoyé", async () => {
     const cost = { price: 5, unit: "kg" };

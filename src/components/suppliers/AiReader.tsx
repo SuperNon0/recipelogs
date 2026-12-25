@@ -7,6 +7,7 @@ import Link from "next/link";
 import { AlertTriangle, FileUp, Loader2, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { ModalOverlay } from "@/components/ModalOverlay";
 import { Help } from "@/components/ui/Help";
+import { SiModule } from "@/components/auth/Permissions";
 import { PRICE_UNITS, type PriceUnit } from "@/lib/cost";
 import { montantLigne, prixALUnite, type DocumentLu, type LigneLue, type TypeLecture } from "@/lib/ia/document";
 import { NOMS_ROLES, ROLES, lignesDepuisTableau, type Colonnes, type Role } from "@/lib/mercuriale";
@@ -550,7 +551,7 @@ const LigneVerif = memo(function LigneVerif({
         )}
         {nouvelArticle && <span className="ia-badge" data-sens="hausse">Nouvel article</span>}
         {uniteChange && (
-          <span className="ia-doute"><AlertTriangle size={13} /> Ce produit était suivi en « {connu!.unite} » : enregistrer change son unité, et le coût des recettes qui l&apos;utilisent.</span>
+          <span className="ia-doute"><AlertTriangle size={13} /> Ce produit était suivi en « {connu!.unite} » : enregistrer change son unité<SiModule module="cout">, et le coût des recettes qui l&apos;utilisent</SiModule>.</span>
         )}
         {change != null && change !== 0 && (
           <span className="ia-badge" data-sens={change > 0 ? "hausse" : "baisse"}>

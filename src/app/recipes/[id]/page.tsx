@@ -44,19 +44,20 @@ export default async function RecipePage({
   const shownMembers = family?.members.filter((m) => seen(m.id)) ?? [];
   const variants = family && shownMembers.length > 1 ? { ...family, members: shownMembers } : null;
   if (!recipe) notFound();
-  // Sans la permission « Voir les prix et les coûts », aucun prix ne quitte le serveur.
-  const showCosts = viewerCan(viewer, "costs.view");
+  // Sans la permission « Voir les prix et les coûts » ou sans le module « Coût de revient », aucun prix ne quitte le serveur.
+  const showCosts = viewerCan(viewer, "costs.view") && (await moduleActif("cout"));
   if (tree && !showCosts) stripTreeCosts(tree);
+  const historique = await moduleActif("historique");
   // Prix de vente, TVA et case « Produit vendu » : module « Produits vendus ».
   const showSales = showCosts && (await moduleActif("ventes"));
 
   // Retour : vers la liste d'où l'on vient, sinon vers le dossier de la recette.
   const back =
     from && from.startsWith("/")
-      ? { href: from, label: from.includes("folder=") ? recipe.folder?.name ?? "Dossier" : from === "/history" ? "Historique" : "Recettes" }
+      ? { href: from, label: from.includes("folder=") ? recipe.folder?.name ?? "Dossier" : from === "/history" ? "Historique" : from === "/" ? "Accueil" : "Recettes" }
       : recipe.folder
-        ? { href: `/?folder=${recipe.folder.id}`, label: recipe.folder.name }
-        : { href: "/", label: "Recettes" };
+        ? { href: `/recipes?folder=${recipe.folder.id}`, label: recipe.folder.name }
+        : { href: "/recipes", label: "Recettes" };
 
   // Ingrédients de la recette, avec le poids des pièces lu sur leur fiche.
   const ingredients = tree?.ingredients ?? [];
@@ -80,7 +81,7 @@ export default async function RecipePage({
 
   return (
     <RecipeMenuProvider folders={folders.map((f) => ({ id: f.id, name: f.name, color: f.color }))} themes={themes}>
-      <RecordRecipeView recipeId={recipe.id} />
+      {historique && <RecordRecipeView recipeId={recipe.id} />}
       {/* `key` : repart d'un état neuf (multiplicateur, verrous) après chaque modification. */}
       <RecipeView
         key={recipe.updatedAt.toISOString() + recipe.parentLinks.map((l) => `${l.id}:${l.calcMode}:${l.calcValue}:${l.label}`).join(",")}

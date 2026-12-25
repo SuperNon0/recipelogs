@@ -145,6 +145,7 @@ export function RecipeBody({
   onScaleChange?: (s: RecipeScale) => void;
 }) {
   const can = useCan();
+  const mod = useModule();
   const baseTotalG = useMemo(() => recipeMass(ingredients).avg, [ingredients]);
   // Ingrédients utilisables comme pivot (les intertitres n'en sont pas).
   const weighable = useMemo(() => ingredients.filter((i) => i.unit !== "titre"), [ingredients]);
@@ -443,7 +444,7 @@ export function RecipeBody({
         </div>
       </div>
 
-      {can("costs.view") && <CostCard
+      {can("costs.view") && mod("cout") && <CostCard
         recipeId={recipeId}
         lines={[...own.rows, ...subs.flatMap((x) => x.calc.ingredients)]}
         pieces={yieldInfo ? { count: yieldInfo.count * globalCoef, label: yieldInfo.label } : null}
@@ -678,7 +679,8 @@ function CostCard({
   /** Permission « Modifier les prix » : sinon le coefficient se lit sans se changer. */
   canEditCoef: boolean;
 }) {
-  const ventes = useModule()("ventes");
+  const module = useModule();
+  const ventes = module("ventes");
   const [coefInput, setCoefInput] = useState(String(initialCoef).replace(".", ","));
   const [savedCoef, setSavedCoef] = useState(initialCoef);
   const [, startTransition] = useTransition();
@@ -715,7 +717,7 @@ function CostCard({
       <div className="fl-card cost-card cost-empty">
         <span className="kpi-l">Coût matière</span>
         <span>
-          Renseigne le prix d&apos;achat des ingrédients (Réglages → Ingrédients) ou enregistre tes factures pour voir le coût de revient et un prix de vente conseillé.
+          Renseigne le prix d&apos;achat des ingrédients (Réglages → Prix des ingrédients){module("factures") ? " ou enregistre tes factures" : ""} pour voir le coût de revient et un prix de vente conseillé.
         </span>
         {sale}
         <CostDetail lines={lines} />
@@ -746,8 +748,7 @@ function CostCard({
             example="250 g de beurre à 7,90 €/kg = 1,98 €. Avec un coefficient ×4, le prix de vente conseillé est 4 fois le coût matière."
           >
             Le prix des ingrédients de la recette, sous-recettes comprises, avec le multiplicateur
-            appliqué. Il vient des prix d&apos;achat réglés sur la fiche de chaque ingrédient
-            (Réglages → Ingrédients). Hors main-d&apos;œuvre, énergie et emballage.
+            appliqué. Il vient des prix d&apos;achat des ingrédients (Réglages → Prix des ingrédients). Hors main-d&apos;œuvre, énergie et emballage.
           </Help>
         </div>
         <div className="cost-v num">{formatEuro(cost.total)}</div>
@@ -783,8 +784,8 @@ function CostCard({
           {cost.missing.length} ingrédient{cost.missing.length > 1 ? "s" : ""} sans prix, non compté{cost.missing.length > 1 ? "s" : ""}
           <Help title="Ingrédients sans prix" calc={cost.missing.join("\n")}>
             Ces ingrédients n&apos;ont pas de prix d&apos;achat (ou sont à la pièce sans poids connu) : le coût
-            affiché est donc un peu sous-estimé. Touche l&apos;ingrédient dans la liste au-dessus pour lui
-            choisir un produit de tes fournisseurs, ou règle son prix dans Réglages → Ingrédients.
+            affiché est donc un peu sous-estimé. Touche l&apos;ingrédient dans la liste au-dessus pour{" "}
+            {module("fournisseurs") ? "lui choisir un produit de tes fournisseurs, ou règle son prix dans Réglages → Prix des ingrédients." : "taper son prix."}
           </Help>
         </div>
       )}

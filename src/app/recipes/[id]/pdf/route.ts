@@ -14,7 +14,7 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const denied = await apiDenied("pdf.export");
+  const denied = await apiDenied("pdf.export", "recettes");
   if (denied) return denied;
   const { id } = await params;
   const recipeId = Number(id);

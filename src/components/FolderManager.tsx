@@ -27,7 +27,7 @@ export function FolderManager({ folders }: { folders: Folder[] }) {
         noun={{ the: "le dossier", of: "du dossier" }}
         newLabel="Nouveau dossier"
         placeholder="Ex. Tartes"
-        hrefOf={(f) => `/?folder=${f.id}`}
+        hrefOf={(f) => `/recipes?folder=${f.id}`}
         extraEntries={(f) => [
           { label: "Ranger des recettes ici…", icon: FolderInput, onSelect: () => setAddingTo(f) },
         ]}

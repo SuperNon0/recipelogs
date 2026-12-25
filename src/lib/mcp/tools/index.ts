@@ -1,3 +1,4 @@
+import { besoinCoupe, moduleDeLOutil, type ModuleCle } from "@/lib/modules";
 import type { McpTool } from "../protocol";
 import { COOKBOOK_TOOLS } from "./cookbooks";
 import { INGREDIENT_TOOLS } from "./ingredients";
@@ -25,3 +26,9 @@ export const MCP_TOOL_GROUPS: { title: string; tools: McpTool[] }[] = [
 ];
 
 export const MCP_TOOLS: McpTool[] = MCP_TOOL_GROUPS.flatMap((g) => g.tools);
+
+/** Un outil d'un module coupé dans le panel n'existe pas pour Claude : ni listé, ni appelable. */
+export function outilOuvert(tool: McpTool, off: ReadonlySet<ModuleCle>): boolean {
+  const m = moduleDeLOutil(tool.name);
+  return !besoinCoupe([...(m ? [m] : []), ...(tool.besoins ?? [])], off);
+}

@@ -16,7 +16,7 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
       noun={{ the: "la catégorie", of: "de la catégorie" }}
       newLabel="Nouvelle catégorie"
       placeholder="Ex. Chocolat"
-      hrefOf={(c) => `/?category=${c.id}`}
+      hrefOf={(c) => `/recipes?category=${c.id}`}
       confirmDelete={(c) => `Supprimer la catégorie « ${c.name} » ? Les recettes ne seront pas supprimées.`}
       create={createCategory}
       update={updateCategory}

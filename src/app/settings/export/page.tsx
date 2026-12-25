@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requirePage } from "@/lib/auth/guard";
+import { roleCan } from "@/lib/auth/viewer";
 import { visibleRecipeWhere } from "@/lib/auth/visibility";
 import { RecipeExport } from "@/components/RecipeExport";
 import { Help } from "@/components/ui/Help";
@@ -9,7 +11,8 @@ import { Help } from "@/components/ui/Help";
 export const dynamic = "force-dynamic";
 
 export default async function ExportPage() {
-  await requirePage("import.run");
+  // Ouvert quelle que soit la formule : on peut toujours sortir ses recettes.
+  if (!roleCan(await requirePage("read"), "import.run")) redirect("/acces?besoin=import.run");
   const vis = await visibleRecipeWhere();
   const recettes = await prisma.recipe.findMany({
     where: vis,

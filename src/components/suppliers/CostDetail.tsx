@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, Search } from "lucide-react";
 import { ModalOverlay } from "@/components/ModalOverlay";
 import { Help } from "@/components/ui/Help";
-import { useCan } from "@/components/auth/Permissions";
+import { useCan, useModule } from "@/components/auth/Permissions";
 import { chooseIngredientProduct, getProductChoices, getSearchableProducts } from "@/app/actions/suppliers";
 import { formatEuro, lineCost, type PriceUnit } from "@/lib/cost";
 import type { AdjIngredient } from "@/lib/massAdjust";
@@ -20,9 +21,11 @@ const SHOWN = 6;
  * Coût ingrédient par ingrédient, avec le produit dont vient le prix
  * (« Fèves 70 % · Chocolats du Port »). Toucher un ingrédient propose tous ses
  * produits, chez tous les fournisseurs, avec ce qu'ils coûtent dans la recette.
+ * Sans le module Fournisseurs, les prix se tapent à la main : toucher un ingrédient ouvre le sien.
  */
 export function CostDetail({ lines }: { lines: AdjIngredient[] }) {
   const can = useCan();
+  const achats = useModule()("fournisseurs");
   const router = useRouter();
   const [choices, setChoices] = useState<Map<string, ProductChoice>>(new Map());
   const [all, setAll] = useState(false);
@@ -50,8 +53,8 @@ export function CostDetail({ lines }: { lines: AdjIngredient[] }) {
     } catch {}
   }, [names]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (achats) void load();
+  }, [load, achats]);
 
   if (groups.length === 0) return null;
   // Les ingrédients sans prix restent toujours visibles : on les touche pour leur trouver un produit.
@@ -65,6 +68,7 @@ export function CostDetail({ lines }: { lines: AdjIngredient[] }) {
         const chosen = ch?.options.find((o) => o.productId === ch.chosenProductId);
         // Même sans produit relié, on peut en chercher un chez les fournisseurs.
         const canPick = !!ch && can("costs.edit");
+        const aLaMain = !achats && can("costs.edit");
         const label = chosen
           ? `${chosen.name} · ${chosen.supplier}`
           : ch?.manualPrice
@@ -75,18 +79,27 @@ export function CostDetail({ lines }: { lines: AdjIngredient[] }) {
               ? "Choisir un produit"
               : canPick
                 ? "Pas de prix · chercher un produit"
-                : null;
+                : aLaMain && g.cost == null
+                  ? "Pas de prix · le renseigner"
+                  : null;
         const body = (
           <>
             <span style={{ minWidth: 0 }}>
               <b>{g.name}</b>
-              {label && <small className={chosen ? "" : "none"}>{label}{canPick ? " ›" : ""}</small>}
+              {label && <small className={chosen ? "" : "none"}>{label}{canPick || aLaMain ? " ›" : ""}</small>}
             </span>
             <span className="v" style={{ color: g.cost == null ? "var(--muted)" : undefined }}>
               {g.cost == null ? "—" : formatEuro(g.cost)}
             </span>
           </>
         );
+        if (aLaMain) {
+          return (
+            <Link key={g.key} href={`/settings/ingredients/prix?q=${encodeURIComponent(g.name)}`} className="cost-line">
+              {body}
+            </Link>
+          );
+        }
         return canPick ? (
           <button key={g.key} type="button" className="cost-line" onClick={() => setOpen(g.key)}>
             {body}

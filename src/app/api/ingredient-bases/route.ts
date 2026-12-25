@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { apiDenied } from "@/lib/auth/guard";
 
 export async function GET(request: Request) {
-  const denied = await apiDenied("read");
+  const denied = await apiDenied("read", "recettes");
   if (denied) return denied;
   const { searchParams } = new URL(request.url);
   const q = searchParams.get("q")?.trim() ?? "";

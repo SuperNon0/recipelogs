@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCan } from "@/components/auth/Permissions";
+import { useCan, useModule } from "@/components/auth/Permissions";
 import { useCallback, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -95,6 +95,7 @@ export function IngredientBaseManager({
 }) {
   const router = useRouter();
   const can = useCan();
+  const mod = useModule();
   const [pending, startTransition] = useTransition();
   const [optimisticBases, addOptimistic] = useOptimistic(
     ingredientBases,
@@ -282,7 +283,7 @@ export function IngredientBaseManager({
             pour ses actions ; « Sélectionner » pour agir sur plusieurs à la fois.
           </Help>
         </h1>
-        {optimisticBases.length > 0 && !selectionMode && can("costs.view") && (
+        {optimisticBases.length > 0 && !selectionMode && can("costs.view") && mod("cout") && (
           <Link href="/settings/ingredients/prix" className="fl-btn fl-btn-ghost">
             <Euro size={16} /> Prix
           </Link>

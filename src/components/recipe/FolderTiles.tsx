@@ -17,7 +17,7 @@ export function FolderTiles({ folders, noFolderCount }: { folders: FolderTile[];
       ))}
       {noFolderCount > 0 && (
         <div className="ftile" style={{ "--c": "var(--muted)" } as React.CSSProperties}>
-          <Link href="/?folder=none">
+          <Link href="/recipes?folder=none">
             <span className="ico">
               <Inbox size={17} />
             </span>
@@ -40,7 +40,7 @@ function Tile({ f }: { f: FolderTile }) {
     title: f.name,
     icon: Folder,
     items: [
-      { label: "Ouvrir", icon: ExternalLink, href: `/?folder=${f.id}` },
+      { label: "Ouvrir", icon: ExternalLink, href: `/recipes?folder=${f.id}` },
       { label: "Ranger des recettes ici…", icon: FolderInput, onSelect: () => setAdding(true) },
       { separator: true },
       { label: "Renommer, couleur, supprimer…", icon: Settings2, href: "/settings/folders" },
@@ -48,7 +48,7 @@ function Tile({ f }: { f: FolderTile }) {
   });
   return (
     <ContextArea spec={spec} className="ftile" style={{ "--c": f.color } as React.CSSProperties}>
-      <Link href={`/?folder=${f.id}`}>
+      <Link href={`/recipes?folder=${f.id}`}>
         <span className="ico">
           <FolderOpen size={17} />
         </span>

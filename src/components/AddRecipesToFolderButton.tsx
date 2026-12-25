@@ -6,7 +6,7 @@ import { AddRecipesToFolderModal } from "./AddRecipesToFolderModal";
 
 /**
  * Bouton qui ouvre la modal d'ajout de recettes au dossier.
- * Utilisé sur la vue d'un dossier (/?folder=:id).
+ * Utilisé sur la vue d'un dossier (/recipes?folder=:id).
  */
 export function AddRecipesToFolderButton({
   folder,

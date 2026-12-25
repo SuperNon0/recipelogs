@@ -18,6 +18,7 @@ import { StepsContent } from "@/components/StepsContent";
 import { CommentsSection } from "@/components/CommentsSection";
 import { toggleFavorite } from "@/app/actions/recipes";
 import { useRecipeMenu } from "./RecipeMenu";
+import { useModule } from "@/components/auth/Permissions";
 
 type Props = {
   recipe: {
@@ -60,6 +61,7 @@ export function RecipeView({ recipe, ingredients, subRecipes, yieldInfo, mold, v
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("recipe");
   const [fav, setFav] = useState(recipe.favorite);
+  const avecLabo = useModule()("labo");
   const [lab, setLab] = useState(false);
   const labTimers = useLabTimers(recipe.id);
   // Multiplicateur de l'onglet Recette, repris par les quantités liées des étapes.
@@ -113,10 +115,10 @@ export function RecipeView({ recipe, ingredients, subRecipes, yieldInfo, mold, v
           >
             <Star size={17} fill={fav ? "var(--accent)" : "none"} style={{ color: fav ? "var(--accent)" : undefined }} />
           </button>
-          <button type="button" className="fl-btn fl-btn-secondary" onClick={() => setLab(true)} title="Mode labo : la recette en grand, écran allumé, pesées à cocher et minuteurs">
+          {avecLabo && <button type="button" className="fl-btn fl-btn-secondary" onClick={() => setLab(true)} title="Mode labo : la recette en grand, écran allumé, pesées à cocher et minuteurs">
             <ChefHat size={16} />
             <span className="desk-only">Mode labo</span>
-          </button>
+          </button>}
           <button type="button" className="fl-btn fl-btn-secondary desk-only" data-needs="pdf.export" onClick={() => menu.openDialog("pdf")}>
             <FileDown size={16} /> PDF
           </button>
@@ -133,7 +135,7 @@ export function RecipeView({ recipe, ingredients, subRecipes, yieldInfo, mold, v
 
       <div className="rmeta">
         {recipe.folder && (
-          <Link href={`/?folder=${recipe.folder.id}`} style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--soft)" }}>
+          <Link href={`/recipes?folder=${recipe.folder.id}`} style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--soft)" }}>
             <span className="dot" style={{ background: recipe.folder.color }} />
             {recipe.folder.name}
           </Link>
@@ -260,7 +262,7 @@ export function RecipeView({ recipe, ingredients, subRecipes, yieldInfo, mold, v
           onClose={() => setLab(false)}
         />
       )}
-      {!lab && <LabTimerPill lab={labTimers} onOpen={() => setLab(true)} />}
+      {avecLabo && !lab && <LabTimerPill lab={labTimers} onOpen={() => setLab(true)} />}
     </article>
   );
 }
