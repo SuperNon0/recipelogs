@@ -17,16 +17,18 @@
 //                        « ia » (l'IA de la plateforme), « mcp » (Claude par le connecteur RecipeLog,
 //                        sans IA de la plateforme : aucune lecture n'est relayée), « les-deux » ou « aucun »
 //                        (ni IA ni MCP). L'appli coupe aussi son accès MCP en « ia » et « aucun ».
-//   usage/<client>.json  écrit ici : { "2026-11": { lectures, entree, sortie } }
+//   usage/<client>.json  écrit ici : { "2026-11": { lectures, entree, sortie, cout, ratees, coutRate } }
 //   etat.json            écrit ici au démarrage : la clé d'installation est-elle réglée ? (le panel l'affiche)
 //   cle.json             écrit par le panel (Factures par IA → « Clé d'IA ») :
-//                        { fournisseur: "anthropic"|"gemini"|"openai", cle, modele, prix: { entree, sortie }, depuis }.
+//                        { fournisseur: "anthropic"|"gemini"|"openai", cle, modele, prix: { entree, sortie, ensuite? }, depuis }.
+//                        prix.ensuite = { des: "2027-01-01", entree, sortie } : prix à partir de ce jour-là.
 //                        Lisible par la passerelle seule (droits 600). Elle passe avant
 //                        IA_ANTHROPIC_CLE (la clé Claude mise à l'installation, gardée en secours).
 //   usage/<client>.json  compte aussi le coût estimé de chaque lecture (cout, en dollars),
 //                        au prix du modèle du moment : changer d'IA en cours de mois reste juste.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
+import { modulesPour } from "./modules.mjs";
 
 const RACINE = process.env.IA_DIR || "/ia";
 const CLE_INSTALLATION = (process.env.IA_ANTHROPIC_CLE || "").trim();
@@ -43,6 +45,7 @@ const BETAS = new Set(["server-side-fallback-2026-07-01"]);
 // Les autres (Haiku…) le refusent : on retire l'option avant d'envoyer.
 const AVEC_SECOURS = /^claude-(fable|mythos|opus-5|sonnet-5-5)/;
 const PRIX_OPUS = { entree: 4, sortie: 20 };
+const prixOk = (p) => Number.isFinite(p?.entree) && Number.isFinite(p?.sortie);
 const AMONT_OPENAI = (process.env.IA_OPENAI_URL || "https://api.openai.com").replace(/\/+$/, "");
 const AMONT_GEMINI = (process.env.IA_GEMINI_URL || "https://generativelanguage.googleapis.com").replace(/\/+$/, "");
 export const FOURNISSEURS = { anthropic: "Claude", gemini: "Gemini", openai: "ChatGPT" };
@@ -84,11 +87,18 @@ export async function configActuelle() {
     const fournisseur = FOURNISSEURS[f.fournisseur] ? f.fournisseur : "anthropic";
     const modele = typeof f.modele === "string" && /^[A-Za-z0-9._-]{1,100}$/.test(f.modele) ? f.modele : fournisseur === "anthropic" ? [...MODELES][0] : null;
     if (!modele) return null;
-    const prix = Number.isFinite(f.prix?.entree) && Number.isFinite(f.prix?.sortie) ? { entree: f.prix.entree, sortie: f.prix.sortie } : null;
+    const prix = prixDuJour(f.prix);
     return { fournisseur, cle: c, modele, prix };
   }
   if (CLE_INSTALLATION) return { fournisseur: "anthropic", cle: CLE_INSTALLATION, modele: [...MODELES][0], prix: PRIX_OPUS };
   return null;
+}
+
+/** Le prix qui compte aujourd'hui : celui d'après si sa date est passée. null = prix inconnu. */
+export function prixDuJour(prix, jour = new Date().toISOString().slice(0, 10)) {
+  const apres = prix?.ensuite;
+  if (prixOk(apres) && /^\d{4}-\d{2}-\d{2}$/.test(apres.des ?? "") && jour >= apres.des) return { entree: apres.entree, sortie: apres.sortie };
+  return prixOk(prix) ? { entree: prix.entree, sortie: prix.sortie } : null;
 }
 
 export async function noterEtat() {
@@ -135,17 +145,35 @@ async function usage(client) {
   return lireJson(`${RACINE}/usage/${client}.json`, {});
 }
 
+/**
+ * Le client a-t-il encore un module qui se sert de l'IA ? document : « facture » ou « mercuriale »
+ * quand l'appli le dit (en-tête x-recipelog-document), sinon il suffit que l'un des deux soit ouvert.
+ */
+export function lectureOuverte(coupes, document = null) {
+  if (coupes.includes("fournisseurs")) return false;
+  const ouvert = (m) => !coupes.includes(m);
+  if (document === "facture") return ouvert("factures");
+  if (document === "mercuriale") return ouvert("mercuriales");
+  return ouvert("factures") || ouvert("mercuriales");
+}
+
 /** GET /v1/ia/quota */
 export async function quota(client) {
-  const [lim, u, factures, c, mode] = await Promise.all([limite(client), usage(client), limitesFactures(client), configActuelle(), analyse(client)]);
+  const [lim, u, factures, c, mode, m0] = await Promise.all([limite(client), usage(client), limitesFactures(client), configActuelle(), analyse(client), modulesPour(client)]);
   const m = mois();
   // « Claude (MCP) seulement » ou « Aucun » : pas d'IA de la plateforme pour ce client (aucune lecture relayée).
-  const l = mode === "mcp" || mode === "aucun" ? 0 : lim;
+  // Pareil quand son offre ne comprend ni les factures ni les mercuriales : l'IA n'a rien à lire.
+  const l = mode === "mcp" || mode === "aucun" || !lectureOuverte(m0.coupes) ? 0 : lim;
   // fournisseur et modele : l'appli s'en sert pour savoir quelle IA appeler (par la passerelle).
   return { disponible: !!c && l > 0, limite: l, utilise: u[m]?.lectures ?? 0, mois: m, factures, analyse: mode, fournisseur: c?.fournisseur ?? null, modele: c?.modele ?? null };
 }
 
-function compter(client, entree, sortie, prix) {
+/**
+ * Note une lecture. ratee : l'IA n'est pas allée au bout (document trop long, refusé, coupure). Elle
+ * reste gratuite pour le client (son quota ne bouge pas), mais le fournisseur la facture : son coût
+ * est noté à part (ratees, coutRate) et le panel le montre.
+ */
+function compter(client, entree, sortie, prix, ratee = false) {
   const avant = verrous.get(client) ?? Promise.resolve();
   const suite = avant.then(async () => {
     const u = await usage(client);
@@ -156,7 +184,10 @@ function compter(client, entree, sortie, prix) {
     const cout = (entree * p.entree + sortie * p.sortie) / 1_000_000;
     // Anciennes lignes sans « cout » : estimées au prix de Claude Opus 5.5.
     const avantCout = typeof c.cout === "number" ? c.cout : (c.entree * PRIX_OPUS.entree + c.sortie * PRIX_OPUS.sortie) / 1_000_000;
-    u[m] = { lectures: c.lectures + 1, entree: c.entree + entree, sortie: c.sortie + sortie, cout: Math.round((avantCout + cout) * 1e6) / 1e6 };
+    const rond = (n) => Math.round(n * 1e6) / 1e6;
+    u[m] = ratee
+      ? { ...c, cout: rond(avantCout), ratees: (c.ratees ?? 0) + 1, coutRate: rond((c.coutRate ?? 0) + cout) }
+      : { ...c, lectures: c.lectures + 1, entree: c.entree + entree, sortie: c.sortie + sortie, cout: rond(avantCout + cout) };
     // On garde 13 mois d'historique.
     for (const k of Object.keys(u).sort().slice(0, -13)) delete u[k];
     await ecrireJson(`${RACINE}/usage/${client}.json`, u);
@@ -166,7 +197,12 @@ function compter(client, entree, sortie, prix) {
 }
 
 /** Vérifie le quota du mois et réserve une lecture en cours (à rendre dans un finally). false = refus déjà envoyé. */
-async function reserver(client, res) {
+async function reserver(client, req, res) {
+  const document = String(req.headers["x-recipelog-document"] ?? "");
+  if (!lectureOuverte((await modulesPour(client)).coupes, document)) {
+    refuser(res, 403, "module", `${document === "mercuriale" ? "Les mercuriales ne sont pas comprises" : "Les factures ne sont pas comprises"} dans ton offre RecipeLog.`);
+    return false;
+  }
   const q = await quota(client);
   const occupees = enCours.get(client) ?? 0;
   if (q.utilise + occupees >= q.limite) {
@@ -252,7 +288,7 @@ export async function relayer(client, req, res, query) {
   }
   const envoi = JSON.stringify(corps);
 
-  if (!(await reserver(client, res))) return;
+  if (!(await reserver(client, req, res))) return;
   try {
     const amont = await fetch(`${AMONT}/v1/messages${query.includes("beta=true") ? "?beta=true" : ""}`, {
       method: "POST",
@@ -266,12 +302,10 @@ export async function relayer(client, req, res, query) {
       signal: AbortSignal.timeout(corps.stream ? DELAI_FLUX_MS : DELAI_MS),
     });
     const noter = async (u, fin) => {
-      if (!FINS_COMPTEES.has(fin)) {
-        console.error(`IA : lecture de ${client} non comptée (fin : ${fin ?? "inconnue"}).`);
-        return;
-      }
+      const ratee = !FINS_COMPTEES.has(fin);
+      if (ratee) console.error(`IA : lecture de ${client} ratée, non comptée dans son quota (fin : ${fin ?? "inconnue"}).`);
       const entree = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
-      await compter(client, entree, u.output_tokens ?? 0, conf.prix).catch((e) => console.error(`IA : usage de ${client} non noté (${e.message})`));
+      await compter(client, entree, u.output_tokens ?? 0, conf.prix, ratee).catch((e) => console.error(`IA : usage de ${client} non noté (${e.message})`));
     };
     // Lecture en continu : la réponse est transmise au fil de l'eau ; on y lit au passage
     // la consommation et la raison de fin (événements message_start et message_delta).
@@ -311,6 +345,7 @@ export async function relayer(client, req, res, query) {
       } catch (e) {
         console.error(`IA : lecture de ${client} coupée en route (${e.message})`);
         res.destroy();
+        await noter(u, null);
         return;
       }
       // La lecture est comptée avant de finir la réponse : la suivante trouve le bon compteur.
@@ -424,7 +459,14 @@ export async function relayerAutre(client, req, res, fournisseur, modeleChemin =
   if (probleme) return refuser(res, 400, "demande_refusee", probleme);
   // ChatGPT en continu : l'appli demande « stream: true » dans le corps (Gemini : dans l'adresse).
   if (fournisseur === "openai" && corps.stream === true) flux = true;
-  if (!(await reserver(client, res))) return;
+  // Consommation de la lecture, comptée dans le quota seulement si l'IA est allée au bout (comme pour Claude).
+  const noter = async (u, finie, fin) => {
+    if (!finie) console.error(`IA : lecture de ${client} ratée, non comptée dans son quota (fin : ${fin ?? "inconnue"}).`);
+    const entree = fournisseur === "openai" ? (u.input_tokens ?? 0) : (u.promptTokenCount ?? 0);
+    const sortie = fournisseur === "openai" ? (u.output_tokens ?? 0) : (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0);
+    await compter(client, entree, sortie, conf.prix, !finie).catch((e) => console.error(`IA : usage de ${client} non noté (${e.message})`));
+  };
+  if (!(await reserver(client, req, res))) return;
   try {
     const amont = await fetch(
       fournisseur === "openai"
@@ -479,17 +521,10 @@ export async function relayerAutre(client, req, res, fournisseur, modeleChemin =
       } catch (e) {
         console.error(`IA : lecture de ${client} coupée en route (${e.message})`);
         res.destroy();
+        await noter(u, false, null);
         return;
       }
-      if (fin === "STOP") {
-        const entree = fournisseur === "openai" ? (u.input_tokens ?? 0) : (u.promptTokenCount ?? 0);
-        const sortie = fournisseur === "openai" ? (u.output_tokens ?? 0) : (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0);
-        await compter(client, entree, sortie, conf.prix).catch((e) =>
-          console.error(`IA : usage de ${client} non noté (${e.message})`),
-        );
-      } else {
-        console.error(`IA : lecture de ${client} non comptée (fin : ${fin ?? "inconnue"}).`);
-      }
+      await noter(u, fin === "STOP", fin);
       res.end();
       return;
     }
@@ -501,15 +536,8 @@ export async function relayerAutre(client, req, res, fournisseur, modeleChemin =
       } catch {
         /* réponse rendue telle quelle */
       }
-      // Comptée seulement si l'IA est allée au bout (comme pour Claude).
-      const fini = fournisseur === "openai" ? j.status === "completed" : j.candidates?.[0]?.finishReason === "STOP";
-      if (fini) {
-        const entree = fournisseur === "openai" ? (j.usage?.input_tokens ?? 0) : (j.usageMetadata?.promptTokenCount ?? 0);
-        const sortie = fournisseur === "openai" ? (j.usage?.output_tokens ?? 0) : (j.usageMetadata?.candidatesTokenCount ?? 0) + (j.usageMetadata?.thoughtsTokenCount ?? 0);
-        await compter(client, entree, sortie, conf.prix).catch((e) => console.error(`IA : usage de ${client} non noté (${e.message})`));
-      } else {
-        console.error(`IA : lecture de ${client} non comptée (fin : ${fournisseur === "openai" ? j.status : j.candidates?.[0]?.finishReason ?? "inconnue"}).`);
-      }
+      const fin = fournisseur === "openai" ? j.status : j.candidates?.[0]?.finishReason;
+      await noter((fournisseur === "openai" ? j.usage : j.usageMetadata) ?? {}, fin === "completed" || fin === "STOP", fin);
     } else {
       console.error(`IA : ${FOURNISSEURS[fournisseur]} a répondu ${amont.status} pour ${client} : ${texte.slice(0, 800)}`);
       if (amont.status === 401 || amont.status === 403 || (fournisseur === "gemini" && amont.status === 400 && /API_KEY/i.test(texte))) {

@@ -345,6 +345,7 @@ Dans BotPanel → **Notifications** → **+ Nouveau**, une notification par sort
 | `recipelog_support` | nouvelle demande ou nouveau message de support |
 | `recipelog_vitrine` | demande reçue par le formulaire de la vitrine |
 | `recipelog_essai` | fin d'essai d'un client |
+| `recipelog_archive` | ☐ **nouveau (24/12/2026)** : l'archive d'un client supprimé s'efface dans 7 jours |
 | `recipelog_maj` | nouvelle version disponible |
 | `recipelog_maintenance` | préavis de maintenance pas envoyé |
 | `recipelog_demo` | démo pas remise à zéro |
@@ -355,7 +356,8 @@ lien : `{var:lien}`, l'adresse du panel). Chaque sorte envoie aussi des infos ra
 mettre en **champs** dans l'embed : panne `qui`, `genre`, `depuis`, `conseil` (retour :
 `qui`, `genre`, `duree`) · disque `pourcent`, `libre`, `etat` · sauvegarde `quoi`,
 `clients`, `essai` · support `nature`, `client`, `email`, `extrait` · vitrine `nature`,
-`nom`, `etab`, `email`, `extrait` · essai `clients`, `fin` · nouvelle version `resume` ·
+`nom`, `etab`, `email`, `extrait` · essai `clients`, `fin` · archive `client`,
+`efface`, `jours` · nouvelle version `resume` ·
 maintenance `quand`, `pour` · démo `erreur` · essai du panel `qui`. Le salon, la couleur et le mode (direct, fil,
 forum) se choisissent dans BotPanel. Tu peux aussi donner le même slug à plusieurs sortes
 dans le panel (Réglages → « Noms des notifications dans BotPanel ») pour tout regrouper.

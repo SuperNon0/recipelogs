@@ -183,7 +183,7 @@ export function page(nom, v, { domaine, cssUrl }) {
       </ul></article>`,
         )
         .join("");
-      return `<p class="chapo">${v.essai ? `Essai gratuit de ${v.essai} jours, sans carte bancaire. ` : ""}Sans engagement : tu arrêtes quand tu veux, à la fin du mois payé.${v.annuel ? ` À l'année, ${v.annuel} mois offert${v.annuel > 1 ? "s" : ""}.` : ""}</p>
+      return `<p class="chapo">${v.essai ? `Essai gratuit de ${v.essai} jours, sans carte bancaire. ` : ""}Sans engagement : vous arrêtez quand vous voulez, à la fin du mois payé.${v.annuel ? ` À l'année, ${v.annuel} mois offert${v.annuel > 1 ? "s" : ""}.` : ""}</p>
       <div class="offres">${cartes || "<p>Les offres arrivent bientôt.</p>"}</div>
       <p class="petit">Prix en euros par mois, ${ht}. Réservé aux professionnels. Voir les <a href="/cgv">conditions générales de vente</a>.</p>`;
     },

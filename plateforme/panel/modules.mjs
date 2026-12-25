@@ -170,15 +170,27 @@ async function ecrire(donnees, r) {
   await rename(tmp, f);
 }
 
-/** Client supprimé : on oublie ses modules, ses limites et son offre. */
+/** Client supprimé : on oublie ses modules, ses limites et son offre, et on les rend pour son archive. */
 export async function oublier(donnees, client) {
   const r = await lire(donnees);
-  let change = false;
+  const gardes = {};
   for (const k of ["clients", "limites", "offres"]) {
-    if (r[k] && typeof r[k] === "object" && client in r[k]) {
+    if (r[k] && typeof r[k] === "object" && Object.hasOwn(r[k], client)) {
+      gardes[k] = r[k][client];
       delete r[k][client];
-      change = true;
     }
   }
-  if (change) await ecrire(donnees, r);
+  if (Object.keys(gardes).length) await ecrire(donnees, r);
+  return gardes;
+}
+
+/** Client revenu d'une archive : il retrouve ses modules, ses limites et son offre. */
+export async function remettre(donnees, client, gardes) {
+  const connus = (o, cles) => Object.fromEntries(Object.entries(objet(o)).filter(([k]) => cles.has(k)));
+  await regler(donnees, {
+    client,
+    modules: connus(gardes?.clients, CLES),
+    limites: nettoyerLimites(gardes?.limites),
+    offre: typeof gardes?.offres === "string" ? gardes.offres.slice(0, 40) : null,
+  });
 }

@@ -21,7 +21,9 @@
 #   recipelog-instance canal <nom> <canal>          (change sa version puis le met à jour)
 #   recipelog-instance redemarrer <nom>
 #   recipelog-instance journaux <nom>
-#   recipelog-instance supprimer <nom> --oui
+#   recipelog-instance supprimer <nom> --oui       (garde une archive : base, fichiers, sauvegardes)
+#   recipelog-instance restaurer-archive <archive> --oui [--max N] [--inviter]   (client supprimé qui revient)
+#   recipelog-instance effacer-archive <archive> --oui
 #   recipelog-instance sauvegarder <nom>|--tous [--etiquette mot]
 #   recipelog-instance sauvegarder-plateforme      (comptes Authentik + réglages .env)
 #   recipelog-instance sauvegardes <nom> [--json]
@@ -30,7 +32,7 @@
 #   recipelog-instance exporter <nom> <sauvegarde> > fichier.tar.gz   (sans mots de passe)
 #   recipelog-instance importer <nom> <archive.tar.gz> --oui [--sans-fichiers]
 #                                                  (déménagement : voir exporter-ancien.sh)
-#   recipelog-instance menage                      (vieilles images Docker, vieilles archives)
+#   recipelog-instance menage                      (vieilles images Docker, sauvegardes interrompues)
 #   recipelog-instance inviter-comptes <nom>     (invite les comptes actifs après un import)
 #   recipelog-instance demo-figer <nom> | demo-remettre <nom>|--toutes
 #   recipelog-instance vitrine maj | bandeau "texte" | demandes [--json] | traitee <clé>
@@ -75,8 +77,6 @@ CONNEXIONS_MAX="${INSTANCE_CONNEXIONS_MAX:-15}" # plafond côté PostgreSQL pour
 # Sauvegardes : place libre exigée avant de commencer (Mo), et plafond d'occupation du disque (%).
 LIBRE_MIN_MO="${SAUVEGARDE_LIBRE_MIN_MO:-2048}"
 DISQUE_MAX="${SAUVEGARDE_DISQUE_MAX:-95}"
-# Clients supprimés : leur archive est effacée après ce nombre de jours (0 = jamais).
-ARCHIVES_JOURS="${ARCHIVES_GARDER_JOURS:-365}"
 CANAL_DEFAUT="${CANAL_DEFAUT:-instance}"
 # Canaux = étiquettes de l'image, construites par GitHub (.github/workflows/docker-image.yml) :
 #   instance       branche « instance »      : les clients
@@ -220,12 +220,14 @@ attendre() {
 # ------------------------------------------------------------ création
 # Une création qui échoue en route est défaite en entier (base, dossier, Authentik) :
 # on peut la relancer avec le même nom. Seul ce que CETTE commande a créé est retiré.
-CREATION_NOM="" CREATION_BASE=0 CREATION_AUTHENTIK=0
+CREATION_NOM="" CREATION_BASE=0 CREATION_AUTHENTIK=0 CREATION_ARCHIVE=0
 defaire_creation() {
   local code=$? nom="${CREATION_NOM}" db
   [ -n "${nom}" ] && [ "${code}" -ne 0 ] || return 0
   CREATION_NOM=""
-  echo "↩️  La création de « ${nom} » a échoué : je retire ce qui avait été créé…" >&2
+  local quoi="La création"
+  [ "${CREATION_ARCHIVE}" = 0 ] || quoi="Le retour"
+  echo "↩️  ${quoi} de « ${nom} » a échoué : je retire ce qui avait été créé…" >&2
   docker rm -f "$(conteneur "${nom}")" >/dev/null 2>&1 || true
   if [ "${CREATION_BASE}" = 1 ]; then
     db="$(base "${nom}")"
@@ -234,7 +236,11 @@ defaire_creation() {
   fi
   if [ "${CREATION_AUTHENTIK}" = 1 ]; then passerelle client-supprimer "${nom}" >/dev/null 2>&1 || true; fi
   rm -rf "${INSTANCES:?}/${nom}"
-  echo "   Rien n'est resté : tu peux relancer la création de « ${nom} »." >&2
+  if [ "${CREATION_ARCHIVE}" = 1 ]; then
+    echo "   Rien n'est resté, et son archive n'a pas bougé : tu peux recommencer." >&2
+  else
+    echo "   Rien n'est resté : tu peux relancer la création de « ${nom} »." >&2
+  fi
 }
 
 cmd_creer() {
@@ -324,6 +330,7 @@ CONF
   fi
   CREATION_NOM=""
   trap - EXIT
+  if [ "${CREATION_ARCHIVE}" = 1 ]; then return 0; fi # la suite est dans restaurer-archive
   info "✅ ${nom} est prêt : https://${nom}.${DOMAINE}"
   if [ "${authentik}" = 1 ]; then
     inviter_responsable "${nom}" "${resp}"
@@ -635,21 +642,13 @@ menage_images() {
   docker image prune -f --filter "until=168h" >/dev/null 2>&1 || true
 }
 
-# menage : vieilles images Docker, archives des clients supprimés depuis longtemps,
-# restes de sauvegardes interrompues. Lancé chaque nuit par le moteur.
+# menage : vieilles images Docker et restes de sauvegardes interrompues. Les archives des
+# clients supprimés n'en font pas partie : c'est le moteur du panel qui les efface, à la date
+# affichée dans « Clients supprimés » et après avoir prévenu (panel/archives.mjs).
 cmd_menage() {
-  local n=0 d
   menage_images
-  if [ "${ARCHIVES_JOURS}" -gt 0 ] && [ -d "${ARCHIVES}" ]; then
-    while IFS= read -r d; do
-      [ -n "${d}" ] || continue
-      rm -rf "${d}"
-      info "Archive effacée (client supprimé il y a plus de ${ARCHIVES_JOURS} jours) : $(basename "${d}")"
-      n=$((n + 1))
-    done < <(find "${ARCHIVES}" -mindepth 1 -maxdepth 1 -type d -mtime "+${ARCHIVES_JOURS}")
-  fi
   find "${SAUVEGARDES}" -mindepth 2 -maxdepth 2 -type d -name '*.partiel' -mmin +720 -exec rm -rf {} + 2>/dev/null || true
-  if [ "${n}" -gt 0 ]; then info "Ménage fait (${n} archive(s) effacée(s))."; else info "Ménage fait."; fi
+  info "Ménage fait."
 }
 
 cmd_redemarrer() {
@@ -1346,7 +1345,110 @@ SQL
   if [ -d "${DONNEES}/support/${nom}" ]; then mv "${DONNEES}/support/${nom}" "${arch}/support"; fi
   if [ -f "${DONNEES}/ia/usage/${nom}.json" ]; then mv "${DONNEES}/ia/usage/${nom}.json" "${arch}/ia-usage.json"; fi
   rm -rf "${INSTANCES:?}/${nom}"
-  info "✅ ${nom} supprimé. Archive (avec ses sauvegardes) : ${arch}$([ "${ARCHIVES_JOURS}" -gt 0 ] && echo ", effacée dans ${ARCHIVES_JOURS} jours")"
+  info "✅ ${nom} supprimé. Archive (avec ses sauvegardes) : ${arch}. Le panel la montre dans « Clients supprimés », avec la date où elle s'effacera."
+}
+
+# Archives des clients supprimés : archives/<nom>-<AAAAMMJJ-HHMMSS>/.
+# archive_de <id> : vérifie l'archive et rend le nom du client dans ARCHIVE_NOM, son dossier dans ARCHIVE_DIR.
+ARCHIVE_NOM="" ARCHIVE_DIR=""
+archive_de() {
+  [[ "${1:-}" =~ ^([a-z0-9][a-z0-9-]*[a-z0-9])-[0-9]{8}-[0-9]{6}$ ]] || die "Archive « ${1:-} » inconnue."
+  ARCHIVE_NOM="${BASH_REMATCH[1]}"
+  ARCHIVE_DIR="${ARCHIVES}/$1"
+  [ -d "${ARCHIVE_DIR}" ] || die "Archive « $1 » introuvable."
+}
+
+# restaurer-archive <id> --oui [--max N] [--inviter] : le client supprimé revient sous le même
+# nom, avec sa base, ses fichiers et ses sauvegardes. Il est créé comme un nouveau client (base,
+# connexion), puis ses données sont remises. Au moindre échec, tout est retiré et l'archive n'a
+# pas bougé. --inviter : envoie à chaque compte de l'appli l'email « Choisis ton mot de passe ».
+cmd_restaurer_archive() {
+  local id="${1:-}" ok="" max=0 inviter=0 nom arch tmp db canal admin resp cree args
+  shift || true
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --oui) ok=1; shift ;;
+      --max) max="${2:-}"; shift 2 ;;
+      --inviter) inviter=1; shift ;;
+      *) die "Option inconnue : $1" ;;
+    esac
+  done
+  archive_de "${id}"
+  nom="${ARCHIVE_NOM}"; arch="${ARCHIVE_DIR}"
+  [ "${ok}" = 1 ] || die "Ajoute --oui pour faire revenir « ${nom} »."
+  verifier_max "${max}"
+  existe "${nom}" && die "Un client « ${nom} » existe déjà : supprime-le ou renomme-le d'abord. L'archive n'a pas bougé."
+  info "Vérification de l'archive de ${nom}…"
+  [ -s "${arch}/base.dump" ] && [ -s "${arch}/fichiers.tar.gz" ] || die "Archive incomplète : il manque la base ou les fichiers."
+  docker exec -i "${PG}" pg_restore -l < "${arch}/base.dump" >/dev/null 2>&1 || die "La base de l'archive est illisible."
+  tmp="$(mktemp -d)"
+  tar -C "${tmp}" --no-same-owner -xzf "${arch}/fichiers.tar.gz" ./instance.conf ./instance.env 2>/dev/null \
+    || { rm -rf "${tmp:?}"; die "Les fichiers de l'archive sont illisibles."; }
+  lu() { sed -n "s/^$2=//p" "${tmp}/$1" | tail -1; }
+  canal="$(lu instance.conf CANAL)"
+  [[ "${canal}" =~ ${CANAUX_RE} ]] || canal="${CANAL_DEFAUT}"
+  cree="$(lu instance.conf CREE_LE)"
+  admin="$(lu instance.env RECIPELOG_ADMIN_EMAILS)"
+  resp="$(lu instance.env RECIPELOG_RESPONSABLE_EMAIL)"
+  args=("${nom}" --canal "${canal}" --max "${max}" --admin "${admin}")
+  [ -z "${resp}" ] || args+=(--responsable "${resp}")
+  [ "$(lu instance.conf MCP)" != non ] || args+=(--sans-mcp)
+  [ "$(lu instance.conf MCP_CLE)" = non ] || args+=(--mcp-cle)
+  if [ "$(lu instance.conf DEMO)" = 1 ]; then
+    args+=(--demo)
+    [ "$(lu instance.conf CONNEXION)" = authentik ] || args+=(--sans-authentik)
+  fi
+  rm -rf "${tmp:?}"
+
+  # Un site neuf d'abord, sans prévenir personne ; ses données ensuite.
+  CREATION_ARCHIVE=1
+  cmd_creer "${args[@]}"
+  CREATION_NOM="${nom}"
+  trap defaire_creation EXIT
+  db="$(base "${nom}")"
+  [ -z "${cree}" ] || conf_ecrire "${nom}" CREE_LE "${cree}"
+  docker rm -f "$(conteneur "${nom}")" >/dev/null 2>&1 || true
+  info "Remise de la base…"
+  charger_base "${db}" "${db}" "${arch}/base.dump" || die "La base n'a pas pu être remise."
+  info "Remise des photos et factures…"
+  mkdir -p "${INSTANCES}/${nom}/uploads.neuf"
+  tar -C "${INSTANCES}/${nom}/uploads.neuf" --no-same-owner -xzf "${arch}/fichiers.tar.gz" ./uploads || die "Les photos et factures n'ont pas pu être remises."
+  basculer_fichiers "${nom}"
+  info "Redémarrage avec ses données…"
+  lancer "${nom}"
+  if ! attendre "${nom}"; then
+    docker logs --tail 40 "$(conteneur "${nom}")" >&2 || true
+    die "${nom} ne démarre pas avec ses données (journaux ci-dessus)."
+  fi
+  CREATION_NOM=""
+  trap - EXIT
+
+  # Ses sauvegardes, ses demandes de support et ses compteurs IA reviennent à leur place.
+  if [ -d "${arch}/sauvegardes" ] && [ ! -e "$(dossier_sauv "${nom}")" ]; then mv "${arch}/sauvegardes" "$(dossier_sauv "${nom}")"; fi
+  if [ -d "${arch}/support" ] && [ ! -e "${DONNEES}/support/${nom}" ]; then mkdir -p "${DONNEES}/support"; mv "${arch}/support" "${DONNEES}/support/${nom}"; fi
+  if [ -f "${arch}/ia-usage.json" ] && [ ! -e "${DONNEES}/ia/usage/${nom}.json" ]; then mkdir -p "${DONNEES}/ia/usage"; mv "${arch}/ia-usage.json" "${DONNEES}/ia/usage/${nom}.json"; fi
+  # L'archive ne part qu'une fois le client sauvegardé de nouveau.
+  if [ "$(conf_lire "${nom}" DEMO)" = 1 ] || sauvegarder_un "${nom}" retour --sans-rotation >/dev/null; then
+    rm -rf "${arch:?}"
+  else
+    echo "⚠️  La sauvegarde de ${nom} a raté : son archive est gardée dans « Clients supprimés »." >&2
+  fi
+  info "✅ ${nom} est revenu : https://${nom}.${DOMAINE}"
+  if [ "$(conf_lire "${nom}" CONNEXION)" = authentik ]; then
+    if [ "${inviter}" = 1 ]; then
+      cmd_inviter_comptes "${nom}"
+    else
+      echo "   Personne n'a été prévenu. Pour inviter son équipe : onglet Équipe du panel, ou recipelog-instance inviter-comptes ${nom}"
+    fi
+  fi
+}
+
+# effacer-archive <id> --oui : efface pour toujours l'archive d'un client supprimé.
+cmd_effacer_archive() {
+  archive_de "${1:-}"
+  [ "${2:-}" = "--oui" ] || die "Ajoute --oui : l'archive de « ${ARCHIVE_NOM} » sera effacée pour toujours."
+  rm -rf "${ARCHIVE_DIR:?}"
+  info "✅ Archive de ${ARCHIVE_NOM} effacée ($1)."
 }
 
 [ "$(id -u)" -eq 0 ] || die "À lancer en root."
@@ -1386,6 +1488,8 @@ case "${action}" in
   redemarrer) cmd_redemarrer "$@" ;;
   journaux) cmd_journaux "$@" ;;
   supprimer) cmd_supprimer "$@" ;;
+  restaurer-archive) cmd_restaurer_archive "$@" ;;
+  effacer-archive) cmd_effacer_archive "$@" ;;
   sauvegarder) cmd_sauvegarder "$@" ;;
   sauvegarder-plateforme) cmd_sauvegarder_plateforme ;;
   menage) cmd_menage ;;

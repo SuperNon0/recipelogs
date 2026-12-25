@@ -5,7 +5,8 @@
 //   POST /ia/quota    { client: "maison" | "*", limite: 50 | null }  (null = revenir au défaut)
 //   POST /ia/factures { client: "maison" | "*", attente: 30 | null, pages: 10 | null }
 //                     factures prises en photo dans l'appli : combien en attente, pages par facture
-//   POST /ia/cle      { fournisseur: "anthropic"|"gemini"|"openai", modele, cle, prix: { entree, sortie } }
+//   POST /ia/cle      { fournisseur: "anthropic"|"gemini"|"openai", modele, cle, prix: { entree, sortie, ensuite? } }
+//                     prix.ensuite = { des: "2027-01-01", entree, sortie } : le prix change tout seul ce jour-là ;
 //                     règle l'IA de la plateforme (clé et modèle essayés avant) ; cle vide = garder celle
 //                     déjà mise pour la même IA (changer seulement de modèle) ; { cle: null } la retire.
 //                     La clé est écrite dans ia/cle.json (droits 600, lue par la passerelle seule) et
@@ -36,8 +37,8 @@ export const IA_PROPOSEES = {
     ou: "https://aistudio.google.com/apikey",
     modeles: [
       // Les modèles Gemini 2.5 sont en fin de vie chez Google (2026) : Gemini 3.8 Flash est le modèle stable actuel.
-      // Prix de lancement jusqu'au 31/12/2026 (1,50 / 7,50 $ ensuite, d'après les annonces) : à corriger dans le panel le moment venu.
-      { id: "gemini-3.8-flash", nom: "Gemini 3.8 Flash", note: "bon sur les photos et les PDF", prix: { entree: 0.75, sortie: 3.75 } },
+      // Prix de lancement jusqu'au 31/12/2026, puis le double (d'après les annonces : à vérifier chez Google).
+      { id: "gemini-3.8-flash", nom: "Gemini 3.8 Flash", note: "bon sur les photos et les PDF", prix: { entree: 0.75, sortie: 3.75, ensuite: { des: "2027-01-01", entree: 1.5, sortie: 7.5 } } },
     ],
   },
   openai: {
@@ -68,8 +69,11 @@ function moisPrecedent(d = new Date()) {
   return moisDe(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 15)));
 }
 
-export const cout = (u) =>
-  typeof u.cout === "number" ? Math.round(u.cout * 100) / 100 : Math.round(((u.entree ?? 0) * PRIX_ENTREE + (u.sortie ?? 0) * PRIX_SORTIE) / 10_000) / 100;
+/** Ce que les lectures d'un mois ont coûté, ratées comprises (gratuites pour le client, facturées par l'IA). */
+export const cout = (u) => {
+  const comptees = typeof u.cout === "number" ? u.cout : ((u.entree ?? 0) * PRIX_ENTREE + (u.sortie ?? 0) * PRIX_SORTIE) / 1_000_000;
+  return Math.round((comptees + (u.coutRate ?? 0)) * 100) / 100;
+};
 
 // Ce qu'on montre d'une clé : jamais plus que ses 4 derniers caractères.
 const masquer = (c) => `…${c.slice(-4)}`;
@@ -200,6 +204,30 @@ export async function reglerQuota(donnees, corps) {
   return r;
 }
 
+// Où un client peut avoir un réglage à lui dans reglages.json.
+const REGLAGES_CLIENT = { quota: (r) => r.clients, factures: (r) => r.factures?.clients, analyse: (r) => r.analyse?.clients };
+
+/** Client supprimé : on oublie ses réglages et on les rend, pour les garder dans son archive. */
+export async function oublier(donnees, client) {
+  const r = await lire(`${dossier(donnees)}/reglages.json`, {});
+  const gardes = {};
+  for (const [k, ou] of Object.entries(REGLAGES_CLIENT)) {
+    const c = ou(r);
+    if (c && typeof c === "object" && Object.hasOwn(c, client)) {
+      gardes[k] = c[client];
+      delete c[client];
+    }
+  }
+  if (Object.keys(gardes).length) await ecrireReglages(donnees, r);
+  return gardes;
+}
+
+/** Client revenu d'une archive : il retrouve ses réglages (ce que « oublier » avait rendu). */
+export async function remettre(donnees, client, gardes) {
+  if (Number.isInteger(gardes?.quota)) await reglerQuota(donnees, { client, limite: gardes.quota });
+  if (gardes?.factures || gardes?.analyse) await reglerFactures(donnees, { client, attente: gardes.factures?.attente ?? null, pages: gardes.factures?.pages ?? null, analyse: gardes.analyse ?? null });
+}
+
 const ANTHROPIC = (process.env.IA_ANTHROPIC_URL || "https://api.anthropic.com").replace(/\/+$/, "");
 const OPENAI = (process.env.IA_OPENAI_URL || "https://api.openai.com").replace(/\/+$/, "");
 const GEMINI = (process.env.IA_GEMINI_URL || "https://generativelanguage.googleapis.com").replace(/\/+$/, "");
@@ -240,6 +268,37 @@ export async function essayerCle(fournisseur, cle, modele, f = fetch) {
 }
 
 const prixValide = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1000;
+const jourValide = (v) => typeof v === "string" && /^20\d{2}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+
+/** Prix propre ({ entree, sortie, ensuite? }) ; null si les deux nombres manquent. */
+function nettoyerPrix(p) {
+  if (!prixValide(p?.entree) || !prixValide(p?.sortie)) return null;
+  const sortie = { entree: p.entree, sortie: p.sortie };
+  if (p.ensuite === undefined || p.ensuite === null) return sortie;
+  if (!jourValide(p.ensuite.des) || !prixValide(p.ensuite.entree) || !prixValide(p.ensuite.sortie)) throw new RefusIA("Changement de prix : donne la date et les deux nouveaux prix.");
+  return { ...sortie, ensuite: { des: p.ensuite.des, entree: p.ensuite.entree, sortie: p.ensuite.sortie } };
+}
+
+// La passerelle tourne en « node » (1000) : elle seule doit pouvoir lire la clé.
+async function ecrireCle(fichier, contenu) {
+  const tmp = `${fichier}.${randomBytes(4).toString("hex")}.tmp`;
+  await writeFile(tmp, JSON.stringify(contenu), { mode: 0o600 });
+  await chown(tmp, 1000, 1000).catch(() => {});
+  await rename(tmp, fichier);
+}
+
+/**
+ * Au démarrage du moteur : une IA réglée avant que son changement de prix soit connu le reçoit,
+ * si elle est encore au prix conseillé (un prix corrigé à la main n'est pas touché).
+ */
+export async function completerPrix(donnees) {
+  const fichier = `${dossier(donnees)}/cle.json`;
+  const c = await lire(fichier, null);
+  const conseil = IA_PROPOSEES[c?.fournisseur]?.modeles.find((m) => m.id === c.modele)?.prix;
+  if (!c?.cle || !conseil?.ensuite || c.prix?.ensuite !== undefined || c.prix?.entree !== conseil.entree || c.prix?.sortie !== conseil.sortie) return false;
+  await ecrireCle(fichier, { ...c, prix: conseil });
+  return true;
+}
 
 /**
  * Règle l'IA de la plateforme, ou la retire ({ cle: null }).
@@ -268,16 +327,14 @@ export async function reglerCle(donnees, corps, f = fetch) {
     throw new RefusIA(`Ce n'est pas une clé ${IA_PROPOSEES[fournisseur].nom}. ${FORMES[fournisseur].aide}`);
   }
   const conseil = IA_PROPOSEES[fournisseur].modeles.find((m) => m.id === modele)?.prix ?? null;
-  const prix = prixValide(corps?.prix?.entree) && prixValide(corps?.prix?.sortie) ? { entree: corps.prix.entree, sortie: corps.prix.sortie } : conseil;
+  // « ensuite: null » dit exprès qu'aucun changement n'est prévu : gardé, pour ne pas le remettre au démarrage.
+  const donne = nettoyerPrix(corps?.prix);
+  const prix = donne ? (corps.prix.ensuite === null ? { ...donne, ensuite: null } : donne) : conseil;
   const essai = await essayerCle(fournisseur, cle, modele, f);
   if (essai.cleAQ) throw new RefusIA("Google refuse cette clé « AQ. » : elle est peut-être coupée au copier-coller, ou l'API Gemini n'est pas activée sur son projet. Recrée une clé sur aistudio.google.com → Get API key et colle-la en entier. Rien n'a été changé.");
   if (essai.refusee) throw new RefusIA(`${NOM_IA[fournisseur]} refuse cette clé (fausse, supprimée ou désactivée). Rien n'a été changé.`);
   if (essai.modeleInconnu) throw new RefusIA(`La clé marche, mais le modèle « ${modele} » n'existe pas chez ${NOM_IA[fournisseur]}. Rien n'a été changé.`);
   await mkdir(d, { recursive: true });
-  const tmp = `${fichier}.${randomBytes(4).toString("hex")}.tmp`;
-  await writeFile(tmp, JSON.stringify({ fournisseur, modele, cle, ...(prix ? { prix } : {}), depuis: new Date().toISOString() }), { mode: 0o600 });
-  // La passerelle tourne en « node » (1000) : elle seule doit pouvoir la lire.
-  await chown(tmp, 1000, 1000).catch(() => {});
-  await rename(tmp, fichier);
+  await ecrireCle(fichier, { fournisseur, modele, cle, ...(prix ? { prix } : {}), depuis: new Date().toISOString() });
   return { avertissement: essai.ok ? null : `Gardée, mais pas pu l'essayer (${essai.detail}). Fais une lecture de test pour vérifier.` };
 }
