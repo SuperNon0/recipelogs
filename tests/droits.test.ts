@@ -67,8 +67,8 @@ describe("fiche de droits", () => {
   });
 
   it("dit le nom de la formule, la fin de l'essai et la lecture seule, même si la plateforme tombe ensuite", async () => {
-    reponses["/v1/modules"] = { compris: ["recettes"], connus: MODULE_CLES, limites: {}, offre: "Essai", essaiFin: "2027-01-12", lecture: "essai", depart: "exemples" };
-    const attendu = { offre: "Essai", essaiFin: "2027-01-12", lecture: "essai", depart: "exemples" };
+    reponses["/v1/modules"] = { compris: ["recettes"], connus: MODULE_CLES, limites: {}, offre: "Essai", essaiFin: "2027-01-12", lecture: "essai", depart: "exemples", options: [{ nom: "Claude", nb: 1 }, { nom: "50 lectures", nb: 2 }] };
+    const attendu = { offre: "Essai", options: [{ nom: "Claude", nb: 1 }, { nom: "50 lectures", nb: 2 }], essaiFin: "2027-01-12", lecture: "essai", depart: "exemples" };
     const site = await siteNeuf();
     expect(await site.droits()).toMatchObject(attendu);
     expect(await site.lectureSeule()).toBe(true);
@@ -77,8 +77,8 @@ describe("fiche de droits", () => {
   });
 
   it("une réponse bizarre ne met jamais le site en lecture seule", async () => {
-    reponses["/v1/modules"] = { compris: ["recettes"], connus: MODULE_CLES, limites: {}, offre: " ", essaiFin: "bientôt", lecture: true, depart: "tout" };
-    expect(await (await siteNeuf()).droits()).toMatchObject({ offre: null, essaiFin: null, lecture: null, depart: null });
+    reponses["/v1/modules"] = { compris: ["recettes"], connus: MODULE_CLES, limites: {}, offre: " ", essaiFin: "bientôt", lecture: true, depart: "tout", options: [{ nom: " " }, null, { nom: "Un compte", nb: "3" }] };
+    expect(await (await siteNeuf()).droits()).toMatchObject({ offre: null, options: [{ nom: "Un compte", nb: 1 }], essaiFin: null, lecture: null, depart: null });
   });
 
   it("Claude suit la fiche, plus le réglage écrit dans l'instance", async () => {

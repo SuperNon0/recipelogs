@@ -18,6 +18,8 @@ type Fiche = { compris?: string[]; connus?: string[]; coupes?: string[]; limites
 type Formule = {
   /** Nom de la formule, réglé dans le panel. */
   offre: string | null;
+  /** Options payées en plus de la formule : « Claude », « 2 × 50 lectures IA de plus ». */
+  options: { nom: string; nb: number }[];
   /** Dernier jour de l'essai (AAAA-MM-JJ). */
   essaiFin: string | null;
   /** Site en lecture seule : essai fini, ou réglé à la main dans le panel. */
@@ -31,7 +33,7 @@ const CLE = "droits";
 const UNE_MINUTE = 60_000;
 /** Ce que cette version sait faire, annoncé à la plateforme : sans « lecture », un essai fini est mis en pause. */
 const SAIT = "lecture";
-const SANS_FORMULE: Formule = { offre: null, essaiFin: null, lecture: null, depart: null };
+const SANS_FORMULE: Formule = { offre: null, options: [], essaiFin: null, lecture: null, depart: null };
 
 /** Hors de la plateforme (ou première demande sans réponse) : tout est allumé, sauf Claude s'il est coupé dans le .env. */
 const tout = (): Droits => ({ off: new Set<ModuleCle>(process.env.RECIPELOG_MCP === "0" ? ["mcp"] : []), limites: {}, cleMcp: process.env.RECIPELOG_MCP_CLE !== "0", ...SANS_FORMULE });
@@ -60,6 +62,9 @@ function lireFormule(j: Record<string, unknown>): Formule {
   const parmi = <T extends string>(v: unknown, ...liste: T[]) => liste.find((x) => x === v) ?? null;
   return {
     offre: typeof j.offre === "string" && j.offre.trim() ? j.offre.trim() : null,
+    options: (Array.isArray(j.options) ? j.options : [])
+      .filter((o): o is { nom: string; nb?: unknown } => typeof o?.nom === "string" && !!o.nom.trim())
+      .map((o) => ({ nom: o.nom.trim(), nb: Number.isInteger(o.nb) && (o.nb as number) > 0 ? (o.nb as number) : 1 })),
     essaiFin: typeof j.essaiFin === "string" && /^\d{4}-\d{2}-\d{2}$/.test(j.essaiFin) ? j.essaiFin : null,
     lecture: parmi(j.lecture, "essai", "manuel"),
     depart: parmi(j.depart, "rangement", "exemples"),
@@ -82,7 +87,7 @@ async function anciensReglages(coupes: string[]): Promise<string[]> {
 }
 
 async function versDroits(f: Fiche): Promise<Droits> {
-  const formule: Formule = { offre: f.offre ?? null, essaiFin: f.essaiFin ?? null, lecture: f.lecture ?? null, depart: f.depart ?? null };
+  const formule: Formule = { offre: f.offre ?? null, options: f.options ?? [], essaiFin: f.essaiFin ?? null, lecture: f.lecture ?? null, depart: f.depart ?? null };
   if (f.compris) return { off: modulesHorsOffre(f.compris, f.connus), limites: f.limites, cleMcp: f.limites.mcpCle === true, ...formule };
   return { off: modulesEffectifs(await anciensReglages(f.coupes ?? [])), limites: f.limites, cleMcp: process.env.RECIPELOG_MCP_CLE !== "0", ...formule };
 }

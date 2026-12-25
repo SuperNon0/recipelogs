@@ -23,7 +23,7 @@ const nombre = (n: number) => n.toLocaleString("fr-FR");
 export default async function OffrePage({ searchParams }: { searchParams: Promise<{ module?: string }> }) {
   const viewer = await requirePage("read");
   const { module: ouverte } = await searchParams;
-  const { off, limites, offre, essaiFin, lecture } = await droits();
+  const { off, limites, offre, options, essaiFin, lecture } = await droits();
   const demande = estModule(ouverte) && off.has(ouverte) ? ouverte : null;
   const gere = gereOffre(viewer);
   const email = realAccountOf(viewer)?.email?.toLowerCase();
@@ -66,7 +66,7 @@ export default async function OffrePage({ searchParams }: { searchParams: Promis
         </section>
       )}
 
-      <Formule offre={offre} essaiFin={essaiFin} lecture={lecture}>
+      <Formule offre={offre} options={options} essaiFin={essaiFin} lecture={lecture}>
         {lecture && (
           <Link href="/settings/export" className="fl-btn fl-btn-secondary">
             <Download size={15} /> Tout exporter
@@ -108,10 +108,15 @@ export default async function OffrePage({ searchParams }: { searchParams: Promis
   );
 }
 
-function Formule({ offre, essaiFin, lecture, children }: Pick<Droits, "offre" | "essaiFin" | "lecture"> & { children: React.ReactNode }) {
+function Formule({ offre, options, essaiFin, lecture, children }: Pick<Droits, "offre" | "options" | "essaiFin" | "lecture"> & { children: React.ReactNode }) {
   return (
     <section className="acct-card offre-info" data-lecture={lecture ? "" : undefined}>
       <h2>{offre ? `Formule ${offre}` : "Ton RecipeLog"}</h2>
+      {options.length > 0 && (
+        <p>
+          En plus : <b>{options.map((o) => (o.nb > 1 ? `${o.nb} × ${o.nom}` : o.nom)).join(", ")}</b>
+        </p>
+      )}
       {lecture === "essai" ? (
         <p>
           Ton essai {essaiFin ? `s'est terminé le ${jourEnLettres(essaiFin)}` : "est terminé"}. Tu peux encore tout lire, tout imprimer et tout exporter, mais plus rien créer

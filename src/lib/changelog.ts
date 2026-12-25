@@ -17,7 +17,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     summary:
       "Une page « Mon offre » dans les Réglages dit ce que ton RecipeLog comprend, où tu en es, et permet de demander une partie en plus. Et quand un essai se termine, le site ne se ferme plus : tu peux toujours tout lire et tout exporter.",
     features: [
-      "Réglages → « Mon offre » : le nom de ta formule, la date de fin de l'essai, ce qui est compris ou non, et tes compteurs (« 12 lectures sur 30 », comptes, recettes…)",
+      "Réglages → « Mon offre » : le nom de ta formule, les options prises en plus, la date de fin de l'essai, ce qui est compris ou non, et tes compteurs (« 12 lectures sur 30 », comptes, recettes…)",
       "Demander une partie en plus en un bouton : la demande part à l'équipe RecipeLog, et la réponse arrive par e-mail et dans « Signaler un problème »",
       "Un vieux lien vers une partie qui n'est pas dans ton offre ouvre « Mon offre », qui explique pourquoi, au lieu de te renvoyer à l'accueil sans rien dire",
       "Fin d'un essai : le site passe en lecture seule. Tu lis, tu imprimes et tu exportes tout, mais rien ne se modifie, ni par toi, ni par Claude, ni par l'IA. Un bandeau le dit en haut de l'écran",
