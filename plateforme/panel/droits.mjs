@@ -20,7 +20,7 @@
 // en attente, pages) suivent le nombre par défaut du panel quand elles sont absentes, et 0 = aucune.
 //
 // Le moteur sert ces routes :
-//   GET  /droits   { fiches, clients, sites, defauts }
+//   GET  /droits   { fiches, anciens, clients, sites, defauts }
 //   POST /droits   { client, modules: ["cahiers", …], limites: { recettes: 200 }, offre: "Pro" | null }
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
@@ -229,6 +229,8 @@ export async function resume(donnees) {
   const [d, r, sites] = await Promise.all([lire(donnees), lireJson(`${dossier(donnees)}/reglages.json`, {}), lireSites(donnees)]);
   return {
     fiches: FICHES,
+    // Ce que connaît un site pas encore mis à jour, qui n'annonce pas ses modules.
+    anciens: ANCIENS,
     clients: d?.clients ?? {},
     sites,
     defauts: { lectures: r.defaut ?? 30, facturesAttente: r.factures?.defaut?.attente ?? 30, facturesPages: r.factures?.defaut?.pages ?? 10 },

@@ -1610,7 +1610,7 @@ function avertirVersion(c) {
   const sourd = a < VERSION_MODULES[0] || (a === VERSION_MODULES[0] && b < VERSION_MODULES[1]);
   const texte = sourd
     ? `Les modules et les limites n'y marchent qu'à partir de la <strong>V${VERSION_MODULES.join(".")}</strong>.`
-    : "Les modules et les limites y marchent déjà. Rallumer Claude ou changer sa clé secrète ne marchera qu'après sa mise à jour.";
+    : "Les modules d'avant et les limites y marchent déjà. Ceux marqués « pas encore dans sa version », et Claude si tu le rallumes, attendent sa mise à jour.";
   return `<div class="pf-alertes"><b>${ic("alert", "s16")}${sourd ? "Pas encore actif chez" : "À mettre à jour :"} ${e(c.nom)}</b><ul><li>Son site est en <strong>${e(c.version)}</strong> (canal ${e(nomCanal(c.canal))}). ${texte} Tout ce que tu enregistres ici est gardé en attendant.</li></ul></div>`;
 }
 
@@ -1621,7 +1621,7 @@ function ongletModules(c, z) {
     z.innerHTML = `<p class="erreur">${DROITS ? "Sa fiche de droits n'est pas encore faite : la connexion (Authentik) ne répond pas. Réessaie dans une minute." : "Modules indisponibles (le moteur ne répond pas)."}</p>`;
     return;
   }
-  const site = DROITS.sites[c.nom] ?? null;
+  const site = DROITS.sites[c.nom] ?? (c.version ? { modules: DROITS.anciens } : null);
   const offres = VENTE?.offres ?? [];
   z.innerHTML = `${avertirVersion(c)}<form id="f-modules" class="formulaire" novalidate>
       <div class="aide-ligne"><b>Offre</b> <button class="aide" type="button" data-aide="mo-a-offre" aria-label="Aide sur les offres">?</button>

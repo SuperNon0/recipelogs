@@ -85,11 +85,19 @@ describe("archives des clients supprimés", () => {
 
   it("garde la fiche de droits du client et la lui rend", async () => {
     const c = "maison-du-pain";
+    await droits.preparer(d, []);
     await droits.regler(d, { client: c, modules: ["cahiers", "ia", "fournisseurs", "factures"], limites: { recettes: 200, comptes: 5, lectures: 0 }, offre: "Pro" });
     await noterDroits(d, c, { fiche: await droits.oublier(d, c) });
     expect(await droits.ficheDe(d, c)).toBeNull();
     await droits.remettre(d, c, await lireDroits(d, ID));
     expect(await droits.ficheDe(d, c)).toMatchObject({ modules: ["cahiers", "fournisseurs", "factures", "ia"], limites: { recettes: 200, comptes: 5, lectures: 0 }, offre: "Pro" });
+  });
+
+  it("client supprimé avant que les recettes soient une option : il revient avec", async () => {
+    await droits.remettre(d, "avant", { fiche: { modules: ["fournisseurs", "courses"], connus: droits.ANCIENS, limites: { recettes: 50 }, offre: null } });
+    const f = (await droits.ficheDe(d, "avant"))!;
+    expect(f.modules).toEqual(["recettes", "variantes", "labo", "historique", "courses", "cout", "fournisseurs"]);
+    expect(f.limites).toEqual({ recettes: 50 });
   });
 
   it("comprend une archive d'avant les fiches de droits", async () => {

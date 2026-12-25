@@ -57,13 +57,15 @@ export const PAR_DEFAUT = {
   majLe: null,
 };
 
-/** Ce que comprend une offre, en une phrase (les grands modules, et la limite de recettes). */
+/** Ce que comprend une offre, en une phrase (les grands modules, et la limite de recettes si elle les a). */
+const PAS_CITES = ["recettes", "variantes", "labo", "historique", "imports", "themes", "utilisateurs", "roles", "ia", "mcp"];
 function compris(o) {
   const actif = (m) => o.modules.includes(m.cle) && (m.besoins ?? []).every((b) => o.modules.includes(b));
-  const noms = FICHES.modules.filter((m) => !["utilisateurs", "roles", "imports", "themes", "ia", "mcp"].includes(m.cle) && actif(m)).map((m) => m.nom.toLowerCase());
+  const noms = FICHES.modules.filter((m) => !PAS_CITES.includes(m.cle) && actif(m)).map((m) => m.nom.toLowerCase());
   const n = o.limites.recettes;
-  const recettes = n ? `Jusqu'à ${n.toLocaleString("fr-FR")} recettes` : "Recettes sans limite";
-  return noms.length ? `${recettes}, ${noms.slice(0, -1).join(", ")}${noms.length > 1 ? " et " : ""}${noms.at(-1)}` : recettes;
+  const tout = [...(o.modules.includes("recettes") ? [n ? `jusqu'à ${n.toLocaleString("fr-FR")} recettes` : "recettes sans limite"] : []), ...noms];
+  const phrase = tout.length > 1 ? `${tout.slice(0, -1).join(", ")} et ${tout.at(-1)}` : (tout[0] ?? "le site et votre compte");
+  return phrase[0].toUpperCase() + phrase.slice(1);
 }
 
 const fichier = (donnees) => `${donnees}/vente/vente.json`;
