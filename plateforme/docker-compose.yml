@@ -248,6 +248,8 @@ services:
       OIDC_INTERNE: http://recipelog-authentik:9000
       MOTEUR_URL: http://recipelog-moteur:8000
       MOTEUR_CLE: ${MOTEUR_CLE:-}
+      # Claude sur le panel (/mcp) : 0 = coupé.
+      PANEL_MCP: ${PANEL_MCP:-1}
     networks: [recipelog, moteur]
     labels:
       traefik.enable: "true"

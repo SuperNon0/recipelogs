@@ -1012,7 +1012,7 @@ function ongletResume(c, z) {
 }
 
 // ------------------------------------------------------------ navigation (adresse après #)
-const TITRES = { accueil: "Accueil", clients: "Clients", client: "Client", supprimes: "Clients supprimés", support: "Support", notifications: "Notifications", maintenance: "Maintenance et messages", formules: "Formules", vitrine: "Site vitrine", vente: "Tarifs et textes légaux", ia: "Factures par IA", sante: "Santé de la machine", journal: "Journal" };
+const TITRES = { accueil: "Accueil", clients: "Clients", client: "Client", supprimes: "Clients supprimés", support: "Support", notifications: "Notifications", maintenance: "Maintenance et messages", formules: "Formules", vitrine: "Site vitrine", vente: "Tarifs et textes légaux", ia: "Factures par IA", claude: "Claude", sante: "Santé de la machine", journal: "Journal" };
 let CHARGE = false;
 let pageAvant = "";
 function rendre(auto = false) {
@@ -1049,6 +1049,7 @@ $("#bouton-plus").addEventListener("click", () => {
       <a href="#vitrine">${ic("compass", "s22")}Site vitrine${n ? `<span class="n">${n}</span>` : ""}</a>
       <a href="#vente">${ic("ticket", "s22")}Tarifs et textes légaux</a>
       <a href="#ia">${ic("sparkle", "s22")}Factures par IA</a>
+      <a href="#claude">${ic("plug", "s22")}Claude</a>
       <a href="#sante">${ic("signal", "s22")}Santé de la machine</a>
       <a href="#journal">${ic("list", "s22")}Journal</a>
       <a href="https://status.${e(DOMAINE)}" target="_blank" rel="noopener">${ic("external", "s22")}Page de statut</a>
@@ -1106,6 +1107,8 @@ document.addEventListener("click", (ev) => {
 });
 
 const NOMS_ACTIONS = {
+  "claude-connecte": "a connecté Claude au",
+  "claude-deconnecte": "a déconnecté Claude du",
   "plateforme-maj": "a lancé la mise à jour de la",
   "nouveautes-alerte": "a changé les messages « nouvelle version » de la",
   creer: "a créé",
@@ -1193,6 +1196,57 @@ document.addEventListener("click", (ev) => {
   ouvrir(`Détails : ${l.client}`, `<p class="sub">${e(heureFr(l.date))} · ${e(l.qui)}</p><pre class="sortie">${e(l.sortie || "(rien à afficher)")}</pre>`);
 });
 
+// ------------------------------------------------------------ Claude (MCP)
+async function afficherClaude() {
+  const zone = $("#claude");
+  const r = await api("GET", "/mcp-panel").catch(() => ({}));
+  const adresse = `${location.origin}/mcp`;
+  const connexions = Array.isArray(r.connexions) ? r.connexions : null;
+  zone.innerHTML = `<div class="boite">
+      <div class="tete-boite"><h3>Brancher Claude</h3></div>
+      <ol class="etapes-claude">
+        <li>Sur claude.ai : <b>Paramètres → Connecteurs → Ajouter un connecteur personnalisé</b>.</li>
+        <li>Nom : <b>Panel RecipeLog</b>. Adresse : <code id="claude-adresse">${e(adresse)}</code> <button class="btn" type="button" id="claude-copier">${ic("copy", "s18")}Copier</button></li>
+        <li>Laisse « Client ID » et « Secret » vides, puis <b>Se connecter</b> : tu passes par ta connexion habituelle du panel, puis tu cliques <b>Autoriser</b>.</li>
+      </ol>
+      <p class="sub">Si tu as fermé le panel avec Cloudflare Access, ouvre d'abord ces adresses à Claude : voir A-FAIRE.md, étape « Claude sur le panel ».</p>
+    </div>
+    <div class="boite">
+      <div class="tete-boite"><h3>Connexions</h3></div>
+      ${
+        connexions === null
+          ? `<p class="erreur">${e(r.message ?? "Le moteur ne répond pas.")}</p>`
+          : connexions.length
+            ? `<div class="evts">${connexions.map((c) => `<div class="evt"><time>${heureFr(c.date)}</time><span>${e(c.nom)} · <!--email_off-->${e(c.email)}<!--/email_off--></span><span></span></div>`).join("")}</div>`
+            : `<p class="sub">Claude n'est pas encore connecté.</p>`
+      }
+      <p class="sub">Un jeton d'accès dure une heure, Claude le renouvelle seul pendant 30 jours ; ensuite il te redemande de te connecter.</p>
+      <div><button class="btn" type="button" id="claude-couper">${ic("logout", "s18")}Déconnecter Claude</button></div>
+    </div>`;
+  $("#claude-copier").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(adresse);
+      $("#claude-copier").lastChild.textContent = "Copié";
+    } catch {
+      getSelection().selectAllChildren($("#claude-adresse"));
+    }
+  });
+  $("#claude-couper").addEventListener("click", () => {
+    ouvrir(
+      "Déconnecter Claude ?",
+      `<p class="sub">Tous les accès déjà donnés à Claude sur ce panel cessent tout de suite (claude.ai, appli, Claude Code). Pour le rebrancher, il suffira de refaire « Se connecter » dans ses connecteurs.</p>
+      <div class="pied"><button class="btn principal" id="ok-claude-couper" type="button">Déconnecter</button></div>`,
+    );
+    $("#ok-claude-couper").addEventListener("click", () =>
+      executer("Déconnexion de Claude", async () => {
+        const x = await api("POST", "/mcp-panel/deconnecter");
+        afficherClaude();
+        return x.generation ? { ok: true, sortie: "Claude est déconnecté du panel." } : { ok: false, sortie: x.message ?? "Échec." };
+      }),
+    );
+  });
+}
+
 async function charger(options = {}) {
   const [c, j, v, sa, su, an, ia, ve, pf, nv, nt, ar, dr] = await Promise.all([api("GET", "/clients"), api("GET", "/journal"), api("GET", "/vitrine"), api("GET", "/mesures"), api("GET", "/support"), api("GET", "/annonces"), api("GET", "/ia"), api("GET", "/vente"), api("GET", "/plateforme"), api("GET", "/nouveautes"), api("GET", "/notifications"), api("GET", "/archives"), api("GET", "/droits")]);
   ARCHIVES = ar.archives ? ar : null;
@@ -1221,6 +1275,7 @@ async function charger(options = {}) {
   afficherVente();
   afficherSante();
   afficherJournal();
+  afficherClaude();
   CHARGE = true;
   rendre(Boolean(options.auto));
 }

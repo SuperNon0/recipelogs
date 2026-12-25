@@ -569,6 +569,30 @@ async function contexteAnnonces(qui) {
   return { qui, clients: noms, equipe, noter, alerter };
 }
 
+// ------------------------------------------------------------ Claude sur le panel (MCP)
+// generation : changée par « Déconnecter Claude », elle invalide tous les jetons déjà donnés.
+const FICHIER_MCP = `${DONNEES}/panel-mcp.json`;
+async function lireMcpPanel() {
+  try {
+    const m = JSON.parse(await readFile(FICHIER_MCP, "utf8"));
+    return { generation: Number.isInteger(m.generation) ? m.generation : 1, connexions: Array.isArray(m.connexions) ? m.connexions.slice(0, 10) : [] };
+  } catch {
+    return { generation: 1, connexions: [] };
+  }
+}
+let ecritureMcp = Promise.resolve();
+function changerMcpPanel(f) {
+  const r = ecritureMcp.then(async () => {
+    const m = await lireMcpPanel();
+    f(m);
+    await writeFile(`${FICHIER_MCP}.tmp`, JSON.stringify(m), { mode: 0o600 });
+    await rename(`${FICHIER_MCP}.tmp`, FICHIER_MCP);
+    return m;
+  });
+  ecritureMcp = r.catch(() => {});
+  return r;
+}
+
 // ------------------------------------------------------------ routes
 class Refus extends Error {
   constructor(statut, message) {
@@ -1116,6 +1140,27 @@ createServer(async (req, res) => {
     }
     if (req.method === "POST" && morceaux[0] === "clients" && morceaux.length === 3) {
       return rendre(await action(qui, morceaux[1], morceaux[2], await lireCorps(req)));
+    }
+    // Claude branché sur le panel (MCP) : génération des jetons et dernières connexions.
+    if (req.method === "GET" && url.pathname === "/mcp-panel") return repondre(res, 200, await lireMcpPanel());
+    if (req.method === "POST" && url.pathname === "/mcp-panel/connexion") {
+      const c = await lireCorps(req);
+      exiger(typeof c.nom === "string" && typeof c.email === "string", "Connexion illisible.");
+      const e = await changerMcpPanel((m) => {
+        const nom = c.nom.slice(0, 80);
+        const email = c.email.slice(0, 254).toLowerCase();
+        m.connexions = [{ nom, email, date: new Date().toISOString() }, ...m.connexions.filter((x) => !(x.nom === nom && x.email === email))].slice(0, 10);
+      });
+      await noter(qui, "claude-connecte", "panel", { ok: true, sortie: "" }, { application: c.nom.slice(0, 80) });
+      return repondre(res, 200, e);
+    }
+    if (req.method === "POST" && url.pathname === "/mcp-panel/deconnecter") {
+      const e = await changerMcpPanel((m) => {
+        m.generation += 1;
+        m.connexions = [];
+      });
+      await noter(qui, "claude-deconnecte", "panel", { ok: true, sortie: "Tous les accès de Claude au panel sont coupés." });
+      return repondre(res, 200, e);
     }
     return repondre(res, 404, { error: "introuvable" });
   } catch (e) {
