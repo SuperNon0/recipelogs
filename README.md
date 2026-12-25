@@ -285,6 +285,10 @@ cd site && python3 -m http.server 8000   # puis ouvrir http://localhost:8000
 Règles du site : vouvoiement, ton professionnel, ne présenter que des fonctions qui existent, et
 les fenêtres d'aide ne se ferment qu'avec leur croix.
 
+Les polices (Fraunces, Geist, Geist Mono, licence libre OFL) sont dans `site/polices/` : le site ne
+demande rien à Google ni à un autre service. Une nouvelle police s'ajoute au même endroit, avec sa
+licence, puis en haut de `style.css`.
+
 ## Vérifier les correctifs localement
 
 `python3 -m unittest discover -s tests -v` (Bash disponible ; `BASH_TEST` permet de choisir son chemin)

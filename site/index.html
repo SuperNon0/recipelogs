@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RecipeLog · Logiciel de fiches techniques et de coût de revient pour la pâtisserie</title>
-  <meta name="description" content="RecipeLog, le logiciel des laboratoires de pâtisserie : fiches techniques, coût de revient, prix de vente et marge brute, suivi des prix fournisseurs, 14 allergènes réglementaires, fiches de production et droits d'équipe. En location mensuelle, hébergé pour vous, sans installation.">
+  <meta name="description" content="RecipeLog, le logiciel des laboratoires de pâtisserie : fiches techniques, coût de revient, prix de vente et marge brute, lecture des factures par IA, suivi des prix fournisseurs, 14 allergènes réglementaires, fiches de production et droits d'équipe. En location mensuelle, hébergé pour vous, sans installation.">
   <meta name="theme-color" content="#0b0f17">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <!-- Polices gardées sur le site (dossier polices/) : aucune demande à un autre service -->
+  <link rel="preload" href="polices/geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="polices/fraunces.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <!-- Réglages du serveur (adresse de la démo, contact) : /etc/recipelog-vitrine/config.js -->
   <script src="config.js"></script>
@@ -188,13 +188,14 @@
     <div>
       <p class="eyebrow">Achats et fournisseurs</p>
       <h2>Vos factures deviennent un historique de prix.</h2>
-      <p>Envoyez une facture ou un bon de livraison, en photo ou en PDF, à l'assistant IA : chaque ligne est rangée chez le bon fournisseur, avec son prix ramené au kilo, au litre ou à la pièce, à la date de la facture.</p>
+      <p>Prenez la facture ou le bon de livraison en photo avec votre téléphone, ou ajoutez son PDF. L'IA de RecipeLog lit chaque ligne et ramène chaque prix au kilo, au litre ou à la pièce. Vous vérifiez, vous enregistrez : les prix sont rangés chez le bon fournisseur, à la date de la facture.</p>
       <ul class="checks">
+        <li><b>Rien d'autre à acheter.</b> La lecture des factures par IA se fait dans RecipeLog, sans abonnement à un service d'IA. Les tarifs de vos fournisseurs (mercuriales) se lisent de la même façon, même très longs.</li>
         <li><b>Jusqu'à trois fournisseurs comparés</b> côte à côte, par famille de produits, avec le moins cher mis en évidence et l'évolution de chaque prix.</li>
         <li><b>Historique complet</b> de chaque article : dernier prix, moyenne, plus bas, plus haut, sur la période de votre choix.</li>
         <li><b>Rien n'est écrasé</b> : chaque prix renvoie à sa facture d'origine, PDF ou photo jointe.</li>
         <li><b>Un choix qui s'applique partout</b> : le produit fournisseur retenu pour un ingrédient sert à toutes les recettes qui l'utilisent.</li>
-        <li><b>Les variantes regroupées</b> : la fraise d'Espagne et la fraise de France forment un seul article, le chocolat reste séparé par pourcentage.</li>
+        <li><b>Commandes préparées en quelques touches</b> : cartons, sacs ou kilos, puis un texte ou un PDF à envoyer à votre fournisseur.</li>
       </ul>
     </div>
   </div>
@@ -269,7 +270,7 @@
         <article class="feat"><div class="ic">⚠</div><h3>Allergènes automatiques</h3><p>Les 14 allergènes réglementaires (règlement INCO) se renseignent une seule fois, sur l'ingrédient. Chaque recette les cumule, sous-recettes comprises, et indique l'ingrédient qui les apporte.</p></article>
         <article class="feat"><div class="ic">✓</div><h3>Une seule version de la recette</h3><p>Toute l'équipe travaille sur la même fiche : fini les photocopies annotées et les cahiers différents d'un poste à l'autre.</p></article>
         <article class="feat"><div class="ic">◉</div><h3>Ingrédients propres</h3><p>Chaque ingrédient sait dans quelles recettes il sert et en quelle quantité. Les doublons se fusionnent en un clic.</p></article>
-        <article class="feat"><div class="ic">≡</div><h3>Journal des actions</h3><p>Qui a demandé un accès, qui l'a accepté, qui a changé un rôle, et quand.</p></article>
+        <article class="feat"><div class="ic">≡</div><h3>Journal des actions</h3><p>Qui a été invité, qui a changé un rôle ou un accès, et quand.</p></article>
       </div>
     </div>
 
@@ -278,7 +279,7 @@
         <article class="feat"><div class="ic">❏</div><h3>Cahiers de recettes</h3><p>Plusieurs recettes réunies en un PDF avec chapitres, couverture et sommaire aux numéros de page exacts.</p></article>
         <article class="feat"><div class="ic">✦</div><h3>Modèles à votre image</h3><p>Sept modèles fournis (fiche technique, classique, moderne…) et un éditeur avec aperçu : polices, marges, en-tête, ingrédients sur deux colonnes.</p></article>
         <article class="feat"><div class="ic">☑</div><h3>Listes de courses</h3><p>Les quantités de plusieurs recettes s'additionnent, sous-recettes comprises, et se cochent au fil des achats.</p></article>
-        <article class="feat"><div class="ic">↗</div><h3>Partage en lecture seule</h3><p>Un lien pour transmettre une recette à un client ou un partenaire, sans lui ouvrir le logiciel.</p></article>
+        <article class="feat"><div class="ic">↗</div><h3>Bons de commande</h3><p>La commande préparée pour un fournisseur se transmet en PDF ou en texte prêt à coller dans un message. L'historique garde chaque commande.</p></article>
       </div>
     </div>
 
@@ -286,7 +287,7 @@
       <div class="grid">
         <article class="feat"><div class="ic">▣</div><h3>Dossiers et catégories</h3><p>Rangez par gamme, boutique, saison ou client, avec des dossiers de couleur, des catégories, des mots-clés et des favoris.</p></article>
         <article class="feat"><div class="ic">⌕</div><h3>Recherche complète</h3><p>Par nom, par ingrédient ou dans le texte des étapes et des notes. « jaunes + crème » trouve les recettes qui contiennent les deux.</p></article>
-        <article class="feat"><div class="ic">⇩</div><h3>Reprise de l'existant</h3><p>Import depuis Recipe Keeper ou un fichier JSON, et export complet de vos recettes au format JSON, à tout moment.</p></article>
+        <article class="feat"><div class="ic">⇩</div><h3>Reprise de l'existant</h3><p>Import depuis Recipe Keeper ou un fichier JSON. Export de toutes vos recettes, ou seulement de celles que vous choisissez, à tout moment.</p></article>
         <article class="feat"><div class="ic">▯</div><h3>Comme une application</h3><p>RecipeLog s'ajoute à l'écran d'accueil du téléphone ou de la tablette et s'ouvre en plein écran.</p></article>
       </div>
     </div>
@@ -300,7 +301,7 @@
       <div class="role"><span class="av" style="--c:#f0a64a">A</span><div><b>Chef pâtissier</b><small>Administrateur · tous les droits</small></div></div>
       <div class="role"><span class="av" style="--c:#4fc0ad">G</span><div><b>Gérance</b><small>Coûts, marges et achats · impression</small></div></div>
       <div class="role"><span class="av" style="--c:#8f9cf0">P</span><div><b>Commis</b><small>Recettes de la gamme boutique · sans les prix</small></div></div>
-      <div class="role pending"><span class="av" style="--c:#6f7a90">?</span><div><b>Nouvelle demande d'accès</b><small>En attente · choisir un rôle</small></div></div>
+      <div class="role pending"><span class="av" style="--c:#6f7a90">?</span><div><b>Nouvelle personne invitée</b><small>Invitation envoyée par e-mail · rôle déjà choisi</small></div></div>
     </div>
     <div>
       <p class="eyebrow">Équipe</p>
@@ -320,15 +321,15 @@
 <section class="section alt" id="assistant">
   <div class="wrap split">
     <div>
-      <p class="eyebrow">Assistant IA</p>
+      <p class="eyebrow">Assistant Claude, en option</p>
       <h2>La saisie, déléguée.</h2>
-      <p>RecipeLog se connecte à Claude, l'assistant IA d'Anthropic. Vous lui écrivez comme à un collègue, et il travaille directement dans votre RecipeLog grâce à plus de 70 actions.</p>
+      <p>En plus de la lecture des factures, RecipeLog se connecte à Claude, l'assistant IA d'Anthropic. Vous lui écrivez comme à un collègue, et il travaille directement dans votre RecipeLog grâce à plus de 80 actions.</p>
       <ul class="checks">
-        <li><b>Factures.</b> Une photo de facture, et chaque prix est enregistré chez le bon fournisseur, regroupé avec les mêmes articles.</li>
+        <li><b>Factures.</b> Envoyez-lui plusieurs factures d'un coup : chaque prix est enregistré chez le bon fournisseur, regroupé avec les mêmes articles.</li>
         <li><b>Nouvelles recettes.</b> À partir d'un texte, d'une photo, d'une page web ou d'une vidéo, en reprenant vos ingrédients existants plutôt que d'en créer de nouveaux.</li>
         <li><b>Questions de gestion.</b> « Combien me coûte cette tarte ? », « Adaptez-la pour 3 cercles de 22 cm », « Préparez la production de samedi ».</li>
       </ul>
-      <p class="muted small">Option qui nécessite un abonnement Claude. Chaque accès a sa propre clé secrète, que vous pouvez révoquer à tout moment.</p>
+      <p class="muted small">Option qui nécessite un abonnement Claude. Vous coupez cet accès quand vous le souhaitez.</p>
     </div>
     <div class="chat card" aria-hidden="true">
       <div class="msg me">Enregistrez cette facture.<span class="att">facture-crèmerie.pdf</span></div>
@@ -346,8 +347,8 @@
     <h2 class="center">Vous produisez, nous nous occupons du reste.</h2>
     <div class="steps four">
       <div class="step card"><span>✓</span><h3>Rien à installer</h3><p>Votre RecipeLog est hébergé et maintenu pour vous. Un navigateur suffit, au bureau comme au labo.</p></div>
-      <div class="step card"><span>✓</span><h3>Données protégées</h3><p>Chaque client a son propre espace, séparé des autres. Connexion sécurisée par code envoyé par e-mail, et sauvegardes régulières.</p></div>
-      <div class="step card"><span>✓</span><h3>Toujours à jour</h3><p>De nouvelles fonctions chaque mois, installées pour vous. La page « Version et nouveautés » présente chaque ajout.</p></div>
+      <div class="step card"><span>✓</span><h3>Données protégées</h3><p>Chaque client a son propre espace, séparé des autres. Connexion par mot de passe, avec un code sur le téléphone en plus si vous le souhaitez, et sauvegarde chaque nuit.</p></div>
+      <div class="step card"><span>✓</span><h3>Toujours à jour</h3><p>Les nouvelles fonctions sont installées pour vous. La page « Version et nouveautés » présente chaque ajout.</p></div>
       <div class="step card"><span>✓</span><h3>Vos recettes restent à vous</h3><p>Vous pouvez exporter l'ensemble de vos recettes à tout moment, pendant toute la durée de votre abonnement.</p></div>
     </div>
   </div>
@@ -371,7 +372,8 @@
         <li>Accès pour toute votre équipe, avec rôles et droits</li>
         <li>Hébergement, sauvegardes et mises à jour</li>
         <li>Assistance par e-mail</li>
-        <li>Assistant IA en option (abonnement Claude)</li>
+        <li>Lecture des factures par IA, selon votre volume</li>
+        <li>Assistant Claude en option (avec votre abonnement Claude)</li>
       </ul>
       <a class="btn btn-primary btn-full" data-contact="devis" href="#contact">Demander un devis</a>
     </div>
@@ -390,7 +392,7 @@
       <details><summary>Le coût de revient est-il fiable si un prix manque ?</summary><p>Un ingrédient sans prix est signalé dans le détail du coût. Un clic suffit pour lui associer un produit de vos fournisseurs.</p></details>
       <details><summary>Que se passe-t-il quand un fournisseur augmente ses prix ?</summary><p>Dès que la facture est enregistrée, le nouveau prix s'applique aux recettes qui utilisent ce produit : coût de revient et marge sont recalculés. L'historique garde les anciens prix, pour suivre l'évolution et comparer avec vos autres fournisseurs.</p></details>
       <details><summary>Que deviennent mes données si j'arrête ?</summary><p>Elles vous appartiennent. Vous pouvez exporter toutes vos recettes à tout moment, y compris avant la fin de l'abonnement.</p></details>
-      <details><summary>L'assistant IA est-il obligatoire ?</summary><p>Non, toutes les fonctions s'utilisent sans lui. Il fait gagner du temps sur la saisie des factures et des recettes, et nécessite un abonnement Claude.</p></details>
+      <details><summary>L'IA est-elle obligatoire ?</summary><p>Non, vous pouvez tout saisir à la main. La lecture des factures par IA se fait dans RecipeLog, sans rien acheter de plus. L'assistant Claude est une option à part, qui nécessite un abonnement Claude.</p></details>
     </div>
   </div>
 </section>
@@ -473,6 +475,7 @@ coefficient = prix TTC ÷ coût par pièce</pre>
         <button class="btn btn-primary" type="submit" id="cf-send">Envoyer</button>
         <span class="muted small" id="cf-note">Réponse sous 24 h ouvrées.</span>
       </div>
+      <p class="muted small cf-full cf-conf">Vos informations servent uniquement à vous répondre.<span data-legal hidden> <a href="/confidentialite" target="_blank" rel="noopener">Voir notre politique de confidentialité</a>.</span></p>
     </form>
     <p class="cf-direct" id="cf-direct">Ou écrivez-nous directement : <b id="cf-mail"></b>
       <button class="btn btn-ghost btn-sm" type="button" id="cf-copy">Copier l'adresse</button></p>

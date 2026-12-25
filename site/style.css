@@ -1,4 +1,8 @@
 /* RecipeLog — site vitrine. Mêmes couleurs que l'appli (« Encre et ambre »). */
+/* Polices gardées ici (polices/, licence OFL à côté), une seule pour toutes les graisses. */
+@font-face { font-family: "Fraunces"; src: url("polices/fraunces.woff2") format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("polices/geist.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("polices/geist-mono.woff2") format("woff2"); font-weight: 400 500; font-style: normal; font-display: swap; }
 :root {
   --bg: #0b0f17;
   --surface: #0f1520;
@@ -706,6 +710,7 @@ html:not(.js) .tab-panel + .tab-panel { margin-top: 14px; }
 .cform input:focus, .cform select:focus, .cform textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cf-err { margin: 0; color: var(--accent-3); font-size: 14px; }
 .cf-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 4px; }
+.cf-conf { margin: 0; }
 .cf-direct { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14px; color: var(--soft); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cf-direct b { color: var(--text); font-weight: 500; word-break: break-all; }
 .cf-hp { position: absolute !important; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
