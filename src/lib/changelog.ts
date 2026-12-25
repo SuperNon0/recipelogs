@@ -11,6 +11,26 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "V3.2",
+    date: "2026-12-25",
+    title: "Mon offre, et tes données toujours à toi",
+    summary:
+      "Une page « Mon offre » dans les Réglages dit ce que ton RecipeLog comprend, où tu en es, et permet de demander une partie en plus. Et quand un essai se termine, le site ne se ferme plus : tu peux toujours tout lire et tout exporter.",
+    features: [
+      "Réglages → « Mon offre » : le nom de ta formule, la date de fin de l'essai, ce qui est compris ou non, et tes compteurs (« 12 lectures sur 30 », comptes, recettes…)",
+      "Demander une partie en plus en un bouton : la demande part à l'équipe RecipeLog, et la réponse arrive par e-mail et dans « Signaler un problème »",
+      "Un vieux lien vers une partie qui n'est pas dans ton offre ouvre « Mon offre », qui explique pourquoi, au lieu de te renvoyer à l'accueil sans rien dire",
+      "Fin d'un essai : le site passe en lecture seule. Tu lis, tu imprimes et tu exportes tout, mais rien ne se modifie, ni par toi, ni par Claude, ni par l'IA. Un bandeau le dit en haut de l'écran",
+      "Exporter tes achats : deux tableaux à ouvrir avec Excel ou Numbers, tes produits avec leur dernier prix, et toutes tes factures ligne par ligne (Réglages → Exporter mes données)",
+      "Site tout neuf : des dossiers et des catégories de pâtisserie déjà prêts, et si on l'a choisi, quelques recettes d'exemple à effacer d'un coup depuis l'accueil",
+    ],
+    fixes: [
+      "Supprimer d'un coup une recette et ses sous-recettes (en les cochant toutes) marche maintenant : avant, la page affichait « Action impossible » et rien n'était supprimé",
+      "Rôles limités : les boutons et les menus qu'un compte n'a pas le droit d'utiliser ne s'affichent plus dans la production, les listes de courses, les cahiers et les prix des ingrédients (avant, ils étaient visibles mais répondaient « Action impossible »)",
+      "Bandeaux du haut (maintenance prévue, démonstration, « voir comme ») : sur l'appli de l'iPhone ils ne passent plus sous l'heure, et sur ordinateur ils ne coupent plus le bas du menu",
+    ],
+  },
+  {
     version: "V3.1",
     date: "2026-12-25",
     title: "Un accueil, et chaque partie du site en option",

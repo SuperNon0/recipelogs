@@ -11,6 +11,9 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, ChevronRight, MoreVertical, type LucideIcon } from "lucide-react";
 import { useEscape, useIsPhone } from "./useMedia";
+import { useCan } from "@/components/auth/Permissions";
+import type { Permission } from "@/lib/auth/permissions";
+import { menuPermis } from "./menuPermis";
 import { useOverlayOpen } from "./overlay";
 import { peutQuitter } from "./quitterSansPerdre";
 
@@ -37,6 +40,8 @@ export type MenuAction = {
   /** Coché (choix exclusif, ex. mode de calcul). */
   checked?: boolean;
   submenu?: MenuEntry[];
+  /** Permission nécessaire : sans elle, l'action n'est pas proposée. */
+  needs?: Permission;
 };
 
 export type MenuEntry = MenuAction | { separator: true } | { section: string };
@@ -71,10 +76,11 @@ export const STOP = {
 export function useActionMenu(getSpec: () => MenuSpec) {
   const [state, setState] = useState<{ anchor: Anchor; spec: MenuSpec } | null>(null);
   const close = useCallback(() => setState(null), []);
-  const openAt = useCallback(
-    (anchor: Anchor) => setState({ anchor, spec: getSpec() }),
-    [getSpec],
-  );
+  const can = useCan();
+  const openAt = (anchor: Anchor) => {
+    const spec = menuPermis(getSpec(), can);
+    if (spec.items.some(isAction)) setState({ anchor, spec });
+  };
   const element = state ? (
     <ActionMenuPopup spec={state.spec} anchor={state.anchor} onClose={close} />
   ) : null;
@@ -89,8 +95,11 @@ export function MoreButton({
   horizontal,
   className = "more-btn",
   size = 16,
+  needs,
 }: {
   spec: MenuSpec | (() => MenuSpec);
+  /** Menu qui ne sert qu'à modifier : sans cette permission, pas de bouton. */
+  needs?: Permission;
   label?: string;
   horizontal?: boolean;
   className?: string;
@@ -105,6 +114,7 @@ export function MoreButton({
         ref={ref}
         type="button"
         className={className}
+        data-needs={needs}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={menu.open}

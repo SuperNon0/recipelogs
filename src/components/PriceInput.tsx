@@ -4,15 +4,18 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { setIngredientPrice } from "@/app/actions/settings";
-import { PRICE_UNITS } from "@/lib/cost";
+import { useCan } from "@/components/auth/Permissions";
+import { formatEuro, PRICE_UNITS } from "@/lib/cost";
 
 /**
  * Champ prix d'achat (€ par kg, L ou pièce) d'un ingrédient, enregistré en
  * quittant le champ ou en changeant l'unité. Chaque nouveau prix part dans
- * l'historique (voir setIngredientPrice).
+ * l'historique (voir setIngredientPrice). Sans le droit de modifier les coûts,
+ * le prix est seulement affiché.
  */
 export function PriceInput({ id, initial, initialUnit, label }: { id: number; initial: number | null; initialUnit: string; label?: string }) {
   const router = useRouter();
+  const modifiable = useCan()("costs.edit");
   const [value, setValue] = useState(initial != null ? String(initial).replace(".", ",") : "");
   const [unit, setUnit] = useState(initialUnit);
   const [last, setLast] = useState({ value, unit });
@@ -35,6 +38,9 @@ export function PriceInput({ id, initial, initialUnit, label }: { id: number; in
     });
   };
 
+  if (!modifiable) {
+    return <div className="ing-fact-v num">{initial != null ? `${formatEuro(initial)} / ${initialUnit}` : "—"}</div>;
+  }
   return (
     <div className="ing-fact-v">
       <SaveState pending={pending} saved={saved && value.trim() === last.value && unit === last.unit} error={error} />

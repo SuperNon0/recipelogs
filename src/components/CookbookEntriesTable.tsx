@@ -53,6 +53,7 @@ import { EditSnapshotMassModal } from "./EditSnapshotMassModal";
 import { AddRecipesToCookbookModal } from "./AddRecipesToCookbookModal";
 import { formatG } from "@/lib/format";
 import { demander } from "@/components/ui/demander";
+import { useCan } from "@/components/auth/Permissions";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -91,6 +92,9 @@ type Dialog =
   | { kind: "section"; entry: RecipeEntry }
   | { kind: "mass"; entry: RecipeEntry };
 
+/** Permission de toutes les actions qui changent le cahier (menus des lignes). */
+const MODIFIER = "cookbooks.edit" as const;
+
 const DND_ID = (e: Entry) => `${e.type}-${e.id}`;
 
 const fmtDate = (d: Date) =>
@@ -109,6 +113,7 @@ export function CookbookEntriesTable({
   cookbookId: number;
   initial: Entry[];
 }) {
+  const modifiable = useCan()("cookbooks.edit");
   const [entries, setEntries] = useState<Entry[]>(initial);
   const [pending, startTransition] = useTransition();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -170,16 +175,20 @@ export function CookbookEntriesTable({
             <br />
             <b>Titre de section</b> : un simple intertitre imprimé au-dessus d&apos;une recette, sans
             page dédiée. Pratique pour regrouper quelques recettes (« Les crèmes »).
-            <br />
-            <br />
-            Glisse la poignée à gauche d&apos;une ligne pour changer l&apos;ordre, ou utilise « Monter »
-            et « Descendre » dans le menu de la ligne.
+            {modifiable && (
+              <>
+                <br />
+                <br />
+                Glisse la poignée à gauche d&apos;une ligne pour changer l&apos;ordre, ou utilise « Monter »
+                et « Descendre » dans le menu de la ligne.
+              </>
+            )}
           </Help>
         </p>
-        <button type="button" onClick={() => setDialog({ kind: "chapter", entry: null })} className="fl-btn fl-btn-secondary">
+        <button type="button" onClick={() => setDialog({ kind: "chapter", entry: null })} className="fl-btn fl-btn-secondary" data-needs="cookbooks.edit">
           <BookOpen size={16} /> Chapitre
         </button>
-        <button type="button" onClick={() => setDialog({ kind: "add" })} className="fl-btn fl-btn-primary">
+        <button type="button" onClick={() => setDialog({ kind: "add" })} className="fl-btn fl-btn-primary" data-needs="cookbooks.edit">
           <BookPlus size={16} /> Ajouter des recettes
         </button>
       </div>
@@ -187,7 +196,7 @@ export function CookbookEntriesTable({
       {entries.length === 0 ? (
         <div className="fl-card" style={{ textAlign: "center", padding: "36px 18px", display: "flex", flexDirection: "column", gap: 8, alignItems: "center" }}>
           <p className="fl-title-serif" style={{ fontSize: 20 }}>Cahier vide</p>
-          <p style={{ color: "var(--muted)", maxWidth: 420 }}>
+          <p style={{ color: "var(--muted)", maxWidth: 420 }} data-needs="cookbooks.edit">
             Ajoute des recettes avec le bouton ci-dessus, ou depuis la fiche d&apos;une recette (menu
             « Ajouter à un cahier »).
           </p>
@@ -321,7 +330,7 @@ function SortableItem({ id, children }: { id: string; children: (handle: Handle)
 
 function Grip({ handle }: { handle: Handle }) {
   return (
-    <button type="button" {...handle} className="cb-grip" aria-label="Glisser pour réorganiser" title="Glisser pour réorganiser">
+    <button type="button" {...handle} className="cb-grip" data-needs="cookbooks.edit" aria-label="Glisser pour réorganiser" title="Glisser pour réorganiser">
       <GripVertical size={16} />
     </button>
   );
@@ -340,6 +349,7 @@ type RowProps = {
 // ─── Ligne de recette ────────────────────────────────────────────────────────
 
 function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDialog, run }: RowProps & { entry: RecipeEntry; no: number }) {
+  const modifiable = useCan()("cookbooks.edit");
   const linked = entry.linkMode === "linked";
   const orphan = entry.recipeId == null;
   const color = entry.categories[0]?.color ?? "#3b475e";
@@ -356,11 +366,13 @@ function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDi
     const freeze = {
       label: "Figer (prendre une copie)",
       icon: Pin,
+      needs: MODIFIER,
       onSelect: () => run(() => refreshSnapshot(entry.id, cookbookId)),
     };
     const relink = {
       label: "Relier à la recette",
       icon: Link2,
+      needs: MODIFIER,
       onSelect: async () => {
         if (await demander(`Relier « ${entry.recipeName} » ? La copie figée (et sa masse) sera abandonnée : le cahier suivra la recette.`)) {
           run(() => convertToLinked(entry.id, cookbookId));
@@ -370,12 +382,14 @@ function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDi
     const section = {
       label: entry.sectionTitle ? "Modifier le titre de section…" : "Ajouter un titre de section…",
       icon: Heading,
+      needs: MODIFIER,
       onSelect: () => onDialog({ kind: "section", entry }),
     };
     const remove = {
       label: "Retirer du cahier…",
       icon: Trash2,
       danger: true,
+      needs: MODIFIER,
       onSelect: async () => {
         const suite = orphan
           ? "La recette d'origine a déjà été supprimée : sa copie sera perdue."
@@ -396,15 +410,15 @@ function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDi
         ...(linked
           ? [freeze]
           : [
-              { label: "Modifier la masse figée…", icon: Scale, onSelect: () => onDialog({ kind: "mass", entry }) },
+              { label: "Modifier la masse figée…", icon: Scale, needs: MODIFIER, onSelect: () => onDialog({ kind: "mass", entry }) },
               ...(orphan
                 ? []
-                : [{ label: "Rafraîchir la copie", icon: RefreshCw, onSelect: () => run(() => refreshSnapshot(entry.id, cookbookId)) }, relink]),
+                : [{ label: "Rafraîchir la copie", icon: RefreshCw, needs: MODIFIER, onSelect: () => run(() => refreshSnapshot(entry.id, cookbookId)) }, relink]),
             ]),
         section,
         { separator: true },
-        { label: "Monter", icon: ArrowUp, disabled: !canUp, onSelect: () => onMove(-1) },
-        { label: "Descendre", icon: ArrowDown, disabled: !canDown, onSelect: () => onMove(1) },
+        { label: "Monter", icon: ArrowUp, disabled: !canUp, needs: MODIFIER, onSelect: () => onMove(-1) },
+        { label: "Descendre", icon: ArrowDown, disabled: !canDown, needs: MODIFIER, onSelect: () => onMove(1) },
         { separator: true },
         remove,
       ],
@@ -442,7 +456,7 @@ function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDi
   return (
     <>
       {entry.sectionTitle && (
-        <button type="button" className="cb-section" onClick={() => onDialog({ kind: "section", entry })} title="Modifier le titre de section">
+        <button type="button" className="cb-section" disabled={!modifiable} onClick={() => onDialog({ kind: "section", entry })} title={modifiable ? "Modifier le titre de section" : undefined}>
           {entry.sectionTitle}
         </button>
       )}
@@ -455,7 +469,7 @@ function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDi
             {body}
           </Link>
         )}
-        <MoreButton spec={getSpec} label={`Actions pour ${entry.recipeName}`} />
+        <MoreButton spec={getSpec} needs={orphan ? MODIFIER : undefined} label={`Actions pour ${entry.recipeName}`} />
       </ContextArea>
     </>
   );
@@ -464,12 +478,14 @@ function RecipeRow({ entry, no, cookbookId, handle, canUp, canDown, onMove, onDi
 // ─── Ligne de chapitre ───────────────────────────────────────────────────────
 
 function ChapterRow({ entry, cookbookId, handle, canUp, canDown, onMove, onDialog, run }: RowProps & { entry: ChapterEntry }) {
+  const modifiable = useCan()("cookbooks.edit");
   const getSpec = (): MenuSpec => {
-    const edit = { label: "Modifier le chapitre…", icon: Pencil, onSelect: () => onDialog({ kind: "chapter", entry }) };
+    const edit = { label: "Modifier le chapitre…", icon: Pencil, needs: MODIFIER, onSelect: () => onDialog({ kind: "chapter", entry }) };
     const remove = {
       label: "Supprimer le chapitre…",
       icon: Trash2,
       danger: true,
+      needs: MODIFIER,
       onSelect: async () => {
         if (await demander(`Supprimer le chapitre « ${entry.title} » ? Les recettes du cahier ne sont pas touchées.`)) {
           run(() => deleteChapter(entry.id, cookbookId));
@@ -483,8 +499,8 @@ function ChapterRow({ entry, cookbookId, handle, canUp, canDown, onMove, onDialo
       items: [
         edit,
         { separator: true },
-        { label: "Monter", icon: ArrowUp, disabled: !canUp, onSelect: () => onMove(-1) },
-        { label: "Descendre", icon: ArrowDown, disabled: !canDown, onSelect: () => onMove(1) },
+        { label: "Monter", icon: ArrowUp, disabled: !canUp, needs: MODIFIER, onSelect: () => onMove(-1) },
+        { label: "Descendre", icon: ArrowDown, disabled: !canDown, needs: MODIFIER, onSelect: () => onMove(1) },
         { separator: true },
         remove,
       ],
@@ -494,7 +510,7 @@ function ChapterRow({ entry, cookbookId, handle, canUp, canDown, onMove, onDialo
   return (
     <ContextArea spec={getSpec} className="cb-row cb-chapter">
       <Grip handle={handle} />
-      <button type="button" className="cb-link" onClick={() => onDialog({ kind: "chapter", entry })}>
+      <button type="button" className="cb-link" disabled={!modifiable} onClick={() => onDialog({ kind: "chapter", entry })}>
         <span className="cb-no desk-only" />
         <span className="cb-chap-ic">
           <BookOpen size={18} />
@@ -505,7 +521,7 @@ function ChapterRow({ entry, cookbookId, handle, canUp, canDown, onMove, onDialo
           {entry.intro && <small>{entry.intro}</small>}
         </span>
       </button>
-      <MoreButton spec={getSpec} label={`Actions pour le chapitre ${entry.title}`} />
+      <MoreButton spec={getSpec} needs={MODIFIER} label={`Actions pour le chapitre ${entry.title}`} />
     </ContextArea>
   );
 }

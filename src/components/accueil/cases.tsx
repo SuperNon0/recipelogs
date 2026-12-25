@@ -6,9 +6,11 @@ import { RecipeMenuProvider } from "@/components/recipe/RecipeMenu";
 import { RecipeTable } from "@/components/recipe/RecipeTable";
 import { InvoiceList } from "@/components/suppliers/InvoiceList";
 import { OrderReminder } from "@/components/suppliers/OrderReminder";
+import { RecettesExemple } from "./RecettesExemple";
 import type { Access } from "@/lib/auth/permissions";
 import { visibleRecipeWhere } from "@/lib/auth/visibility";
 import { viewerCan, type Viewer } from "@/lib/auth/viewer";
+import { exemplesEffacables } from "@/lib/depart";
 import { DOCUMENTS, type Besoin, type ModuleCle } from "@/lib/modules";
 import { rappelsCommandes } from "@/lib/orderReminders";
 import { listPdfThemes } from "@/lib/pdfThemes";
@@ -98,6 +100,18 @@ const documentEnAttente = (d: PendingInvoiceItem) => ({
 });
 
 export const CASES: Case[] = [
+  {
+    // Pack de départ d'un nouveau client : ses recettes d'exemple, à effacer ou à garder.
+    cle: "exemples",
+    module: "recettes",
+    droit: "recipes.delete",
+    large: true,
+    charger: async ({ viewer }) => {
+      const { effacer, gardees } = await exemplesEffacables();
+      if (!effacer.length && !gardees.length) return null;
+      return <RecettesExemple effacer={effacer} gardees={gardees.map((r) => r.name)} peutGarder={viewerCan(viewer, "recipes.edit")} />;
+    },
+  },
   {
     cle: "commandes",
     module: "commandes",

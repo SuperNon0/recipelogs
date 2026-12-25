@@ -24,7 +24,7 @@ export function SupplierList({ suppliers }: { suppliers: Row[] }) {
         <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <SiModule module="commandes">
             <Link href="/fournisseurs/commandes" className="fl-btn fl-btn-primary">
-              <ShoppingCart size={15} /> Passer une commande
+              <ShoppingCart size={15} /> {can("costs.edit") ? "Passer une commande" : "Commandes"}
             </Link>
           </SiModule>
           {can("costs.edit") && (

@@ -160,6 +160,15 @@
   cursor: grabbing;
 }
 
+/* Sans le droit de modifier : ni poignée ni menu, mais les colonnes restent alignées. */
+body[data-no~="cookbooks.edit"] .cb-row {
+  padding-left: 12px;
+}
+body[data-no~="cookbooks.edit"] .cb-row .more-btn[data-needs] {
+  display: inline-grid !important;
+  visibility: hidden;
+}
+
 .cb-link {
   flex: 1;
   min-width: 0;
@@ -213,6 +222,10 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+body[data-no~="cookbooks.edit"] .cb-head {
+  padding-left: 12px;
 }
 
 /* Titre de section au-dessus d'une recette */

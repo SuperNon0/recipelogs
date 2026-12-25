@@ -6,6 +6,8 @@ import { realAccountOf, type Viewer } from "@/lib/auth/viewer";
 import { authMode } from "@/lib/auth/config";
 import { fullVersion } from "@/lib/version";
 import { ajouterMessageDemande, creerDemande, marquerDemandeLue, type TypeDemande } from "@/lib/auth/passerelle";
+import { estModule, PAGE_OFFRE } from "@/lib/modules";
+import { gereOffre, phraseDemande } from "@/lib/offre";
 
 export type SupportResult = { ok: true } | { ok: false; error: string };
 
@@ -52,6 +54,29 @@ export async function envoyerDemande(input: {
       },
     });
     if (!r.ok) return { ok: false, error: reglageManquant(r.code, r.message) };
+    revalidatePath("/settings/support");
+    return { ok: true };
+  } catch (e) {
+    return erreur(e);
+  }
+}
+
+/** « Mon offre » : demander une partie en plus, ou continuer après l'essai. Arrive au support, comme les autres demandes. */
+export async function demanderOffre(sujet: string, mot: string): Promise<SupportResult> {
+  try {
+    const viewer = await requireAccess("read");
+    const { email, role } = moi(viewer);
+    if (!gereOffre(viewer)) return { ok: false, error: "Demande à la personne qui gère ton RecipeLog." };
+    if (sujet !== "continuer" && sujet !== "plus" && !estModule(sujet)) return { ok: false, error: "Demande inconnue." };
+    const precision = typeof mot === "string" ? mot.trim().slice(0, 2000) : "";
+    const r = await creerDemande({
+      email,
+      type: "formule",
+      message: [phraseDemande(sujet), precision].filter(Boolean).join("\n\n"),
+      contexte: { page: PAGE_OFFRE, version: fullVersion(), role },
+    });
+    if (!r.ok) return { ok: false, error: reglageManquant(r.code, r.message) };
+    revalidatePath(PAGE_OFFRE);
     revalidatePath("/settings/support");
     return { ok: true };
   } catch (e) {

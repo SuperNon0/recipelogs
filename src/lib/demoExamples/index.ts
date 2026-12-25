@@ -12,18 +12,13 @@
  * prix des produits, historique, ingrédients reliés et articles regroupés
  * sont donc calculés exactement comme sur un vrai site.
  */
-import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { isDemo } from "../demo";
-import { normalizeForSearch } from "../recipes";
 import { recordPurchaseOrder } from "../purchaseOrders";
 import { buildRecipeSnapshot } from "../cookbooks";
 import { aggregateIngredients } from "../shopping";
-import { isSectionTitle } from "../validation";
 import {
-  DEMO_CATEGORIES,
   DEMO_COOKBOOKS,
-  DEMO_FOLDERS,
   DEMO_INGREDIENTS,
   DEMO_INVOICES,
   DEMO_PRODUCTION,
@@ -31,6 +26,7 @@ import {
   DEMO_SHOPPING_LISTS,
   DEMO_SUPPLIERS,
 } from "./data";
+import { creerIngredients, creerRangement, creerRecettes, ingredientsDe } from "./recettes";
 
 /** Réglage posé une fois les exemples chargés (gardé dans la démo figée). */
 export const DEMO_EXAMPLES_KEY = "demo_examples_loaded";
@@ -64,88 +60,11 @@ export async function loadDemoExamples(opts: { replace: boolean }): Promise<Demo
     throw new Error("La base contient déjà des recettes ou des fournisseurs : rien n'a été chargé.");
   }
 
-  // 1. Dossiers et catégories
-  const folderId = new Map<string, number>();
-  for (const f of DEMO_FOLDERS) {
-    const row = await prisma.folder.upsert({ where: { name: f.name }, update: { color: f.color }, create: f });
-    folderId.set(f.name, row.id);
-  }
-  const categoryId = new Map<string, number>();
-  for (const c of DEMO_CATEGORIES) {
-    const row = await prisma.category.upsert({ where: { name: c.name }, update: { color: c.color }, create: c });
-    categoryId.set(c.name, row.id);
-  }
-
-  // 2. Ingrédients (fiches) : avant les factures, qui s'y relient par leur nom
-  for (const i of DEMO_INGREDIENTS) {
-    const base = await prisma.ingredientBase.upsert({
-      where: { name: i.name },
-      update: {},
-      create: {
-        name: i.name,
-        category: i.category,
-        allergens: i.allergens ?? [],
-        pieceG: i.pieceG ?? null,
-        price: i.price?.price ?? null,
-        priceUnit: i.price?.unit ?? null,
-      },
-    });
-    if (i.price) await prisma.ingredientPrice.create({ data: { baseId: base.id, price: i.price.price, priceUnit: i.price.unit } });
-  }
-
-  // 3. Recettes (dans l'ordre : une sous-recette est écrite avant la recette qui l'utilise)
-  const recipeId = new Map<string, number>();
-  for (const r of DEMO_RECIPES) {
-    const created = await prisma.recipe.create({
-      data: {
-        name: r.name,
-        nameNormalized: normalizeForSearch(r.name),
-        source: r.source ?? "Exemple de la démo RecipeLog",
-        notesTips: r.notes ?? null,
-        favorite: r.favorite ?? false,
-        rating: r.rating ?? null,
-        folderId: folderId.get(r.folder) ?? null,
-        yieldCount: r.yield?.count ?? null,
-        yieldLabel: r.yield?.label ?? null,
-        mold: r.mold ?? Prisma.DbNull,
-        saleCoef: r.sale?.coef ?? null,
-        salePrice: r.sale?.price ?? null,
-        saleVat: r.sale ? (r.sale.vat ?? 5.5) : null,
-        ingredients: {
-          create: r.ingredients.map(([name, q, unit, qMax], position) => ({
-            name,
-            quantityG: q,
-            quantityGMax: qMax ?? null,
-            unit: unit ?? "g",
-            position,
-          })),
-        },
-        tags: r.tags?.length ? { create: r.tags.map((name) => ({ name })) } : undefined,
-        categories: {
-          create: r.categories.map((c) => ({ categoryId: categoryId.get(c)! })),
-        },
-        stepsBlock: r.steps ? { create: { content: r.steps } } : undefined,
-        comments: r.comments?.length ? { create: r.comments.map((content) => ({ content })) } : undefined,
-      },
-    });
-    recipeId.set(r.key, created.id);
-
-    for (const [position, s] of (r.subs ?? []).entries()) {
-      const childId = recipeId.get(s.recipe);
-      if (!childId) throw new Error(`Sous-recette « ${s.recipe} » à écrire avant « ${r.name} »`);
-      await prisma.subRecipe.create({
-        data: { parentId: created.id, childId, label: s.label, calcMode: s.mode, calcValue: s.value, position },
-      });
-    }
-    if (r.variantOf) {
-      const sourceId = recipeId.get(r.variantOf.key);
-      if (!sourceId) throw new Error(`Recette d'origine « ${r.variantOf.key} » à écrire avant « ${r.name} »`);
-      await prisma.variant.create({ data: { sourceRecipeId: sourceId, variantRecipeId: created.id, note: r.variantOf.note } });
-    }
-  }
-  // Ingrédients écrits dans les recettes mais pas dans la liste : fiche vide, comme dans l'appli.
-  const used = DEMO_RECIPES.flatMap((r) => r.ingredients.filter(([, , u]) => !isSectionTitle(u)).map(([n]) => n));
-  await prisma.ingredientBase.createMany({ data: [...new Set(used)].map((name) => ({ name })), skipDuplicates: true });
+  // 1 à 3. Dossiers et catégories, fiches d'ingrédients (avant les factures, qui s'y relient par
+  // leur nom), puis recettes
+  const rangement = await creerRangement(prisma);
+  const ingredients = await creerIngredients(prisma, [...DEMO_INGREDIENTS.map((i) => i.name), ...ingredientsDe(DEMO_RECIPES)]);
+  const recipeId = await creerRecettes(prisma, DEMO_RECIPES, { ...rangement, ingredients, source: "Exemple de la démo RecipeLog" });
 
   // 4. Fournisseurs et factures (les plus anciennes d'abord : l'historique des prix se construit)
   for (const s of DEMO_SUPPLIERS) {

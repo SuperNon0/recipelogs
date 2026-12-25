@@ -1114,3 +1114,66 @@ button.set-row:first-child {
   color: var(--muted);
   font-size: 12.5px;
 }
+
+/* ─── Mon offre (plateforme) ──────────────────────────────── */
+
+.offre-info {
+  margin-bottom: 14px;
+}
+.offre-info h2 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 22px;
+  line-height: 1.25;
+}
+.offre-info p {
+  font-size: 14px;
+  line-height: 1.55;
+  max-width: 62ch;
+}
+.offre-info[data-lecture] {
+  border-color: var(--accent);
+}
+.offre-boutons:empty {
+  display: none;
+}
+.fl-row.offre-compteur {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.offre-compteur-tete {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  font-size: 14px;
+}
+.offre-compteur-tete .num {
+  color: var(--soft);
+}
+.offre-module .set-tx small {
+  white-space: normal;
+}
+.offre-module .ic {
+  color: var(--accent-2);
+}
+.offre-module[data-absent] .ic {
+  color: var(--muted);
+}
+.offre-module .fl-btn {
+  flex: none;
+}
+.offre-envoyee {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  font-size: 13px;
+  color: var(--accent-2);
+}
+.offre-demande {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}

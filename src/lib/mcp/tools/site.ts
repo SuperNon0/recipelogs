@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { modulesCoupes } from "@/lib/droits";
+import { droits } from "@/lib/droits";
 import { BOOT_TIME } from "@/lib/bootTime";
 import { CHANGELOG } from "@/lib/changelog";
 import { getMergedPrs } from "@/lib/pr-log";
@@ -40,7 +40,7 @@ export const SITE_TOOLS: McpTool[] = [
     inputSchema: { type: "object", properties: {} },
     annotations: READ,
     run: async () => {
-      const off = await modulesCoupes();
+      const { off, lecture } = await droits();
       const [recettes, ingredients, dossiers, categories, cahiers, listes, fournisseurs, factures] = await Promise.all([
         prisma.recipe.count(),
         prisma.ingredientBase.count(),
@@ -52,6 +52,7 @@ export const SITE_TOOLS: McpTool[] = [
         prisma.purchaseOrder.count({ where: { manual: false } }),
       ]);
       return text({
+        ...(lecture ? { lecture_seule: "Ce RecipeLog est en lecture seule : tout se lit et s'exporte, rien ne se crée ni ne se modifie. La page Réglages → Mon offre explique pourquoi." } : {}),
         ...(off.has("recettes") ? {} : { recettes, ingredients, dossiers, categories }),
         ...(off.has("cahiers") ? {} : { cahiers }),
         ...(off.has("courses") ? {} : { listes_de_courses: listes }),

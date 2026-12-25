@@ -9,10 +9,10 @@ import { audit } from "./audit";
 import { isResponsableEmail } from "./responsable";
 import { currentService } from "./service";
 import { tokenFromRequest, verifyCloudflareJwt } from "./cloudflare";
-import { rolePermissions, type Access, type Permission } from "./permissions";
+import { PERMISSIONS_ECRITURE, rolePermissions, type Access, type Permission } from "./permissions";
 import { demoBlocks } from "@/lib/demo";
 import { isMaintenanceEmail } from "./maintenance";
-import { modulesCoupes } from "@/lib/droits";
+import { droits, modulesCoupes } from "@/lib/droits";
 import { permissionsCoupees } from "@/lib/modules";
 
 /**
@@ -23,8 +23,9 @@ import { permissionsCoupees } from "@/lib/modules";
  * - account : compte connu (en attente, actif, refusé ou bloqué). Pendant
  *   « Voir comme », account est le compte regardé et realAccount l'administrateur.
  *
- * coupees : permissions d'un module coupé dans le panel. Personne ne les a, administrateur
- * compris : viewerCan() répond non, et les prix d'un module coupé ne partent pas dans la page.
+ * coupees : permissions d'un module coupé dans le panel, et celles qui modifient quand le site est
+ * en lecture seule. Personne ne les a, administrateur compris : viewerCan() répond non, et les
+ * prix d'un module coupé ne partent pas dans la page.
  */
 export type Viewer =
   | { kind: "open"; coupees?: Permission[] }
@@ -100,7 +101,8 @@ export async function verifiedEmail(): Promise<{ email: string } | { error: stri
 export const getViewer = cache(async (): Promise<Viewer> => {
   const viewer = await quiVient();
   if (viewer.kind !== "open" && viewer.kind !== "account") return viewer;
-  const coupees = permissionsCoupees(await modulesCoupes());
+  const { off, lecture } = await droits();
+  const coupees = [...new Set([...permissionsCoupees(off), ...(lecture ? PERMISSIONS_ECRITURE : [])])];
   return coupees.length ? { ...viewer, coupees } : viewer;
 });
 
@@ -214,15 +216,15 @@ export function canBeViewedAs(target: AccountWithRole): boolean {
   return target.status === "active" && !!target.role && !target.role.isAdmin;
 }
 
-/** Le visiteur peut-il faire ça ? (son rôle le permet, et le module n'est pas coupé dans le panel) */
+/** Le visiteur peut-il faire ça ? (son rôle le permet, le module est allumé et le site n'est pas en lecture seule) */
 export function viewerCan(viewer: Viewer, access: Access): boolean {
   if (access !== "read" && (viewer.kind === "open" || viewer.kind === "account") && viewer.coupees?.includes(access)) return false;
   return roleCan(viewer, access);
 }
 
 /**
- * Ce que permet le rôle seul, sans regarder les modules. Sert à l'export : le client récupère
- * les prix qu'il a saisis même si le module n'est plus dans son offre.
+ * Ce que permet le rôle seul, sans regarder les modules ni la lecture seule. Sert à l'export : le
+ * client récupère les prix qu'il a saisis même si le module n'est plus dans son offre.
  */
 export function roleCan(viewer: Viewer, access: Access): boolean {
   // Mode démo : comptes, clé MCP et réglages du site fermés à tout le monde.

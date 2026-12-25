@@ -63,6 +63,22 @@ describe("fiche de droits", () => {
     expect(demandes).toHaveLength(1);
     expect(demandes[0].entetes.get("x-recipelog-modules")).toBe(MODULE_CLES.join(","));
     expect(demandes[0].entetes.get("x-recipelog-version")).toMatch(/^V\d/);
+    expect(demandes[0].entetes.get("x-recipelog-sait")).toBe("lecture");
+  });
+
+  it("dit le nom de la formule, la fin de l'essai et la lecture seule, même si la plateforme tombe ensuite", async () => {
+    reponses["/v1/modules"] = { compris: ["recettes"], connus: MODULE_CLES, limites: {}, offre: "Essai", essaiFin: "2027-01-12", lecture: "essai", depart: "exemples" };
+    const attendu = { offre: "Essai", essaiFin: "2027-01-12", lecture: "essai", depart: "exemples" };
+    const site = await siteNeuf();
+    expect(await site.droits()).toMatchObject(attendu);
+    expect(await site.lectureSeule()).toBe(true);
+    reponses = {};
+    expect(await (await siteNeuf()).droits()).toMatchObject(attendu);
+  });
+
+  it("une réponse bizarre ne met jamais le site en lecture seule", async () => {
+    reponses["/v1/modules"] = { compris: ["recettes"], connus: MODULE_CLES, limites: {}, offre: " ", essaiFin: "bientôt", lecture: true, depart: "tout" };
+    expect(await (await siteNeuf()).droits()).toMatchObject({ offre: null, essaiFin: null, lecture: null, depart: null });
   });
 
   it("Claude suit la fiche, plus le réglage écrit dans l'instance", async () => {

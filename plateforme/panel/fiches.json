@@ -13,7 +13,7 @@
       "nom": "Place pour les fichiers",
       "unite": "Mo",
       "max": 10000000,
-      "aide": "Place pour les factures, mercuriales et photos (1 024 Mo = 1 Go). Pleine : il ne peut plus en envoyer, sans rien perdre. Vide = pas de limite."
+      "aide": "Place pour les factures, mercuriales et photos (1 024 Mo = 1 Go). Pleine : il ne peut plus en envoyer, sans rien perdre."
     }
   ],
   "modules": [
@@ -30,7 +30,7 @@
           "nom": "Recettes au plus",
           "unite": "recettes",
           "max": 1000000,
-          "aide": "Nombre de recettes (variantes et sous-recettes comprises). Atteint : il ne peut plus en créer, mais garde et modifie les siennes. Vide = pas de limite."
+          "aide": "Nombre de recettes (variantes et sous-recettes comprises). Atteint : il ne peut plus en créer, mais garde et modifie les siennes."
         }
       ]
     },
@@ -79,7 +79,7 @@
           "nom": "Liens lus par mois",
           "unite": "liens",
           "max": 100000,
-          "aide": "Nombre de vidéos et de pages de recette que Claude peut lire par mois pour ce client. Vide = pas de limite."
+          "aide": "Nombre de vidéos et de pages de recette que Claude peut lire par mois pour ce client."
         }
       ]
     },
@@ -98,7 +98,7 @@
           "nom": "Cahiers au plus",
           "unite": "cahiers",
           "max": 100000,
-          "aide": "Nombre de cahiers de recettes. Vide = pas de limite."
+          "aide": "Nombre de cahiers de recettes."
         }
       ]
     },
@@ -117,7 +117,7 @@
           "nom": "Thèmes au plus",
           "unite": "thèmes",
           "max": 1000,
-          "aide": "Nombre de thèmes PDF qu'il peut créer, en plus du thème de base. Vide = pas de limite."
+          "aide": "Nombre de thèmes PDF qu'il peut créer, en plus du thème de base."
         },
         {
           "cle": "marquePdf",
@@ -214,7 +214,7 @@
           "nom": "Pages par mercuriale",
           "unite": "pages",
           "max": 50,
-          "aide": "Nombre de photos (pages) d'une mercuriale scannée. Vide = 20 ; 50 au plus."
+          "aide": "Nombre de photos (pages) d'une mercuriale scannée. 50 au plus."
         }
       ]
     },
@@ -239,7 +239,7 @@
           "nom": "Comptes au plus",
           "unite": "comptes",
           "max": 10000,
-          "aide": "Combien de personnes peuvent se connecter, le responsable compris. Baisser ce nombre ne retire personne : il ne pourra juste plus inviter. Vide = pas de limite."
+          "aide": "Combien de personnes peuvent se connecter, le responsable compris. Baisser ce nombre ne retire personne : il ne pourra juste plus inviter."
         }
       ]
     },
@@ -258,7 +258,7 @@
           "nom": "Rôles au plus",
           "unite": "rôles",
           "max": 1000,
-          "aide": "Nombre de rôles qu'il peut créer, en plus d'Administrateur. Vide = pas de limite."
+          "aide": "Nombre de rôles qu'il peut créer, en plus d'Administrateur."
         }
       ]
     },

@@ -14,11 +14,11 @@ export default async function McpSettingsPage() {
   const token = await getMcpToken();
   // RecipeLog en ligne : Claude peut aussi se connecter avec un compte (OAuth).
   const oauth = oauthSetup() ? { connections: (await getOauthState()).connections } : null;
-  // Outils des modules coupés dans le panel admin : pas listés (Claude ne les voit pas non plus).
-  const { off, cleMcp } = await droits();
+  // Outils des modules coupés dans le panel admin, ou qui modifient un site en lecture seule : pas listés (Claude ne les voit pas non plus).
+  const { off, cleMcp, lecture } = await droits();
   const groups: ToolGroupInfo[] = MCP_TOOL_GROUPS.map((g) => ({
     title: g.title,
-    tools: g.tools.filter((t) => outilOuvert(t, off)).map((t) => ({
+    tools: g.tools.filter((t) => outilOuvert(t, off, lecture !== null)).map((t) => ({
       name: t.title ?? t.name,
       description: t.description,
       kind: (t.annotations?.readOnlyHint ? "read" : t.annotations?.destructiveHint ? "delete" : "write") as "read" | "delete" | "write",

@@ -17,6 +17,7 @@ export function useDeleteShoppingList(listId: number, listName: string): MenuAct
     label: pending ? "Suppression…" : "Supprimer la liste…",
     icon: Trash2,
     danger: true,
+    needs: "shopping.edit",
     disabled: pending,
     onSelect: async () => {
       if (await demander(`Supprimer définitivement la liste « ${listName} » ? Cette action est irréversible.`)) {

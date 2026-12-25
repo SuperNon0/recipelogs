@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { modulesCoupes, droits } from "@/lib/droits";
-import { DOCUMENTS, besoinCoupe, type Besoin } from "@/lib/modules";
-import { ChevronRight, Clapperboard, Download, KeyRound, LifeBuoy, LogOut, Scale, Users, Euro, Receipt, ShoppingCart, BadgeEuro, Sparkles, Store, FileArchive, FileJson, FolderOpen, Palette, Plug, Tag, Wheat } from "lucide-react";
+import { droits } from "@/lib/droits";
+import { DOCUMENTS, PAGE_OFFRE, besoinCoupe, type Besoin } from "@/lib/modules";
+import { gereOffre, jourEnLettres } from "@/lib/offre";
+import { ChevronRight, Clapperboard, Download, KeyRound, LifeBuoy, LogOut, Scale, Users, Euro, Receipt, ShoppingCart, BadgeEuro, Sparkles, Store, FileArchive, FileJson, FolderOpen, Package, Palette, Plug, Tag, Wheat } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { listPdfThemes } from "@/lib/pdfThemes";
@@ -22,10 +23,10 @@ export default async function SettingsPage() {
   const viewer = await requirePage("read");
   const can = (p: Permission) => viewerCan(viewer, p);
   // Module coupé dans le panel : sa ligne n'est pas envoyée du tout.
-  const off = await modulesCoupes();
+  const { off, cleMcp, offre, essaiFin, lecture } = await droits();
   const mod = (b: Besoin) => !besoinCoupe([b], off);
   const parClaude = can("recipes.edit") && mod("imports") && mod("mcp");
-  const [folderCount, categoryCount, ingredientBaseCount, pricedCount, themes, siteUrl, mcpToken, supplierCount, invoiceCount, recipeCount, { cleMcp }] = await Promise.all([
+  const [folderCount, categoryCount, ingredientBaseCount, pricedCount, themes, siteUrl, mcpToken, supplierCount, invoiceCount, recipeCount] = await Promise.all([
     prisma.folder.count(),
     prisma.category.count(),
     prisma.ingredientBase.count(),
@@ -36,10 +37,11 @@ export default async function SettingsPage() {
     prisma.supplier.count(),
     prisma.purchaseOrder.count({ where: { manual: false } }),
     prisma.recipe.count(),
-    droits(),
   ]);
   const tarifs = can("costs.view");
   const achats = (tarifs && (mod("fournisseurs") || mod("ventes"))) || (can("site.update") && mod(DOCUMENTS));
+  const exportRecettes = roleCan(viewer, "import.run") && (mod("recettes") || recipeCount > 0);
+  const exportAchats = roleCan(viewer, "costs.view") && supplierCount > 0;
   const auth = can("accounts.manage") ? await getAuthSettings() : null;
   const accountsWaiting = auth?.enabled ? await prisma.account.count({ where: { status: "pending" } }) : 0;
 
@@ -74,6 +76,22 @@ export default async function SettingsPage() {
         <h2>Apparence</h2>
       </div>
       <AppearanceSettings />
+
+      {oidc && gereOffre(viewer) && (
+        <>
+          <div className="sect-title">
+            <h2>Mon offre</h2>
+          </div>
+          <div className="fl-list">
+            <Row
+              href={PAGE_OFFRE}
+              icon={Package}
+              title={offre ? `Formule ${offre}` : "Mon offre"}
+              sub={lecture ? "Lecture seule · ce qui est compris, et comment reprendre" : essaiFin ? `Essai jusqu'au ${jourEnLettres(essaiFin)} · ce qui est compris, et où tu en es` : "Ce qui est compris, où tu en es, et demander une partie en plus"}
+            />
+          </div>
+        </>
+      )}
 
       {can("accounts.manage") && auth && (
         <>
@@ -211,8 +229,8 @@ export default async function SettingsPage() {
         </>
       )}
 
-      {/* Exporter reste possible quelle que soit la formule : ses recettes sont à lui. */}
-      {roleCan(viewer, "import.run") && (mod("recettes") || recipeCount > 0) && (
+      {/* Exporter reste possible quelle que soit la formule, même en lecture seule : ses données sont à lui. */}
+      {(exportRecettes || exportAchats) && (
         <>
           <div className="sect-title">
             <h2>{mod("imports") ? "Importer et exporter" : "Exporter"}</h2>
@@ -229,8 +247,8 @@ export default async function SettingsPage() {
             <Row
               href="/settings/export"
               icon={Download}
-              title="Exporter des recettes"
-              sub="Cocher les recettes voulues et les garder dans un fichier, ou les mettre dans un autre RecipeLog"
+              title={exportAchats ? "Exporter mes données" : "Exporter des recettes"}
+              sub={[exportRecettes && "Tes recettes dans un fichier, pour les garder ou les mettre dans un autre RecipeLog", exportAchats && "tes prix et tes factures dans un tableau"].filter(Boolean).join(" · ")}
             />
             {mod("imports") && (
               <Row
