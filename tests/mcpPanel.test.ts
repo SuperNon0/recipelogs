@@ -132,6 +132,22 @@ describe("outils du panel", () => {
     expect(m.ecritures()).toHaveLength(0);
   });
 
+  it("l'état de la plateforme reste court ; la console se lit à part, ou sa fin si ça a raté", async () => {
+    const journal = Array.from({ length: 300 }, (_, i) => `ligne ${i}`).join("\n");
+    const pf = (ok: boolean) => ({ version: { numero: "P1.0.235", historique: [{ titre: "vieille PR" }] }, maj: { etat: "fini", ok }, journal, avancement: { etapes: [], etape: 5, alertes: [] }, nouveautes: { enRetard: 0 } });
+    const nv = { canaux: {}, vitrine: { enRetard: 0, historique: [{ titre: "vieille PR" }] } };
+    const lu = async (ok: boolean, action: string) => (await executer("plateforme", { action }, fauxMoteur({ "/plateforme": pf(ok), "/nouveautes": nv }))).texte;
+    const bon = await lu(true, "etat");
+    expect(bon).toContain("P1.0.235");
+    expect(bon).not.toMatch(/ligne \d|vieille PR/);
+    const rate = await lu(false, "etat");
+    expect(rate).toContain("ligne 299");
+    expect(rate).not.toContain("ligne 200");
+    expect(await lu(true, "console")).toContain("ligne 0");
+    expect(await lu(true, "mettre_a_jour")).not.toMatch(/ligne \d|vieille PR/);
+    expect(await lu(true, "nouveautes")).not.toContain("vieille PR");
+  });
+
   it("une action sans confirm=OUI rend un aperçu et ne touche à rien", async () => {
     const m = fauxMoteur({ "/clients": clients });
     for (const action of ["mettre_a_jour", "pause", "supprimer", "redemarrer"]) {

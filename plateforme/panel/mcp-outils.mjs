@@ -18,11 +18,11 @@ export const OUTILS = [
   {
     name: "plateforme",
     description:
-      "La machine RecipeLog (admin.recipelog.cc). etat = résumé à lire en premier (version de la plateforme, mises à jour en attente, ce qui demande Noë, notifications, support). journal = dernières actions (filtre client possible). sante = processeur, mémoire, disque, chaque client. nouveautes = versions disponibles par canal (instance, beta-instance), vitrine et plateforme ; chercher_maj = redemander à GitHub. mettre_a_jour = met à jour la plateforme elle-même (panel, connexion, scripts ; les sites des clients restent sur leur version). alerte_nouveautes (oui) = être prévenu ou non des nouvelles versions. notifications, notifications_lues (ids, ou rien = toutes), vider_notifications, essai_notification (Discord), reglages_notifications (champs : botpanel, types). Ordre conseillé d'une grosse mise à jour : plateforme, puis vitrine, puis les clients.",
+      "La machine RecipeLog (admin.recipelog.cc). etat = résumé à lire en premier (version de la plateforme, mises à jour en attente, ce qui demande Noë, notifications, support). journal = dernières actions (filtre client possible). sante = processeur, mémoire, disque, chaque client. nouveautes = versions disponibles par canal (instance, beta-instance), vitrine et plateforme ; chercher_maj = redemander à GitHub. mettre_a_jour = met à jour la plateforme elle-même (panel, connexion, scripts ; les sites des clients restent sur leur version) ; console = toute la console de sa dernière mise à jour. alerte_nouveautes (oui) = être prévenu ou non des nouvelles versions. notifications, notifications_lues (ids, ou rien = toutes), vider_notifications, essai_notification (Discord), reglages_notifications (champs : botpanel, types). Ordre conseillé d'une grosse mise à jour : plateforme, puis vitrine, puis les clients.",
     inputSchema: {
       type: "object",
       properties: {
-        action: action(["etat", "journal", "sante", "nouveautes", "chercher_maj", "mettre_a_jour", "alerte_nouveautes", "notifications", "notifications_lues", "vider_notifications", "essai_notification", "reglages_notifications"]),
+        action: action(["etat", "journal", "sante", "nouveautes", "chercher_maj", "mettre_a_jour", "console", "alerte_nouveautes", "notifications", "notifications_lues", "vider_notifications", "essai_notification", "reglages_notifications"]),
         client: texte("journal : seulement ce client"),
         nombre: { type: "integer", description: "journal : nombre de lignes (30 par défaut, 200 au plus)" },
         oui: { type: "boolean", description: "alerte_nouveautes" },
@@ -187,6 +187,28 @@ async function attendre(ctx, tache) {
 }
 
 // ------------------------------------------------------------ plateforme
+/** Sans l'historique des PR : long, et déjà dit par le numéro de version. */
+const sansHistorique = (v) => {
+  if (!v || typeof v !== "object") return v ?? null;
+  const { historique: _, ...reste } = v;
+  return reste;
+};
+
+/** Résumé de la plateforme : la console n'y est que si la dernière mise à jour a raté (sa fin). */
+function resumePlateforme(p) {
+  if (!p) return null;
+  const { journal, avancement, version, ...reste } = p;
+  const enCours = p.maj?.etat === "en-cours";
+  const ratee = p.maj?.etat === "fini" && p.maj.ok === false;
+  return {
+    version: sansHistorique(version),
+    ...reste,
+    ...(enCours && avancement ? { avancement: { etape: avancement.etapes?.[avancement.etape]?.nom ?? null, detail: avancement.detail } } : {}),
+    ...(avancement?.alertes?.length ? { alertes: avancement.alertes } : {}),
+    ...(ratee ? { finDeLaConsole: String(journal ?? "").trim().split("\n").slice(-25).join("\n") } : {}),
+  };
+}
+
 async function plateforme(a, ctx) {
   switch (a.action) {
     case "etat": {
@@ -195,7 +217,7 @@ async function plateforme(a, ctx) {
       const canaux = Object.fromEntries(Object.entries(nv.json?.canaux ?? {}).map(([k, c]) => [k, { aMettreAJour: c.aMettreAJour, enRetard: c.enRetard, changements: (c.changements ?? []).slice(0, 15) }]));
       return {
         texte: json({
-          plateforme: pf.json ?? null,
+          plateforme: pf.statut < 400 ? resumePlateforme(pf.json) : null,
           nouvellesVersions: { verifieLe: nv.json?.date ?? null, erreur: nv.json?.erreur ?? null, canaux, vitrine: nv.json?.vitrine ? { enRetard: nv.json.vitrine.enRetard, changements: (nv.json.vitrine.changements ?? []).slice(0, 10) } : null, plateforme: nv.json?.plateforme ?? null },
           clients: clients.map((c) => ({ nom: c.nom, version: c.version, canal: c.canal, etat: c.suspendu ? "pause" : c.etat, essaiFin: c.essaiFin || null, offre: c.offre ?? null, lecture: c.lecture ?? null, majDispo: c.maj?.enRetard ? `${c.maj.enRetard} changement(s)` : null })),
           notificationsNonLues: nt.json?.nonLues ?? null,
@@ -211,14 +233,18 @@ async function plateforme(a, ctx) {
     }
     case "sante":
       return { texte: json(await lire(ctx, "/mesures")) };
-    case "nouveautes":
-      return { texte: json(await lire(ctx, "/nouveautes")) };
+    case "nouveautes": {
+      const n = await lire(ctx, "/nouveautes");
+      return { texte: json({ ...n, vitrine: sansHistorique(n.vitrine) }) };
+    }
+    case "console":
+      return { texte: String((await lire(ctx, "/plateforme")).journal ?? "").trim() || "Aucune mise à jour de la plateforme dans la console." };
     case "chercher_maj":
       return faire(ctx, "/nouveautes/verifier");
     case "mettre_a_jour": {
       if (!confirme(a)) {
         const pf = await lire(ctx, "/plateforme");
-        return apercu("Mettre à jour la plateforme (panel, moteur, connexion, scripts). Le panel et Claude seront coupés une ou deux minutes ; les sites des clients restent en ligne sur leur version.", pf);
+        return apercu("Mettre à jour la plateforme (panel, moteur, connexion, scripts). Le panel et Claude seront coupés une ou deux minutes ; les sites des clients restent en ligne sur leur version.", resumePlateforme(pf));
       }
       const r = await faire(ctx, "/plateforme/maj");
       return { ...r, texte: `${r.texte}\nLa mise à jour tourne sur la machine. Le panel redémarre : réessaie plateforme action etat dans 2 à 3 minutes.` };
@@ -498,7 +524,7 @@ async function vitrine(a, ctx) {
   switch (a.action) {
     case "etat": {
       const [v, n] = await Promise.all([lire(ctx, "/vitrine"), ctx.appel("GET", "/nouveautes")]);
-      return { texte: json({ ...v, nouvelleVersion: n.json?.vitrine ?? null }) };
+      return { texte: json({ ...v, nouvelleVersion: sansHistorique(n.json?.vitrine) }) };
     }
     case "mettre_a_jour":
       if (!confirme(a)) return apercu("Mettre à jour le site vitrine (recipelog.cc) vers la dernière version de la branche site-vitrine.");
