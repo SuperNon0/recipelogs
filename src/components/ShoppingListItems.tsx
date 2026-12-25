@@ -6,6 +6,7 @@ import { toggleItem, removeItem, addManualItem } from "@/app/actions/shopping";
 import { ContextArea, MoreButton, type MenuSpec } from "@/components/ui/Menu";
 import { Help } from "@/components/ui/Help";
 import { formatQty } from "@/lib/format";
+import { useCan } from "@/components/auth/Permissions";
 
 type Item = {
   id: number;
@@ -33,6 +34,7 @@ export function ShoppingListItems({
   initialItems: Item[];
 }) {
   const [, startTransition] = useTransition();
+  const modifiable = useCan()("shopping.edit");
   const [items, updateOptimistic] = useOptimistic(initialItems, (state, action: OptimisticAction) => {
     if (action.type === "toggle") {
       return state.map((i) => (i.id === action.id ? { ...i, checked: !i.checked } : i));
@@ -86,7 +88,7 @@ export function ShoppingListItems({
   return (
     <div className="flex flex-col gap-4">
       {/* Ajout rapide d'un article libre */}
-      <form onSubmit={handleAdd} className="sh-add">
+      <form onSubmit={handleAdd} className="sh-add" data-needs="shopping.edit">
         <input
           ref={nameRef}
           value={name}
@@ -127,8 +129,8 @@ export function ShoppingListItems({
         <div className="fl-card sh-empty">
           <ShoppingBasket size={22} />
           <p>
-            La liste est vide. Ajoute une recette pour remplir la liste avec ses ingrédients, ou
-            un article à la main ci-dessus.
+            La liste est vide.
+            {modifiable && " Ajoute une recette pour remplir la liste avec ses ingrédients, ou un article à la main ci-dessus."}
           </p>
         </div>
       ) : (
@@ -200,6 +202,7 @@ function ItemRow({
   onRemove: (id: number) => void;
 }) {
   const pending = item.id < 0;
+  const modifiable = useCan()("shopping.edit");
   const showQty = item.quantityG !== null || item.unit === "QS";
   const spec = (): MenuSpec => ({
     title: item.name,
@@ -208,10 +211,11 @@ function ItemRow({
         label: item.checked ? "Décocher" : "Cocher",
         icon: item.checked ? RotateCcw : Check,
         disabled: pending,
+        needs: "shopping.edit",
         onSelect: () => onToggle(item.id),
       },
       { separator: true },
-      { label: "Retirer de la liste", icon: Trash2, danger: true, disabled: pending, onSelect: () => onRemove(item.id) },
+      { label: "Retirer de la liste", icon: Trash2, danger: true, disabled: pending, needs: "shopping.edit", onSelect: () => onRemove(item.id) },
     ],
   });
 
@@ -221,7 +225,8 @@ function ItemRow({
         type="button"
         role="checkbox"
         aria-checked={item.checked}
-        disabled={pending}
+        disabled={pending || !modifiable}
+        data-attente={pending || undefined}
         onClick={() => onToggle(item.id)}
         className="sh-item-btn"
         data-checked={item.checked ? "true" : undefined}
@@ -235,7 +240,7 @@ function ItemRow({
         </span>
         {showQty && <span className="sh-item-qty num">{formatQty(item.quantityG ?? 0, item.unit)}</span>}
       </button>
-      {!pending && <MoreButton spec={spec} label={`Actions pour ${item.name}`} />}
+      {!pending && <MoreButton spec={spec} needs="shopping.edit" label={`Actions pour ${item.name}`} />}
     </ContextArea>
   );
 }

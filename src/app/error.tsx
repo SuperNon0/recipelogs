@@ -36,7 +36,7 @@ export default function ErrorPage({ error, reset }: { error: Error; reset: () =>
           Recharger la page
         </button>
         <Link href="/" className="fl-btn fl-btn-primary">
-          Retour aux recettes
+          Retour à l&apos;accueil
         </Link>
       </div>
     </div>

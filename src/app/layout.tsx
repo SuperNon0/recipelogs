@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { modulesCoupes } from "@/lib/droits";
-import { besoinCoupe, moduleDeLaPage, permissionsSansModules } from "@/lib/modules";
+import { preparerDepart } from "@/lib/depart";
+import { droits } from "@/lib/droits";
+import { moduleDeLaPage, moduleEteint, pageExplication, permissionsSansModules } from "@/lib/modules";
 import { AppSidebar, AppTabBar, AppTopBar, type NavCounts } from "@/components/AppNav";
 import { CommandPalette } from "@/components/ui/CommandPalette";
 import { ZoomReset } from "@/components/ZoomReset";
@@ -26,6 +27,7 @@ import { isDemo } from "@/lib/demo";
 import { getAnnonces, type Annonces } from "@/lib/auth/passerelle";
 import { isMaintenanceEmail } from "@/lib/auth/maintenance";
 import { PlatformBanners } from "@/components/PlatformBanners";
+import { LectureBanner } from "@/components/LectureBanner";
 import { MaintenancePage } from "@/components/MaintenancePage";
 import { SessionKeeper } from "@/components/auth/SessionKeeper";
 import { hiddenCookbookIds, visibleRecipeWhere } from "@/lib/auth/visibility";
@@ -174,11 +176,14 @@ export default async function RootLayout({
     );
   }
 
-  // Plateforme : modules coupés dans le panel admin (src/lib/modules.ts). Leur page renvoie vers l'accueil.
-  const off = await modulesCoupes();
+  // Plateforme : modules coupés dans le panel admin (src/lib/modules.ts). « Mon offre » explique pourquoi.
+  const { off, lecture } = await droits();
   const moduleIci = moduleDeLaPage(path);
-  if (moduleIci && besoinCoupe([moduleIci], off)) redirect("/");
+  const eteint = moduleIci && moduleEteint([moduleIci], off);
+  if (eteint) redirect(pageExplication(eteint));
 
+  // Site tout neuf : les dossiers et les recettes d'exemple choisis à sa création.
+  await preparerDepart();
   const [siteUrl, counts] = await Promise.all([getSiteUrl(), off.has("recettes") ? SANS_RECETTES : loadNavCounts()]);
   const viewingAs = viewer.kind === "account" && viewer.realAccount ? viewer.account : null;
   const perms = permissionsSansModules(viewerPermissions(viewer), off);
@@ -189,14 +194,16 @@ export default async function RootLayout({
     <EncreHtml>
       {fonts}
       <body data-no={missing.length ? missing.join(" ") : undefined}>
-        {isDemo() && <DemoBanner />}
-        <PlatformBanners bandeaux={annonces.bandeaux} maintenanceEnCours={annonces.maintenance ? annonces.maintenance.message : null} />
-        {viewingAs && <ViewAsBanner email={viewingAs.email} role={viewingAs.role?.name ?? "sans rôle"} />}
         <PermissionsProvider permissions={perms} modulesOff={[...off]}>
         <div className="app">
           <AppSidebar siteUrl={siteUrl} counts={counts} />
           <div className="main">
             <AppTopBar />
+            {/* Bandeaux dans la colonne : sous la barre du téléphone, sans pousser le menu de côté. */}
+            {isDemo() && <DemoBanner />}
+            <PlatformBanners bandeaux={annonces.bandeaux} maintenanceEnCours={annonces.maintenance ? annonces.maintenance.message : null} />
+            {lecture && !path.startsWith("/share") && <LectureBanner lecture={lecture} />}
+            {viewingAs && <ViewAsBanner email={viewingAs.email} role={viewingAs.role?.name ?? "sans rôle"} />}
             <main className="app-main">
               <div className="app-content">{children}</div>
             </main>

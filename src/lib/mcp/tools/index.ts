@@ -27,8 +27,12 @@ export const MCP_TOOL_GROUPS: { title: string; tools: McpTool[] }[] = [
 
 export const MCP_TOOLS: McpTool[] = MCP_TOOL_GROUPS.flatMap((g) => g.tools);
 
-/** Un outil d'un module coupé dans le panel n'existe pas pour Claude : ni listé, ni appelable. */
-export function outilOuvert(tool: McpTool, off: ReadonlySet<ModuleCle>): boolean {
+/**
+ * Un outil d'un module coupé dans le panel n'existe pas pour Claude : ni listé, ni appelable. Site
+ * en lecture seule : il ne reste que ceux qui lisent (lire une vidéo ne sert qu'à créer une recette).
+ */
+export function outilOuvert(tool: McpTool, off: ReadonlySet<ModuleCle>, lecture = false): boolean {
   const m = moduleDeLOutil(tool.name);
+  if (lecture && (!tool.annotations?.readOnlyHint || m === "imports")) return false;
   return !besoinCoupe([...(m ? [m] : []), ...(tool.besoins ?? [])], off);
 }

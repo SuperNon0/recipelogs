@@ -2,35 +2,39 @@
  * Robot des modules : « pnpm robot ». Éteint chaque module à son tour, comme le ferait le panel,
  * puis vérifie sur le vrai site construit que rien ne fuit et que rien ne plante :
  *   - les pages restantes s'ouvrent, sans erreur ni lien vers le module éteint ;
- *   - ses pages renvoient ailleurs, ses fichiers et ses actions sont refusés ;
+ *   - ses pages renvoient vers « Mon offre », ses fichiers et ses actions sont refusés ;
  *   - ses outils Claude ne sont ni proposés ni utilisables ;
  *   - sans « Coût de revient », aucun prix ne part dans les pages de recettes ; sans « Fournisseurs »
  *     non plus, aucun prix ne part nulle part.
+ * Un essai de plus met tout le site en lecture seule : les pages qui modifient, leurs actions et les
+ * outils Claude qui écrivent doivent être refusés, le reste doit s'ouvrir.
  * Lancé par .github/workflows/docker-image.yml : si quelque chose cloche, l'image n'est pas publiée,
  * donc aucun client ne reçoit la mise à jour.
  *
  * À faire avant : une base jetable avec ses migrations (DATABASE_URL, sur cette machine) et
- * « pnpm build ». Pour n'essayer que certains modules : pnpm robot cahiers factures,mercuriales
+ * « pnpm build ». Pour n'essayer que certains modules : pnpm robot cahiers factures,mercuriales (ou « lecture »)
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import puppeteer, { type Browser } from "puppeteer";
-import { DOCUMENTS, MODULE_CLES, besoinCoupe, moduleDeLaPage, modulesEffectifs, permissionsCoupees, type Besoin, type ModuleCle } from "../src/lib/modules";
+import { PERMISSIONS_ECRITURE } from "../src/lib/auth/permissions";
+import { DOCUMENTS, MODULE_CLES, PAGE_OFFRE, besoinCoupe, moduleDeLaPage, modulesEffectifs, permissionsCoupees, type Besoin, type ModuleCle } from "../src/lib/modules";
 import { loadDemoExamples } from "../src/lib/demoExamples";
 import { MCP_TOOLS, outilOuvert } from "../src/lib/mcp/tools";
 import { ensureBuiltinThemes } from "../src/lib/pdfThemes";
 import { prisma } from "../src/lib/prisma";
 
 const REFUS = "Cette partie de RecipeLog n'est pas activée";
+const REFUS_LECTURE = "Ce RecipeLog est en lecture seule";
 const CLE_MCP = "robot-modules-cle-secrete-0123456789abcdef";
 const PORT = Number(process.env.ROBOT_PORT ?? 4300);
 const ENSEMBLE = Number(process.env.ROBOT_ENSEMBLE ?? 4);
 const patience = () => AbortSignal.timeout(30_000);
 
 type Off = ReadonlySet<ModuleCle>;
-type Page = { adresse: string; besoin: Besoin | null };
+type Page = { adresse: string; besoin: Besoin | null; permission: string };
 type Garde = { nom: string; besoins: Besoin[]; permission: string };
 type Action = Garde & { numero: string; page: string };
 
@@ -53,6 +57,7 @@ function lireGarde(corps: string, fonction: string): { permission: string; besoi
   return { permission: m[1], besoins };
 }
 
+const modifie = (permission: string) => (PERMISSIONS_ECRITURE as readonly string[]).includes(permission);
 const ferme = (g: { permission: string; besoins: Besoin[] }, off: Off) => besoinCoupe(g.besoins, off) || (permissionsCoupees(off) as string[]).includes(g.permission);
 
 /** Un exemple pour chaque page « [id] ». Une nouvelle page de ce genre doit être ajoutée ici. */
@@ -85,11 +90,13 @@ function adresseDe(page: string, ex: Record<string, string>): string {
 
 function lirePages(ex: Record<string, string>): Page[] {
   return fichiers("src/app", "page.tsx")
-    .map((f) => `/${f.slice("src/app/".length).replace(/\/?page\.tsx$/, "")}`)
-    .filter((p) => !p.startsWith("/share/") && p !== "/acces")
-    .map((p) => {
+    .map((f) => ({ f, p: `/${f.slice("src/app/".length).replace(/\/?page\.tsx$/, "")}` }))
+    .filter(({ p }) => !p.startsWith("/share/") && p !== "/acces")
+    .map(({ f, p }) => {
       const adresse = adresseDe(p, ex);
-      return { adresse: adresse.endsWith("/compare") ? `${adresse}?with=${Number(ex["/recipes/[id]"]) + 1}` : adresse, besoin: moduleDeLaPage(adresse) };
+      const permission = lireGarde(readFileSync(f, "utf8"), "requirePage")?.permission;
+      if (!permission) throw new Error(`La page ${p} n'a pas de garde requirePage("…").`);
+      return { adresse: adresse.endsWith("/compare") ? `${adresse}?with=${Number(ex["/recipes/[id]"]) + 1}` : adresse, besoin: moduleDeLaPage(adresse), permission };
     });
 }
 
@@ -136,13 +143,14 @@ function lireFichiers(ex: Record<string, string>): (Garde & { methode: string })
 
 // ------------------------------------------------------------ fausse plateforme et sites à essayer
 
-/** Répond comme la passerelle. La clé du site dit quels modules il n'a pas. */
+/** Répond comme la passerelle. La clé du site dit quels modules il n'a pas, et s'il est en lecture seule. */
 function fausseplateforme(port: number) {
   return createServer((req, res) => {
     const off = (req.headers.authorization ?? "").replace("Bearer site:", "").split(",");
     const compris = MODULE_CLES.filter((m) => !off.includes(m));
+    const suite = off.includes("lecture") ? { offre: "Essai", essaiFin: "2026-01-12", lecture: "essai" } : { offre: "Robot", essaiFin: null, lecture: null };
     const reponses: Record<string, unknown> = {
-      "/v1/modules": { compris, connus: MODULE_CLES, coupes: off, limites: { mcpCle: true } },
+      "/v1/modules": { compris, connus: MODULE_CLES, coupes: off, limites: { mcpCle: true }, ...suite },
       "/v1/annonces": { maintenance: null, bandeaux: [] },
       "/v1/ia/quota": { disponible: true, limite: 30, utilise: 0, mois: "2026-01", factures: { attente: 30, pages: 10 }, fournisseur: "anthropic", modele: "robot" },
     };
@@ -151,12 +159,12 @@ function fausseplateforme(port: number) {
   }).listen(port, "127.0.0.1");
 }
 
-async function demarrer(off: Off, port: number): Promise<{ p: ChildProcess; journal: () => string }> {
+async function demarrer(off: Off, lecture: boolean, port: number): Promise<{ p: ChildProcess; journal: () => string }> {
   let texte = "";
   const base = new URL(process.env.DATABASE_URL!);
   base.searchParams.set("connection_limit", "3");
   const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], {
-    env: { ...process.env, DATABASE_URL: String(base), RECIPELOG_PASSERELLE_URL: `http://127.0.0.1:${PORT - 1}`, RECIPELOG_PASSERELLE_CLE: `site:${[...off].join(",")}` },
+    env: { ...process.env, DATABASE_URL: String(base), RECIPELOG_PASSERELLE_URL: `http://127.0.0.1:${PORT - 1}`, RECIPELOG_PASSERELLE_CLE: `site:${[...off, ...(lecture ? ["lecture"] : [])].join(",")}` },
     stdio: ["ignore", "pipe", "pipe"],
   });
   for (const flux of [p.stdout, p.stderr]) flux!.on("data", (d) => (texte += String(d)));
@@ -171,11 +179,11 @@ async function demarrer(off: Off, port: number): Promise<{ p: ChildProcess; jour
 
 // ------------------------------------------------------------ les essais
 
-async function essayer(nom: string, off: Off, port: number, b: Browser, quoi: { pages: Page[]; actions: Action[]; routes: ReturnType<typeof lireFichiers> }): Promise<string[]> {
+async function essayer(nom: string, off: Off, lecture: boolean, port: number, b: Browser, quoi: { pages: Page[]; actions: Action[]; routes: ReturnType<typeof lireFichiers> }): Promise<string[]> {
   const depart = Date.now();
   const ennuis: string[] = [];
   const site = `http://127.0.0.1:${port}`;
-  const { p, journal } = await demarrer(off, port);
+  const { p, journal } = await demarrer(off, lecture, port);
   // Les pages d'achats gardent leurs prix sans le coût de revient, et l'accueil montre les dernières factures.
   const achats = modulesEffectifs(["fournisseurs"]);
   const aucunPrix = (permissionsCoupees(off) as string[]).includes("costs.view");
@@ -192,7 +200,7 @@ async function essayer(nom: string, off: Off, port: number, b: Browser, quoi: { 
     await onglet.setViewport({ width: 1280, height: 900 });
     let erreurs: string[] = [];
     onglet.on("pageerror", (e) => erreurs.push((e as Error).message.slice(0, 200)));
-    for (const { adresse, besoin } of quoi.pages) {
+    for (const { adresse, besoin, permission } of quoi.pages) {
       // Sur une machine très chargée, React rate parfois sa reprise de la page (erreur 418) et la redessine
       // sans que rien ne se voie. Une vraie différence entre le serveur et le navigateur, elle, revient à chaque fois.
       let r: Awaited<ReturnType<typeof onglet.goto>> = null;
@@ -204,10 +212,11 @@ async function essayer(nom: string, off: Off, port: number, b: Browser, quoi: { 
       }
       const ici = new URL(onglet.url()).pathname;
       const statut = r?.status() ?? 0;
-      const coupee = !!besoin && besoinCoupe([besoin], off);
+      const coupee = (!!besoin && besoinCoupe([besoin], off)) || (lecture && modifie(permission));
       if (statut >= 400) ennuis.push(`${adresse} répond ${statut}`);
       if (erreurs.length) ennuis.push(`${adresse} plante : ${erreurs[0]}`);
       if (coupee && ici === adresse.split("?")[0]) ennuis.push(`${adresse} s'ouvre encore`);
+      else if (coupee && ici !== PAGE_OFFRE) ennuis.push(`${adresse} renvoie vers ${ici} au lieu d'expliquer dans « Mon offre »`);
       if (!coupee && ici !== adresse.split("?")[0]) ennuis.push(`${adresse} renvoie vers ${ici} alors que son module est allumé`);
       const { liens, texte } = await onglet.evaluate(() => ({
         liens: [...document.querySelectorAll<HTMLAnchorElement>("a[href]")].filter((a) => a.origin === location.origin).map((a) => a.pathname),
@@ -225,12 +234,13 @@ async function essayer(nom: string, off: Off, port: number, b: Browser, quoi: { 
     }
     await contexte.close();
 
-    for (const a of quoi.actions.filter((x) => ferme(x, off))) {
-      const avant = journal().split(REFUS).length;
+    for (const a of quoi.actions.filter((x) => ferme(x, off) || (lecture && modifie(x.permission)))) {
+      const refus = ferme(a, off) ? REFUS : REFUS_LECTURE;
+      const avant = journal().split(refus).length;
       const r = await fetch(site + a.page, { method: "POST", headers: { "Next-Action": a.numero, "Content-Type": "text/plain;charset=UTF-8", Origin: site }, body: "[]", signal: patience() });
       const reponse = await r.text();
       await new Promise((ok) => setTimeout(ok, 20));
-      if (!reponse.includes(REFUS) && journal().split(REFUS).length === avant) ennuis.push(`l'action ${a.nom} n'est pas refusée (réponse ${r.status})`);
+      if (!reponse.includes(refus) && journal().split(refus).length === avant) ennuis.push(`l'action ${a.nom} n'est pas refusée (réponse ${r.status})`);
     }
 
     for (const x of quoi.routes.filter((f) => ferme(f, off))) {
@@ -250,7 +260,7 @@ async function essayer(nom: string, off: Off, port: number, b: Browser, quoi: { 
       if (!outils.size) ennuis.push(`Claude ne reçoit aucun outil (réponse ${liste.statut})`);
       for (const t of MCP_TOOLS) {
         const outil = t.name;
-        const coupe = !outilOuvert(t, off);
+        const coupe = !outilOuvert(t, off, lecture);
         if (coupe === outils.has(outil)) ennuis.push(`l'outil Claude ${outil} est ${coupe ? "encore proposé" : "absent"}`);
         if (coupe) {
           const r = await mcp("tools/call", { name: outil, arguments: {} });
@@ -286,7 +296,7 @@ async function main() {
   console.log(`${quoi.pages.length} pages, ${quoi.actions.length} actions, ${quoi.routes.length} fichiers, ${MODULE_CLES.length} modules.\n`);
 
   const demandes = process.argv.slice(2).map((a) => a.split(","));
-  const essais: string[][] = demandes.length ? demandes : [[], ...MODULE_CLES.map((m) => [m]), [...MODULE_CLES]];
+  const essais: string[][] = demandes.length ? demandes : [[], ["lecture"], ...MODULE_CLES.map((m) => [m]), [...MODULE_CLES]];
   const plateforme = fausseplateforme(PORT - 1);
   // Rien d'extérieur au site : le robot ne dépend pas d'Internet.
   const b = await puppeteer.launch({ args: ["--no-sandbox", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"] });
@@ -296,8 +306,9 @@ async function main() {
     Array.from({ length: Math.min(ENSEMBLE, essais.length) }, async (_, i) => {
       while (suivant < essais.length) {
         const m = essais[suivant++];
-        const nom = !m.length ? "tout allumé" : m.length === MODULE_CLES.length ? "tout éteint" : `sans ${m.join(", ")}`;
-        ennuis.push(...(await essayer(nom, modulesEffectifs(m), PORT + i, b, quoi)).map((e) => `${nom} : ${e}`));
+        const lecture = m.includes("lecture");
+        const nom = lecture ? "en lecture seule" : !m.length ? "tout allumé" : m.length === MODULE_CLES.length ? "tout éteint" : `sans ${m.join(", ")}`;
+        ennuis.push(...(await essayer(nom, modulesEffectifs(m), lecture, PORT + i, b, quoi)).map((e) => `${nom} : ${e}`));
       }
     }),
   );

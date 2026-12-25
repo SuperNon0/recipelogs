@@ -11,8 +11,10 @@ import type { ModuleCle } from "@/lib/modules";
  */
 
 let coupes = new Set<ModuleCle>();
+let lecture: "essai" | null = null;
 vi.mock("@/lib/droits", () => ({
-  droits: async () => ({ off: coupes, limites: {}, cleMcp: true }),
+  droits: async () => ({ off: coupes, limites: {}, cleMcp: true, lecture }),
+  lectureSeule: async () => lecture !== null,
   modulesCoupes: async () => coupes,
   moduleActif: async (m: ModuleCle) => !coupes.has(m),
   limites: async () => ({}),
@@ -30,9 +32,11 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 const { modulesEffectifs, moduleDeLaPage, besoinCoupe, DOCUMENTS } = await import("@/lib/modules");
-const { requireAccess, requireModule, apiDenied, MESSAGE_MODULE } = await import("@/lib/auth/guard");
+const { requireAccess, requireModule, apiDenied, MESSAGE_LECTURE, MESSAGE_MODULE } = await import("@/lib/auth/guard");
 const { getViewer, roleCan, viewerCan, viewerPermissions } = await import("@/lib/auth/viewer");
 const { runAsService } = await import("@/lib/auth/service");
+const { ALL_PERMISSIONS, PERMISSIONS_ECRITURE } = await import("@/lib/auth/permissions");
+const { MCP_TOOLS, outilOuvert } = await import("@/lib/mcp/tools");
 const { listPendingInvoices, getPendingInvoice, compterEnAttente } = await import("@/lib/pendingInvoices");
 const { lireAvecIA } = await import("@/lib/ia/appel");
 
@@ -42,6 +46,7 @@ const avecTousLesDroits = <T,>(fn: () => Promise<T>) => runAsService("test", fn)
 
 beforeEach(() => {
   coupes = new Set();
+  lecture = null;
   recherches.length = 0;
 });
 
@@ -196,6 +201,46 @@ describe("un module coupé refuse, même appelé directement", () => {
       await expect(requireAccess("costs.edit", "factures", "ventes")).resolves.toBeTruthy();
       expect(await apiDenied("pdf.export", "cahiers")).toBeNull();
     });
+  });
+});
+
+describe("site en lecture seule", () => {
+  beforeEach(() => void (lecture = "essai"));
+
+  it("ce qui modifie est refusé, ce qui lit reste ouvert", async () => {
+    await avecTousLesDroits(async () => {
+      for (const p of PERMISSIONS_ECRITURE) await expect(requireAccess(p), p).rejects.toThrow(MESSAGE_LECTURE);
+      for (const p of ["read", "costs.view", "pdf.export"] as const) await expect(requireAccess(p), p).resolves.toBeTruthy();
+      const r = await apiDenied("costs.edit", "factures");
+      expect(r?.status).toBe(403);
+      expect(await r?.json()).toEqual({ error: MESSAGE_LECTURE });
+    });
+  });
+
+  it("chaque permission est rangée : elle modifie, ou elle reste ouverte", () => {
+    const ouvertes = ["recipes.view_all", "costs.view", "pdf.export", "accounts.manage", "mcp.manage"];
+    expect([...PERMISSIONS_ECRITURE, ...ouvertes].sort()).toEqual([...ALL_PERMISSIONS].sort());
+  });
+
+  it("les boutons qui modifient disparaissent, l'export garde ses droits", async () => {
+    await avecTousLesDroits(async () => {
+      const v = await getViewer();
+      expect(viewerPermissions(v)).not.toContain("recipes.edit");
+      expect(viewerPermissions(v)).toContain("costs.view");
+      expect(roleCan(v, "import.run")).toBe(true);
+    });
+  });
+
+  it("un module coupé s'explique avant la lecture seule", async () => {
+    couper("cahiers");
+    await avecTousLesDroits(async () => await expect(requireAccess("cookbooks.edit", "cahiers")).rejects.toThrow(MESSAGE_MODULE));
+  });
+
+  it("Claude ne garde que les outils qui lisent", () => {
+    const outils = MCP_TOOLS.filter((t) => outilOuvert(t, new Set(), true));
+    expect(outils.map((t) => t.name)).toContain("lire_recette");
+    expect(outils.map((t) => t.name)).not.toContain("lire_video");
+    expect(outils.filter((t) => !t.annotations?.readOnlyHint)).toEqual([]);
   });
 });
 

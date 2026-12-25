@@ -82,12 +82,14 @@ export function ShoppingListHeaderMenu({
       {
         label: "Tout décocher",
         icon: RotateCcw,
+        needs: "shopping.edit",
         disabled: checked === 0,
         onSelect: () => startTransition(async () => { await uncheckAll(listId); }),
       },
       {
         label: checked > 0 ? `Retirer les cochés (${checked})` : "Retirer les cochés",
         icon: ListX,
+        needs: "shopping.edit",
         disabled: checked === 0,
         onSelect: async () => {
           if (await demander(`Retirer ${checked} article${checked > 1 ? "s" : ""} coché${checked > 1 ? "s" : ""} de la liste ?`)) {

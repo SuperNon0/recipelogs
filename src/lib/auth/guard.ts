@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
-import { getViewer, realAccountOf, viewerCan, type Viewer } from "./viewer";
-import { PERMISSIONS, type Access } from "./permissions";
+import { getViewer, realAccountOf, roleCan, viewerCan, type Viewer } from "./viewer";
+import { PERMISSIONS, PERMISSIONS_ECRITURE, type Access } from "./permissions";
 import { authMode } from "./config";
 import { isMaintenanceEmail } from "./maintenance";
 import { getAnnonces } from "./passerelle";
 import { PATH_HEADER } from "./path";
-import { modulesCoupes } from "@/lib/droits";
-import { besoinCoupe, moduleDeLaPage, permissionsCoupees, type Besoin } from "@/lib/modules";
+import { lectureSeule, modulesCoupes } from "@/lib/droits";
+import { PAGE_OFFRE, besoinCoupe, besoinsDeLaPermission, moduleDeLaPage, moduleEteint, pageExplication, type Besoin, type ModuleCle } from "@/lib/modules";
 
 /**
  * Gardes des droits. Chaque Server Action, page et route d'API commence par
@@ -16,6 +16,8 @@ import { besoinCoupe, moduleDeLaPage, permissionsCoupees, type Besoin } from "@/
  * Après la permission, chaque garde prend le ou les modules dont elle fait partie :
  * requireAccess("costs.edit", "factures"). Si l'un d'eux est coupé dans le panel, le serveur
  * refuse, même quand la permission appartient à un module encore allumé (tests/serrures.test.ts).
+ *
+ * Site en lecture seule (essai fini) : tout ce qui modifie est refusé ici aussi (PERMISSIONS_ECRITURE).
  */
 
 export const MESSAGE_MAINTENANCE = "RecipeLog est en maintenance : rien ne peut être enregistré pour l'instant. Réessaie dans quelques minutes.";
@@ -43,32 +45,40 @@ function deniedMessage(access: Access, viewer?: Viewer): string {
 
 export const MESSAGE_MODULE = "Cette partie de RecipeLog n'est pas activée sur ton site.";
 
-/** Plateforme : cette partie est-elle coupée dans le panel (par sa permission ou par son module) ? */
-async function partieCoupee(access: Access, besoins: readonly Besoin[]): Promise<boolean> {
+export const MESSAGE_LECTURE =
+  "Ce RecipeLog est en lecture seule : tu peux tout lire et tout exporter, mais plus rien créer ni modifier. Réglages → Mon offre t'explique pourquoi.";
+
+/** Plateforme : le module coupé dans le panel qui ferme cette partie (null si elle est ouverte). */
+async function partieCoupee(access: Access, besoins: readonly Besoin[]): Promise<ModuleCle | null> {
   const off = await modulesCoupes();
-  if (!off.size) return false;
-  return (access !== "read" && permissionsCoupees(off).includes(access)) || besoinCoupe(besoins, off);
+  return off.size ? moduleEteint([...besoins, ...besoinsDeLaPermission(access)], off) : null;
 }
 
-/** Plateforme : l'adresse demandée est-elle celle d'un module coupé ? */
-async function pageCoupee(): Promise<boolean> {
+/** Plateforme : le module coupé dont fait partie l'adresse demandée (null si elle est ouverte). */
+async function pageCoupee(): Promise<ModuleCle | null> {
   const off = await modulesCoupes();
-  if (!off.size) return false;
+  if (!off.size) return null;
   let path = "";
   try {
     const { headers } = await import("next/headers");
     path = (await headers()).get(PATH_HEADER) ?? "";
   } catch {
-    return false;
+    return null;
   }
   const m = moduleDeLaPage(path);
-  return !!m && besoinCoupe([m], off);
+  return m && moduleEteint([m], off);
+}
+
+/** Son rôle le permettrait, mais le site est en lecture seule. */
+async function figee(viewer: Viewer, access: Access): Promise<boolean> {
+  return (PERMISSIONS_ECRITURE as readonly Access[]).includes(access) && roleCan(viewer, access) && (await lectureSeule());
 }
 
 /** Server Action : lève une erreur si le visiteur n'a pas le droit, ou si son module est coupé. */
 export async function requireAccess(access: Access, ...besoins: Besoin[]): Promise<Viewer> {
   const viewer = await getViewer();
   if (viewerCan(viewer, "read") && (await partieCoupee(access, besoins))) throw new Error(MESSAGE_MODULE);
+  if (await figee(viewer, access)) throw new Error(MESSAGE_LECTURE);
   if (!viewerCan(viewer, access)) throw new Error(deniedMessage(access, viewer));
   if (await enMaintenance(viewer)) throw new Error(MESSAGE_MAINTENANCE);
   return viewer;
@@ -82,8 +92,12 @@ export async function requireModule(...besoins: Besoin[]): Promise<void> {
 /** Page : renvoie vers /acces (qui explique pourquoi) si le visiteur n'a pas le droit. */
 export async function requirePage(access: Access, ...besoins: Besoin[]): Promise<Viewer> {
   const viewer = await getViewer();
-  // Module coupé dans le panel admin : sa page renvoie vers l'accueil.
-  if (viewerCan(viewer, "read") && ((await pageCoupee()) || (await partieCoupee(access, besoins)))) redirect("/");
+  // Module coupé dans le panel admin, ou site en lecture seule : « Mon offre » explique pourquoi.
+  if (viewerCan(viewer, "read")) {
+    const coupe = (await pageCoupee()) ?? (await partieCoupee(access, besoins));
+    if (coupe) redirect(pageExplication(coupe));
+    if (await figee(viewer, access)) redirect(PAGE_OFFRE);
+  }
   if (!viewerCan(viewer, access)) redirect(`/acces?besoin=${access}`);
   return viewer;
 }
@@ -93,6 +107,9 @@ export async function apiDenied(access: Access, ...besoins: Besoin[]): Promise<R
   const viewer = await getViewer();
   if (viewerCan(viewer, "read") && ((await pageCoupee()) || (await partieCoupee(access, besoins)))) {
     return Response.json({ error: MESSAGE_MODULE }, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
+  if (await figee(viewer, access)) {
+    return Response.json({ error: MESSAGE_LECTURE }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
   if (!viewerCan(viewer, access)) {
     return Response.json({ error: deniedMessage(access, viewer) }, { status: viewer.kind === "anonymous" ? 401 : 403, headers: { "Cache-Control": "no-store" } });

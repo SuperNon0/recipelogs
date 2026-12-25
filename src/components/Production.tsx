@@ -11,6 +11,7 @@ import { ModalOverlay } from "./ModalOverlay";
 import { fetchAvailableRecipes } from "@/app/actions/modals";
 import { addToProduction, clearProduction, fetchRecipeYield, removeProductionItem, setProductionAmount } from "@/app/actions/production";
 import { demander } from "@/components/ui/demander";
+import { useCan } from "@/components/auth/Permissions";
 
 const parse = (s: string) => Number(s.replace(",", "."));
 const show = (n: number) => String(n).replace(".", ",");
@@ -18,6 +19,7 @@ const show = (n: number) => String(n).replace(".", ",");
 /** Recettes à produire : quantité modifiable sur place, retrait, ajout, PDF. */
 export function ProductionBoard({ items }: { items: ProductionItemRow[] }) {
   const router = useRouter();
+  const modifiable = useCan()("production.edit");
   const [pending, startTransition] = useTransition();
   const [adding, setAdding] = useState(false);
   const [withSteps, setWithSteps] = useState(false);
@@ -41,17 +43,19 @@ export function ProductionBoard({ items }: { items: ProductionItemRow[] }) {
                 initial={it.amount}
                 prefix={it.yieldCount ? undefined : "×"}
                 suffix={it.yieldLabel ?? undefined}
-                onSave={(n) => run(() => setProductionAmount(it.id, n))}
+                onSave={modifiable ? (n) => run(() => setProductionAmount(it.id, n)) : undefined}
               />
-              <button type="button" className="fl-btn fl-btn-ghost fl-btn-icon" aria-label={`Retirer ${it.name}`} title="Retirer de la fiche" onClick={() => run(() => removeProductionItem(it.id))}>
-                <X size={16} />
-              </button>
+              {modifiable && (
+                <button type="button" className="fl-btn fl-btn-ghost fl-btn-icon" aria-label={`Retirer ${it.name}`} title="Retirer de la fiche" onClick={() => run(() => removeProductionItem(it.id))}>
+                  <X size={16} />
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
       <div className="prod-actions">
-        <button type="button" className="fl-btn fl-btn-secondary" onClick={() => setAdding(true)}>
+        <button type="button" className="fl-btn fl-btn-secondary" data-needs="production.edit" onClick={() => setAdding(true)}>
           <Plus size={15} /> Ajouter une recette
         </button>
         {items.length > 0 && (
@@ -59,6 +63,7 @@ export function ProductionBoard({ items }: { items: ProductionItemRow[] }) {
             <button
               type="button"
               className="fl-btn fl-btn-ghost"
+              data-needs="production.edit"
               onClick={async () => {
                 if (await demander("Vider la fiche de production ? Les recettes ne sont pas touchées.")) run(() => clearProduction());
               }}
@@ -79,15 +84,24 @@ export function ProductionBoard({ items }: { items: ProductionItemRow[] }) {
   );
 }
 
-/** Champ de quantité enregistré quand on le quitte (ou Entrée). */
-function AmountInput({ initial, prefix, suffix, onSave }: { initial: number; prefix?: string; suffix?: string; onSave: (n: number) => void }) {
+/** Champ de quantité enregistré quand on le quitte (ou Entrée) ; simple texte sans `onSave`. */
+function AmountInput({ initial, prefix, suffix, onSave }: { initial: number; prefix?: string; suffix?: string; onSave?: (n: number) => void }) {
   const [v, setV] = useState(show(initial));
   useEffect(() => setV(show(initial)), [initial]);
   const commit = () => {
     const n = parse(v);
-    if (Number.isFinite(n) && n > 0 && n !== initial) onSave(n);
+    if (Number.isFinite(n) && n > 0 && n !== initial) onSave?.(n);
     else setV(show(initial));
   };
+  if (!onSave) {
+    return (
+      <span className="prod-amount">
+        {prefix && <span>{prefix}</span>}
+        <span className="num">{show(initial)}</span>
+        {suffix && <span>{suffix}</span>}
+      </span>
+    );
+  }
   return (
     <span className="prod-amount">
       {prefix && <span>{prefix}</span>}

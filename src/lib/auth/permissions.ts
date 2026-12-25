@@ -102,6 +102,22 @@ export type Access = "read" | Permission;
 
 export const ALL_PERMISSIONS: Permission[] = PERMISSIONS.map((p) => p.key);
 
+/**
+ * Fermées quand le site est en lecture seule (essai fini, voir src/lib/droits.ts). Restent : tout ce
+ * qui se lit, les PDF, et retirer un accès (comptes, Claude). L'export a sa propre règle (roleCan).
+ */
+export const PERMISSIONS_ECRITURE: readonly Permission[] = [
+  "recipes.edit",
+  "recipes.delete",
+  "costs.edit",
+  "cookbooks.edit",
+  "shopping.edit",
+  "production.edit",
+  "organize.edit",
+  "import.run",
+  "site.update",
+];
+
 export function isPermission(v: unknown): v is Permission {
   return typeof v === "string" && (ALL_PERMISSIONS as string[]).includes(v);
 }

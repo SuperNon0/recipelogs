@@ -11,16 +11,32 @@ import { MODULE_CLES, lireLimites, modulesEffectifs, modulesHorsOffre, type Limi
  *
  * Gardée une minute en mémoire, et la dernière reçue reste dans la base (table settings, clé
  * « droits ») : si la plateforme ne répond plus, même après un redémarrage, le site continue
- * avec les mêmes modules. Hors de la plateforme (site perso, démo) : tout est allumé.
+ * avec les mêmes modules. La fiche dit aussi le nom de la formule, la fin de l'essai et si le
+ * site est en lecture seule. Hors de la plateforme (site perso, démo) : tout est allumé.
  */
-type Fiche = { compris?: string[]; connus?: string[]; coupes?: string[]; limites: Limites };
-export type Droits = { off: ReadonlySet<ModuleCle>; limites: Limites; cleMcp: boolean };
+type Fiche = { compris?: string[]; connus?: string[]; coupes?: string[]; limites: Limites } & Partial<Formule>;
+type Formule = {
+  /** Nom de la formule, réglé dans le panel. */
+  offre: string | null;
+  /** Options payées en plus de la formule : « Claude », « 2 × 50 lectures IA de plus ». */
+  options: { nom: string; nb: number }[];
+  /** Dernier jour de l'essai (AAAA-MM-JJ). */
+  essaiFin: string | null;
+  /** Site en lecture seule : essai fini, ou réglé à la main dans le panel. */
+  lecture: "essai" | "manuel" | null;
+  /** Pack de départ choisi à la création (src/lib/depart.ts). */
+  depart: "rangement" | "exemples" | null;
+};
+export type Droits = { off: ReadonlySet<ModuleCle>; limites: Limites; cleMcp: boolean } & Formule;
 
 const CLE = "droits";
 const UNE_MINUTE = 60_000;
+/** Ce que cette version sait faire, annoncé à la plateforme : sans « lecture », un essai fini est mis en pause. */
+const SAIT = "lecture";
+const SANS_FORMULE: Formule = { offre: null, options: [], essaiFin: null, lecture: null, depart: null };
 
 /** Hors de la plateforme (ou première demande sans réponse) : tout est allumé, sauf Claude s'il est coupé dans le .env. */
-const tout = (): Droits => ({ off: new Set<ModuleCle>(process.env.RECIPELOG_MCP === "0" ? ["mcp"] : []), limites: {}, cleMcp: process.env.RECIPELOG_MCP_CLE !== "0" });
+const tout = (): Droits => ({ off: new Set<ModuleCle>(process.env.RECIPELOG_MCP === "0" ? ["mcp"] : []), limites: {}, cleMcp: process.env.RECIPELOG_MCP_CLE !== "0", ...SANS_FORMULE });
 let cache: { droits: Droits; jusqua: number } | null = null;
 let enCours: Promise<Droits> | null = null;
 
@@ -35,11 +51,24 @@ const textes = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => 
 /** Ce que dit une fiche (réponse de la passerelle, ou celle gardée dans la base). null = illisible. */
 export function lireFiche(v: unknown): Fiche | null {
   if (!v || typeof v !== "object") return null;
-  const j = v as { compris?: unknown; connus?: unknown; coupes?: unknown; limites?: unknown };
+  const j = v as Record<string, unknown>;
   const compris = textes(j.compris);
   const coupes = textes(j.coupes);
   if (!compris && !coupes) return null;
-  return { ...(compris ? { compris, connus: textes(j.connus) ?? [...MODULE_CLES] } : { coupes }), limites: lireLimites(j.limites) };
+  return { ...(compris ? { compris, connus: textes(j.connus) ?? [...MODULE_CLES] } : { coupes }), limites: lireLimites(j.limites), ...lireFormule(j) };
+}
+
+function lireFormule(j: Record<string, unknown>): Formule {
+  const parmi = <T extends string>(v: unknown, ...liste: T[]) => liste.find((x) => x === v) ?? null;
+  return {
+    offre: typeof j.offre === "string" && j.offre.trim() ? j.offre.trim() : null,
+    options: (Array.isArray(j.options) ? j.options : [])
+      .filter((o): o is { nom: string; nb?: unknown } => typeof o?.nom === "string" && !!o.nom.trim())
+      .map((o) => ({ nom: o.nom.trim(), nb: Number.isInteger(o.nb) && (o.nb as number) > 0 ? (o.nb as number) : 1 })),
+    essaiFin: typeof j.essaiFin === "string" && /^\d{4}-\d{2}-\d{2}$/.test(j.essaiFin) ? j.essaiFin : null,
+    lecture: parmi(j.lecture, "essai", "manuel"),
+    depart: parmi(j.depart, "rangement", "exemples"),
+  };
 }
 
 /**
@@ -58,8 +87,9 @@ async function anciensReglages(coupes: string[]): Promise<string[]> {
 }
 
 async function versDroits(f: Fiche): Promise<Droits> {
-  if (f.compris) return { off: modulesHorsOffre(f.compris, f.connus), limites: f.limites, cleMcp: f.limites.mcpCle === true };
-  return { off: modulesEffectifs(await anciensReglages(f.coupes ?? [])), limites: f.limites, cleMcp: process.env.RECIPELOG_MCP_CLE !== "0" };
+  const formule: Formule = { offre: f.offre ?? null, options: f.options ?? [], essaiFin: f.essaiFin ?? null, lecture: f.lecture ?? null, depart: f.depart ?? null };
+  if (f.compris) return { off: modulesHorsOffre(f.compris, f.connus), limites: f.limites, cleMcp: f.limites.mcpCle === true, ...formule };
+  return { off: modulesEffectifs(await anciensReglages(f.coupes ?? [])), limites: f.limites, cleMcp: process.env.RECIPELOG_MCP_CLE !== "0", ...formule };
 }
 
 let derniere = "";
@@ -83,6 +113,7 @@ async function demander(url: string, cle: string): Promise<{ droits: Droits; dur
         Accept: "application/json",
         "x-recipelog-modules": MODULE_CLES.join(","),
         "x-recipelog-version": fullVersion(),
+        "x-recipelog-sait": SAIT,
       },
       cache: "no-store",
       signal: AbortSignal.timeout(3000),
@@ -122,6 +153,11 @@ export async function modulesCoupes(): Promise<ReadonlySet<ModuleCle>> {
 
 export async function limites(): Promise<Limites> {
   return (await droits()).limites;
+}
+
+/** Site en lecture seule (essai fini, ou réglé dans le panel) : tout se lit et s'exporte, rien ne se modifie. */
+export async function lectureSeule(): Promise<boolean> {
+  return (await droits()).lecture !== null;
 }
 
 export async function moduleActif(m: ModuleCle): Promise<boolean> {

@@ -15,6 +15,10 @@ const fiches: readonly (Fiche & { cle: ModuleCle })[] = FICHES;
 export const MODULE_CLES: readonly ModuleCle[] = fiches.map((f) => f.cle);
 const estCle = (v: unknown): v is ModuleCle => (MODULE_CLES as readonly unknown[]).includes(v);
 
+/** Tout ce qu'on sait d'un module (nom, phrase, groupe…). */
+export const ficheDe = (m: ModuleCle): Fiche => fiches.find((f) => f.cle === m)!;
+export const estModule = estCle;
+
 /** Modules éteints, ceux dont il manque un besoin compris (Fournisseurs éteint éteint Factures…). */
 export function modulesEffectifs(eteints: Iterable<string>): Set<ModuleCle> {
   const off = new Set<ModuleCle>();
@@ -58,6 +62,16 @@ export function besoinCoupe(besoins: readonly Besoin[], off: ReadonlySet<ModuleC
   return besoins.some((b) => (typeof b === "string" ? off.has(b) : b.every((m) => off.has(m))));
 }
 
+/** Le module éteint qui ferme ces besoins (null : rien n'est fermé). C'est lui que la page « Mon offre » explique. */
+export function moduleEteint(besoins: readonly Besoin[], off: ReadonlySet<ModuleCle>): ModuleCle | null {
+  const b = besoins.find((x) => besoinCoupe([x], off));
+  return !b ? null : typeof b === "string" ? b : b[0];
+}
+
+/** La page qui explique au client qu'une partie n'est pas dans son offre, au lieu de le renvoyer sans rien dire. */
+export const PAGE_OFFRE = "/settings/offre";
+export const pageExplication = (m: ModuleCle) => `${PAGE_OFFRE}?module=${m}`;
+
 /** La lecture d'un document sert aux factures et aux mercuriales : l'un des deux modules suffit. */
 export const DOCUMENTS: Besoin = ["factures", "mercuriales"];
 
@@ -71,6 +85,9 @@ function ranger(liste: (f: Fiche) => readonly string[] | undefined): Map<string,
 }
 
 const PERMISSIONS = ranger((f) => f.permissions);
+
+/** Le ou les modules sans lesquels une permission n'a plus de sens. */
+export const besoinsDeLaPermission = (p: string): Besoin[] => (PERMISSIONS.has(p) ? [PERMISSIONS.get(p)!] : []);
 
 /** Permissions retirées à tout le monde quand un module est éteint (boutons marqués data-needs, can()). */
 export function permissionsCoupees(off: ReadonlySet<ModuleCle>): Permission[] {

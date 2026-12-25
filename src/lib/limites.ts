@@ -11,7 +11,7 @@ import { limites } from "@/lib/droits";
  */
 export class LimiteAtteinte extends Error {}
 
-const FIN = " Demande à RecipeLog d'agrandir ton offre si tu as besoin de plus.";
+const FIN = " Tu peux en demander plus dans Réglages → Mon offre.";
 
 /** Refuse si ajouter `ajout` recettes dépasse la limite de l'offre. */
 export async function verifierRecettes(ajout = 1): Promise<void> {

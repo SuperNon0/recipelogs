@@ -20,7 +20,7 @@ export type FicheLimite = {
   type: "nombre" | "case";
   unite?: string;
   max?: number;
-  /** Vide = le nombre par défaut réglé dans le panel (et non « pas de limite »), 0 = rien du tout. */
+  /** Absente = le nombre par défaut réglé dans le panel (et non « pas de limite »), 0 = rien du tout. */
   defaut?: true;
   aide: string;
 };
@@ -29,6 +29,8 @@ export type Fiche = {
   cle: string;
   nom: string;
   groupe: string;
+  /** Ce que c'est, dit au client dans sa page « Mon offre ». */
+  phrase: string;
   /** Texte du « ? » dans le panel. */
   aide: string;
   /** Modules nécessaires : si l'un d'eux est éteint, celui-ci l'est aussi. */
@@ -54,6 +56,7 @@ export const FICHES = [
     cle: "recettes",
     nom: "Recettes",
     groupe: "Recettes",
+    phrase: "Tes recettes, sous-recettes, dossiers et ingrédients, avec les allergènes et le PDF.",
     aide: "Les recettes, sous-recettes, dossiers, catégories, ingrédients, favoris, allergènes et le PDF d'une recette. Éteint : tout ce qui part des recettes s'éteint aussi (cahiers, courses, production, coût de revient…). Rien n'est effacé, et le responsable peut toujours exporter ses recettes.",
     avant: "*",
     pages: ["/recipes", "/favorites", "/settings/folders", "/settings/categories", "/settings/ingredients", "/api/recipes", "/api/ingredient-bases"],
@@ -89,13 +92,14 @@ export const FICHES = [
       "categoriser_recettes",
     ],
     limites: [
-      { cle: "recettes", type: "nombre", nom: "Recettes au plus", unite: "recettes", max: 1_000_000, aide: "Nombre de recettes (variantes et sous-recettes comprises). Atteint : il ne peut plus en créer, mais garde et modifie les siennes. Vide = pas de limite." },
+      { cle: "recettes", type: "nombre", nom: "Recettes au plus", unite: "recettes", max: 1_000_000, aide: "Nombre de recettes (variantes et sous-recettes comprises). Atteint : il ne peut plus en créer, mais garde et modifie les siennes." },
     ],
   },
   {
     cle: "variantes",
     nom: "Variantes et comparaison",
     groupe: "Recettes",
+    phrase: "Plusieurs versions d'une même recette, et deux recettes comparées côte à côte.",
     aide: "Plusieurs versions d'une même recette, rangées sous elle, et la comparaison de deux recettes côte à côte. Éteint : les variantes déjà faites restent, comme des recettes ordinaires.",
     avant: "recettes",
     besoins: ["recettes"],
@@ -106,6 +110,7 @@ export const FICHES = [
     cle: "labo",
     nom: "Mode labo",
     groupe: "Recettes",
+    phrase: "La recette en grand sur le plan de travail, avec les pesées à cocher et les minuteurs.",
     aide: "La recette en grand sur la table de travail : écran qui reste allumé, pesées à cocher et minuteurs. Éteint : le bouton « Mode labo » disparaît de la recette.",
     avant: "recettes",
     besoins: ["recettes"],
@@ -114,6 +119,7 @@ export const FICHES = [
     cle: "historique",
     nom: "Historique",
     groupe: "Recettes",
+    phrase: "Les dernières recettes que tu as ouvertes.",
     aide: "Les dernières recettes ouvertes, pour retrouver celle dont on a oublié le nom. Éteint : l'accueil montre les dernières recettes modifiées à la place.",
     avant: "recettes",
     besoins: ["recettes"],
@@ -123,35 +129,38 @@ export const FICHES = [
     cle: "imports",
     nom: "Imports",
     groupe: "Recettes",
+    phrase: "Des recettes venues de Recipe Keeper, d'un fichier, d'une vidéo ou d'une page web.",
     aide: "Faire entrer des recettes venues d'ailleurs : Recipe Keeper, fichier JSON, vidéos et pages web lues par Claude. L'export n'est pas une option : le responsable peut toujours sortir ses recettes.",
     besoins: ["recettes"],
     pages: ["/settings/import-recipekeeper", "/settings/import-json", "/settings/import-video"],
     permissions: ["import.run"],
     outils: ["importer_recettes_json", "lire_video"],
     limites: [
-      { cle: "videosMois", type: "nombre", nom: "Liens lus par mois", unite: "liens", max: 100_000, aide: "Nombre de vidéos et de pages de recette que Claude peut lire par mois pour ce client. Vide = pas de limite." },
+      { cle: "videosMois", type: "nombre", nom: "Liens lus par mois", unite: "liens", max: 100_000, aide: "Nombre de vidéos et de pages de recette que Claude peut lire par mois pour ce client." },
     ],
   },
   {
     cle: "cahiers",
     nom: "Cahiers de recettes",
     groupe: "Organisation",
+    phrase: "Plusieurs recettes réunies dans un beau PDF à imprimer.",
     aide: "Plusieurs recettes rassemblées dans un beau PDF à imprimer.",
     besoins: ["recettes"],
     pages: ["/cookbooks", "/api/cookbooks"],
     permissions: ["cookbooks.edit"],
     outils: ["lister_cahiers", "voir_cahier", "creer_cahier", "ajouter_recettes_cahier", "ajouter_chapitre_cahier", "retirer_recette_cahier", "supprimer_cahier"],
-    limites: [{ cle: "cahiers", type: "nombre", nom: "Cahiers au plus", unite: "cahiers", max: 100_000, aide: "Nombre de cahiers de recettes. Vide = pas de limite." }],
+    limites: [{ cle: "cahiers", type: "nombre", nom: "Cahiers au plus", unite: "cahiers", max: 100_000, aide: "Nombre de cahiers de recettes." }],
   },
   {
     cle: "themes",
     nom: "Thèmes PDF personnalisés",
     groupe: "Organisation",
+    phrase: "Tes couleurs, tes polices et ta mise en page pour les PDF.",
     aide: "Créer ses propres thèmes (couleurs, polices, mise en page) pour les PDF. Éteint : la page Thèmes PDF disparaît, les PDF gardent les thèmes déjà faits.",
     besoins: ["recettes"],
     pages: ["/settings/themes", "/api/pdf-preview"],
     limites: [
-      { cle: "themes", type: "nombre", nom: "Thèmes au plus", unite: "thèmes", max: 1000, aide: "Nombre de thèmes PDF qu'il peut créer, en plus du thème de base. Vide = pas de limite." },
+      { cle: "themes", type: "nombre", nom: "Thèmes au plus", unite: "thèmes", max: 1000, aide: "Nombre de thèmes PDF qu'il peut créer, en plus du thème de base." },
       { cle: "marquePdf", type: "case", nom: "« Fait avec RecipeLog » en bas des PDF", aide: "Ajoute une petite ligne « Fait avec RecipeLog » en bas de chaque page des PDF. Utile pour un essai ou une petite formule." },
     ],
   },
@@ -159,6 +168,7 @@ export const FICHES = [
     cle: "courses",
     nom: "Listes de courses",
     groupe: "Organisation",
+    phrase: "Les courses calculées à partir de tes recettes et de tes cahiers.",
     aide: "Les listes de courses faites à partir des recettes et des cahiers.",
     besoins: ["recettes"],
     pages: ["/shopping"],
@@ -179,6 +189,7 @@ export const FICHES = [
     cle: "production",
     nom: "Production",
     groupe: "Organisation",
+    phrase: "Ce qu'il y a à produire, les quantités et la fiche à imprimer.",
     aide: "La page Production : ce qu'il y a à faire, les quantités et la fiche de production à imprimer.",
     besoins: ["recettes"],
     pages: ["/production", "/recipes/*/production"],
@@ -189,6 +200,7 @@ export const FICHES = [
     cle: "cout",
     nom: "Coût de revient",
     groupe: "Prix et marges",
+    phrase: "Ce que coûte chaque recette, et le prix de vente conseillé.",
     aide: "Le prix d'achat des ingrédients, le coût de chaque recette et le prix de vente conseillé. Avec Fournisseurs, les prix suivent les factures ; sans, le client les tape à la main.",
     avant: "fournisseurs",
     besoins: ["recettes"],
@@ -199,6 +211,7 @@ export const FICHES = [
     cle: "ventes",
     nom: "Produits vendus et marges",
     groupe: "Prix et marges",
+    phrase: "Le prix de vente, la TVA et la marge de chaque produit.",
     aide: "Le prix de vente, la TVA et la marge de chaque recette, et la page Produits vendus.",
     besoins: ["cout"],
     pages: ["/produits-vendus"],
@@ -208,6 +221,7 @@ export const FICHES = [
     cle: "fournisseurs",
     nom: "Fournisseurs",
     groupe: "Achats",
+    phrase: "Tes fournisseurs, leurs produits et l'historique des prix.",
     aide: "Les fournisseurs, leurs produits et l'historique des prix. Éteint : Factures, Mercuriales et Commandes s'éteignent aussi, et les prix des ingrédients se tapent à la main.",
     pages: ["/fournisseurs"],
     permissions: ["costs.view", "costs.edit"],
@@ -234,6 +248,7 @@ export const FICHES = [
     cle: "factures",
     nom: "Factures",
     groupe: "Achats",
+    phrase: "Les factures en photo, en PDF ou à la main, et les prix payés suivis tout seuls.",
     aide: "Enregistrer les factures (photo, PDF ou à la main) et suivre les prix payés.",
     besoins: ["fournisseurs"],
     pages: ["/factures", "/api/factures", "/api/factures/a-traiter", "/settings/ia"],
@@ -257,16 +272,18 @@ export const FICHES = [
     cle: "mercuriales",
     nom: "Mercuriales",
     groupe: "Achats",
+    phrase: "Les listes de prix de tes fournisseurs, lues et rangées.",
     aide: "Importer les mercuriales (listes de prix) des fournisseurs.",
     besoins: ["fournisseurs"],
     pages: ["/api/factures/a-traiter", "/settings/ia"],
     outils: ["enregistrer_mercuriale", "lister_factures_a_traiter", "voir_facture_a_traiter", "supprimer_facture_a_traiter"],
-    limites: [{ cle: "mercurialePages", type: "nombre", nom: "Pages par mercuriale", unite: "pages", max: 50, aide: "Nombre de photos (pages) d'une mercuriale scannée. Vide = 20 ; 50 au plus." }],
+    limites: [{ cle: "mercurialePages", type: "nombre", nom: "Pages par mercuriale", unite: "pages", max: 50, aide: "Nombre de photos (pages) d'une mercuriale scannée. 50 au plus." }],
   },
   {
     cle: "commandes",
     nom: "Commandes fournisseurs",
     groupe: "Achats",
+    phrase: "Une commande en quelques touches, l'historique et les rappels du jour.",
     aide: "Préparer un bon de commande, avec l'historique et les rappels « À commander aujourd'hui ».",
     besoins: ["fournisseurs"],
     pages: ["/fournisseurs/commandes", "/fournisseurs/*/commande", "/api/commandes"],
@@ -276,23 +293,26 @@ export const FICHES = [
     cle: "utilisateurs",
     nom: "Équipe",
     groupe: "En plus",
+    phrase: "Un compte pour chaque personne de ton équipe.",
     aide: "Plusieurs comptes : le responsable invite son équipe. Éteint : seul le responsable se connecte (les comptes déjà là restent, mais ne peuvent plus être gérés).",
     pages: ["/settings/comptes"],
     permissions: ["accounts.manage"],
-    limites: [{ cle: "comptes", type: "nombre", nom: "Comptes au plus", unite: "comptes", max: 10_000, aide: "Combien de personnes peuvent se connecter, le responsable compris. Baisser ce nombre ne retire personne : il ne pourra juste plus inviter. Vide = pas de limite." }],
+    limites: [{ cle: "comptes", type: "nombre", nom: "Comptes au plus", unite: "comptes", max: 10_000, aide: "Combien de personnes peuvent se connecter, le responsable compris. Baisser ce nombre ne retire personne : il ne pourra juste plus inviter." }],
   },
   {
     cle: "roles",
     nom: "Rôles personnalisés",
     groupe: "En plus",
+    phrase: "Tes propres rôles (Apprenti, Chef…), et ce que chacun peut voir et faire.",
     aide: "Créer ses propres rôles (Apprenti, Chef…) en cochant ce que chacun peut faire et voir. Éteint : il ne reste qu'Administrateur et Membre.",
     besoins: ["utilisateurs"],
-    limites: [{ cle: "roles", type: "nombre", nom: "Rôles au plus", unite: "rôles", max: 1000, aide: "Nombre de rôles qu'il peut créer, en plus d'Administrateur. Vide = pas de limite." }],
+    limites: [{ cle: "roles", type: "nombre", nom: "Rôles au plus", unite: "rôles", max: 1000, aide: "Nombre de rôles qu'il peut créer, en plus d'Administrateur." }],
   },
   {
     cle: "ia",
     nom: "Lecture par IA",
     groupe: "En plus",
+    phrase: "Tes factures et tes mercuriales lues toutes seules par l'IA de RecipeLog.",
     aide: "Les factures et les mercuriales sont lues toutes seules par l'IA de la plateforme. Chaque lecture te coûte un peu. Éteint : il les remplit à la main, ou avec Claude s'il l'a.",
     unSuffit: ["factures", "mercuriales"],
     limites: [{ cle: "lectures", type: "nombre", nom: "Lectures par mois", unite: "lectures", max: 100_000, defaut: true, aide: "Factures et mercuriales lues par l'IA de la plateforme chaque mois." }],
@@ -301,6 +321,7 @@ export const FICHES = [
     cle: "mcp",
     nom: "Claude",
     groupe: "En plus",
+    phrase: "Claude branché sur ton RecipeLog, avec ton propre abonnement Claude.",
     aide: "Le client branche Claude sur son RecipeLog avec son propre abonnement. Claude ne voit que les modules allumés.",
     pages: ["/settings/mcp", "/api/mcp"],
     permissions: ["mcp.manage"],
@@ -310,7 +331,7 @@ export const FICHES = [
 
 /** Limites du site entier, qui ne dépendent d'aucun module. */
 export const LIMITES_SITE = [
-  { cle: "fichiersMo", type: "nombre", nom: "Place pour les fichiers", unite: "Mo", max: 10_000_000, aide: "Place pour les factures, mercuriales et photos (1 024 Mo = 1 Go). Pleine : il ne peut plus en envoyer, sans rien perdre. Vide = pas de limite." },
+  { cle: "fichiersMo", type: "nombre", nom: "Place pour les fichiers", unite: "Mo", max: 10_000_000, aide: "Place pour les factures, mercuriales et photos (1 024 Mo = 1 Go). Pleine : il ne peut plus en envoyer, sans rien perdre." },
 ] as const satisfies readonly FicheLimite[];
 
 /** Ordre des groupes dans le panel. */

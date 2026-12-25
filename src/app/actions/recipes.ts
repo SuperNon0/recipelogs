@@ -23,6 +23,7 @@ import { verifierRecettes } from "@/lib/limites";
 import { hasCycle } from "@/lib/subRecipes";
 import { matchPivotIngredient } from "@/lib/pivotIdentity";
 import { deletionImpactText, linkedEntriesWhere, recipeDeletionImpact } from "@/lib/recipeDeletion";
+import { effacerIngredientsDuPack, exemplesEffacables, garderExemples, recettesExemple } from "@/lib/depart";
 
 /**
  * Vrai si le contenu des étapes est exploitable (pas vide après strip HTML).
@@ -441,14 +442,39 @@ export async function deleteRecipes(
   }
   const error = await prepareDeletion(cleanIds);
   if (error) return { ok: false, error };
-  const [, { count }] = await prisma.$transaction([
+  const [, , { count }] = await prisma.$transaction([
     prisma.cookbookRecipe.deleteMany({ where: linkedEntriesWhere(cleanIds) }),
+    // Une recette et sa sous-recette effacées ensemble : la base refuse tant qu'elles sont reliées.
+    prisma.subRecipe.deleteMany({ where: { parentId: { in: cleanIds } } }),
     prisma.recipe.deleteMany({ where: { id: { in: cleanIds } } }),
   ]);
   revalidatePath("/");
   revalidatePath("/recipes");
   revalidatePath("/favorites");
   return { ok: true, count };
+}
+
+/** Accueil, « Effacer les exemples » : les recettes du pack de départ, sauf celles dont une autre recette se sert. */
+export async function deleteExamples(): Promise<{ ok: true; count: number; kept: string[] } | { ok: false; error: string }> {
+  await requireAccess("recipes.delete", "recettes");
+  const { effacer, gardees } = await exemplesEffacables();
+  if (effacer.length) {
+    const r = await deleteRecipes(effacer.map((e) => e.id));
+    if (!r.ok) return r;
+    await effacerIngredientsDuPack();
+  }
+  // Celles qui restent servent vraiment : ce ne sont plus des exemples.
+  await garderExemples(gardees.map((g) => g.id));
+  revalidatePath("/");
+  return { ok: true, count: effacer.length, kept: gardees.map((g) => g.name) };
+}
+
+/** Accueil, « Les garder » : les recettes d'exemple deviennent des recettes comme les autres. */
+export async function keepExamples(): Promise<void> {
+  await requireAccess("recipes.edit", "recettes");
+  await garderExemples((await recettesExemple()).map((r) => r.id));
+  revalidatePath("/");
+  revalidatePath("/recipes");
 }
 
 /**

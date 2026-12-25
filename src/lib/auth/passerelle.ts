@@ -41,6 +41,8 @@ export function passerelleMessage(code: string, max?: number | null, fallback?: 
       return "Le site n'est pas reconnu par la plateforme (clé de la passerelle refusée). Préviens RecipeLog.";
     case "authentik_indisponible":
       return "Le service de connexion ne répond pas pour l'instant. Réessaie dans quelques minutes.";
+    case "lecture_seule":
+      return "Ton RecipeLog est en lecture seule : tu ne peux inviter personne pour l'instant. Réglages → Mon offre t'explique pourquoi.";
     case "introuvable":
       return "Cette personne ne fait pas partie de l'équipe.";
     case "injoignable":
@@ -156,7 +158,7 @@ export async function renvoyerInvitation(
 
 // ------------------------------------------------------------ support (« Signaler un problème »)
 
-export type TypeDemande = "bug" | "question" | "idee";
+export type TypeDemande = "bug" | "question" | "idee" | "formule";
 export type MessageDemande = { de: "client" | "support"; qui: string; texte: string; date: string };
 export type Demande = {
   id: string;
@@ -186,7 +188,7 @@ function toDemande(v: unknown): Demande | null {
     id: d.id,
     date: typeof d.date === "string" ? d.date : "",
     maj: typeof d.maj === "string" ? d.maj : "",
-    type: d.type === "bug" || d.type === "idee" ? d.type : "question",
+    type: d.type === "bug" || d.type === "idee" || d.type === "formule" ? d.type : "question",
     email: typeof d.email === "string" ? d.email : "",
     statut: d.statut === "repondu" || d.statut === "ferme" ? d.statut : "ouvert",
     luClient: d.luClient !== false,

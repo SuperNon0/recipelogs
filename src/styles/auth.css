@@ -362,6 +362,17 @@ body[data-no~="mcp.manage"] [data-needs~="mcp.manage"] {
   font-weight: 600;
 }
 
+/* Lecture seule : dans la colonne de la page, sur deux lignes au plus au téléphone. */
+.lecture-banner {
+  flex-wrap: nowrap;
+}
+@media (max-width: 760px) {
+  .lecture-banner {
+    justify-content: flex-start;
+    text-align: left;
+  }
+}
+
 /* Bandeaux de la plateforme (maintenance prévue, informations de l'équipe RecipeLog) */
 .pf-banner {
   display: flex;

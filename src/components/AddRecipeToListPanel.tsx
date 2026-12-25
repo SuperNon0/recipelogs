@@ -8,6 +8,7 @@ import { ContextArea, MoreButton, type MenuSpec } from "@/components/ui/Menu";
 import { Help } from "@/components/ui/Help";
 import { ModalOverlay } from "@/components/ModalOverlay";
 import { formatCoef } from "@/lib/format";
+import { useCan } from "@/components/auth/Permissions";
 
 type LinkedRecipe = { recipeId: number; name: string; coefficient: number };
 type AvailableRecipe = { id: number; name: string };
@@ -42,6 +43,7 @@ export function AddRecipeToListPanel({
   availableRecipes: AvailableRecipe[];
 }) {
   const [pending, startTransition] = useTransition();
+  const modifiable = useCan()("shopping.edit");
   const [dialog, setDialog] = useState<{ edit?: LinkedRecipe } | null>(null);
 
   function handleRemove(recipeId: number) {
@@ -60,7 +62,7 @@ export function AddRecipeToListPanel({
 
       {linkedRecipes.length === 0 ? (
         <p className="sh-muted">
-          Aucune recette. Ajoutes-en une : ses ingrédients s&apos;ajoutent à la liste.
+          Aucune recette.{modifiable && " Ajoutes-en une : ses ingrédients s'ajoutent à la liste."}
         </p>
       ) : (
         <div className="sh-rlist">
@@ -70,12 +72,13 @@ export function AddRecipeToListPanel({
               icon: BookOpen,
               items: [
                 { label: "Ouvrir la recette", icon: ExternalLink, href: `/recipes/${r.recipeId}` },
-                { label: "Changer le coefficient…", icon: Scale, onSelect: () => setDialog({ edit: r }) },
+                { label: "Changer le coefficient…", icon: Scale, needs: "shopping.edit", onSelect: () => setDialog({ edit: r }) },
                 { separator: true },
                 {
                   label: "Retirer de la liste",
                   icon: Trash2,
                   danger: true,
+                  needs: "shopping.edit",
                   onSelect: () => handleRemove(r.recipeId),
                 },
               ],
@@ -88,8 +91,9 @@ export function AddRecipeToListPanel({
                 <button
                   type="button"
                   className="fl-tag num sh-coef"
+                  disabled={!modifiable}
                   onClick={() => setDialog({ edit: r })}
-                  aria-label={`Coefficient ${formatCoef(r.coefficient)}, modifier`}
+                  aria-label={`Coefficient ${formatCoef(r.coefficient)}${modifiable ? ", modifier" : ""}`}
                 >
                   {formatCoef(r.coefficient)}
                 </button>
@@ -105,6 +109,7 @@ export function AddRecipeToListPanel({
           type="button"
           className="fl-btn fl-btn-secondary"
           style={{ width: "100%", marginTop: 12 }}
+          data-needs="shopping.edit"
           onClick={() => setDialog({})}
         >
           <Plus size={16} /> Ajouter une recette

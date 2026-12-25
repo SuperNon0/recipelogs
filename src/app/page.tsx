@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Compass } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { CASES, RACCOURCIS } from "@/components/accueil/cases";
+import { preparerDepart } from "@/lib/depart";
 import { modulesCoupes } from "@/lib/droits";
 import { besoinCoupe } from "@/lib/modules";
 import { requirePage } from "@/lib/auth/guard";
@@ -17,7 +18,7 @@ const ANCIENS = ["folder", "category", "tag", "q", "variantes"];
 /**
  * Accueil : ce qu'il y a à commander, à traiter, à produire, et les dernières recettes. Chaque
  * module y ajoute sa case (src/components/accueil/cases.tsx), donc la page marche quelle que soit
- * la formule. C'est aussi là que renvoie la page d'un module éteint.
+ * la formule.
  */
 export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const viewer = await requirePage("read");
@@ -25,6 +26,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const garde = ANCIENS.filter((k) => typeof sp[k] === "string");
   if (garde.length) redirect(`/recipes?${new URLSearchParams(garde.map((k) => [k, sp[k] as string]))}`);
 
+  await preparerDepart();
   const off = await modulesCoupes();
   const ouverte = (c: { module: Parameters<typeof besoinCoupe>[0][number]; droit?: Parameters<typeof viewerCan>[1] }) => !besoinCoupe([c.module], off) && viewerCan(viewer, c.droit ?? "read");
   const raccourcis = RACCOURCIS.filter(ouverte);

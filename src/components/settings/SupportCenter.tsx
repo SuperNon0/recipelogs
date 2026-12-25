@@ -7,7 +7,7 @@ import { Help } from "@/components/ui/Help";
 import { envoyerDemande, repondreDemande, voirDemande } from "@/app/actions/support";
 import type { Demande } from "@/lib/auth/passerelle";
 
-const TYPES: Record<string, string> = { bug: "Problème", question: "Question", idee: "Idée" };
+const TYPES: Record<string, string> = { bug: "Problème", question: "Question", idee: "Idée", formule: "Mon offre" };
 const STATUTS: Record<string, string> = { ouvert: "Envoyée", repondu: "Réponse reçue", ferme: "Réglée" };
 
 const quand = (iso: string) =>

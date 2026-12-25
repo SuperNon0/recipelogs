@@ -53,7 +53,7 @@ export function useCookbookMenu(cb: { id: number; name: string; recipeCount: num
         pdf,
         ...courses,
         { separator: true },
-        { label: "Supprimer le cahier…", icon: Trash2, danger: true, onSelect: remove },
+        { label: "Supprimer le cahier…", icon: Trash2, danger: true, needs: "cookbooks.edit", onSelect: remove },
       ],
     };
   }, [cb.id, cb.name, cb.recipeCount, cb.open, avecCourses, download, remove]);

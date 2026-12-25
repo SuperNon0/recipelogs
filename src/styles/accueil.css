@@ -59,3 +59,26 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Recettes d'exemple d'un site tout neuf */
+.exemples {
+  flex-flow: row wrap;
+  align-items: center;
+}
+
+.exemples-tete {
+  flex: 1 1 260px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.exemples-tete svg:first-child {
+  flex: none;
+  color: var(--accent);
+}
+
+.exemples-tete b {
+  font-weight: 500;
+}
