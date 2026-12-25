@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { changerFiche, comptesPour } from "./modules.mjs";
 
 const URL_INTERNE = (process.env.AUTHENTIK_URL || "http://recipelog-authentik:9000").replace(/\/$/, "");
 const URL_PUBLIQUE = (process.env.AUTHENTIK_PUBLIC || "https://auth.recipelog.cc").replace(/\/$/, "");
@@ -285,7 +286,9 @@ export async function equipe(nom) {
     .filter((u) => !estSuperAdmin(u))
     .map(versMembre)
     .sort((a, b) => a.email.localeCompare(b.email));
-  const max = g.attributes?.max_utilisateurs;
+  // Le plafond est dans sa fiche de droits ; celui noté dans Authentik ne sert que sans fiche.
+  const fiche = await comptesPour(nom);
+  const max = fiche ? fiche.max : g.attributes?.max_utilisateurs;
   return { instance: nom, max: Number.isInteger(max) && max > 0 ? max : null, membres };
 }
 
@@ -428,6 +431,7 @@ export async function changerQuota(nom, max) {
   const g = await groupeObligatoire(groupeClient(nom));
   const m = Number.isInteger(max) && max > 0 ? max : null;
   await api("PATCH", `/core/groups/${g.pk}/`, { attributes: { ...(g.attributes ?? {}), max_utilisateurs: m } });
+  await changerFiche(nom, { limites: { comptes: m } });
   return { instance: nom, max: m };
 }
 

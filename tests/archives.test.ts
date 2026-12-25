@@ -3,8 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { echeance, garder, lireDroits, lireId, lister, noterDroits, regler, tour } from "../plateforme/panel/archives.mjs";
-import * as modules from "../plateforme/panel/modules.mjs";
-import * as ia from "../plateforme/panel/ia.mjs";
+import * as droits from "../plateforme/panel/droits.mjs";
 
 // Archives des clients supprimés : jamais effacées sans une notification 7 jours avant.
 const JOUR = 86400000;
@@ -84,22 +83,29 @@ describe("archives des clients supprimés", () => {
     expect(e.date.getTime()).toBe(supprimeLe + 307 * JOUR);
   });
 
-  it("garde les droits du client et les lui rend", async () => {
+  it("garde la fiche de droits du client et la lui rend", async () => {
     const c = "maison-du-pain";
-    await modules.regler(d, { client: c, modules: { cahiers: false }, limites: { recettes: 200 }, offre: "Pro" });
-    await ia.reglerQuota(d, { client: c, limite: 12 });
-    await ia.reglerFactures(d, { client: c, attente: 5, pages: null, analyse: "ia" });
-    await noterDroits(d, c, { max: 5, modules: await modules.oublier(d, c), ia: await ia.oublier(d, c) });
-    expect((await modules.resume(d)).clients).toEqual({});
-    expect((await ia.resume(d)).clients).toEqual({});
-    const droits = await lireDroits(d, ID);
-    expect(droits.max).toBe(5);
-    await modules.remettre(d, c, droits.modules);
-    await ia.remettre(d, c, droits.ia);
-    expect(await modules.resume(d)).toMatchObject({ clients: { [c]: { cahiers: false } }, valeurs: { [c]: { recettes: 200 } }, offres: { [c]: "Pro" } });
-    expect(await ia.resume(d)).toMatchObject({ clients: { [c]: 12 }, factures: { clients: { [c]: { attente: 5 } } }, analyse: { clients: { [c]: "ia" } } });
-    // Archive d'avant (sans droits notés) : le client revient avec les réglages de départ.
-    await modules.remettre(d, "autre", undefined);
-    await ia.remettre(d, "autre", undefined);
+    await droits.regler(d, { client: c, modules: ["cahiers", "ia", "fournisseurs", "factures"], limites: { recettes: 200, comptes: 5, lectures: 0 }, offre: "Pro" });
+    await noterDroits(d, c, { fiche: await droits.oublier(d, c) });
+    expect(await droits.ficheDe(d, c)).toBeNull();
+    await droits.remettre(d, c, await lireDroits(d, ID));
+    expect(await droits.ficheDe(d, c)).toMatchObject({ modules: ["cahiers", "fournisseurs", "factures", "ia"], limites: { recettes: 200, comptes: 5, lectures: 0 }, offre: "Pro" });
+  });
+
+  it("comprend une archive d'avant les fiches de droits", async () => {
+    await droits.remettre(d, "avant", {
+      max: 5,
+      modules: { clients: { cahiers: false }, limites: { recettes: 200 }, offres: "Pro" },
+      ia: { quota: 12, factures: { attente: 5 }, analyse: "ia" },
+      mcp: true,
+      mcpCle: false,
+    });
+    const f = (await droits.ficheDe(d, "avant"))!;
+    expect(f).toMatchObject({ limites: { recettes: 200, comptes: 5, lectures: 12, facturesAttente: 5 }, offre: "Pro" });
+    expect(f.limites).not.toHaveProperty("mcpCle");
+    expect(droits.CLES.filter((k: string) => !f.modules.includes(k))).toEqual(["cahiers", "mcp"]);
+    // Encore plus vieille, sans rien de noté : tout est compris, comme avant.
+    await droits.remettre(d, "tres-avant", {});
+    expect((await droits.ficheDe(d, "tres-avant"))!.modules).toEqual(droits.CLES);
   });
 });

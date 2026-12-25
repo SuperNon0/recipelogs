@@ -2,6 +2,7 @@
 // et install.sh avec : docker exec recipelog-passerelle node cli.mjs <commande> …
 // Répond en JSON sur la sortie standard ; message d'erreur et code 1 sinon.
 import { ErreurPasserelle, brancherGoogle, connexion, creerPanel, creerPortail, renvoyer, resumeClients, retirer, changerQuota, creerClient, equipe, initialiser, inviter, supprimerClient } from "./authentik.mjs";
+import { changerFiche } from "./modules.mjs";
 
 const tout = process.argv.slice(2);
 // --env : réponse en lignes CLE=valeur (pour un fichier .env), sinon JSON.
@@ -18,6 +19,12 @@ const commandes = {
   "client-creer": () => creerClient(args[0], { max: entier(args[1]), ...(args[2] ? { url: args[2] } : {}) }),
   "client-supprimer": () => supprimerClient(args[0]).then(() => ({ ok: true })),
   quota: () => changerQuota(args[0], entier(args[1])),
+  // claude <nom> <oui|non|-> <oui|non|-> : accès de Claude, puis clé secrète (- = ne pas changer)
+  claude: () => {
+    const oui = (v) => (v === "oui" || v === "non" ? v === "oui" : undefined);
+    const [acces, cle] = [oui(args[1]), oui(args[2])];
+    return changerFiche(args[0], { modules: acces === undefined ? {} : { mcp: acces }, limites: cle === undefined ? {} : { mcpCle: cle } }).then((fiche) => ({ fiche }));
+  },
   equipe: () => equipe(args[0]),
   // inviter <nom> <email> [nom affiché]
   inviter: () => inviter(args[0], args[1], args.slice(2).join(" ")),
@@ -49,7 +56,7 @@ const commandes = {
 
 const f = commandes[commande];
 if (!f) {
-  console.error("Commandes : connexion, initialiser, client-creer, client-supprimer, quota, equipe, inviter, google, panel-creer, portail-creer, resume, retirer, renvoyer, attendre");
+  console.error("Commandes : connexion, initialiser, client-creer, client-supprimer, quota, claude, equipe, inviter, google, panel-creer, portail-creer, resume, retirer, renvoyer, attendre");
   process.exit(2);
 }
 try {

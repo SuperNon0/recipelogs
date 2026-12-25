@@ -8,7 +8,7 @@
 // Le moteur sert GET /vente et POST /vente ; le panel affiche les pages.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { MODULES, nettoyerOffre } from "./modules.mjs";
+import { ANCIENS, CLES, FICHES, RefusDroits, anciensModules, controler, nettoyerLimites, suivre } from "./droits.mjs";
 
 export class RefusVente extends Error {}
 
@@ -22,12 +22,29 @@ export const PAGES = {
 
 export const CHAMPS = ["nom", "statut", "siren", "rcs", "adresse", "email", "telephone", "directeur", "numeroTva", "ville", "emailsService", "sauvegardesExternes"];
 
-// Prix d'exemple, à changer dans le panel.
+// Prix d'exemple, à changer dans le panel. modules et limites : comme la fiche d'un client (droits.mjs).
 export const OFFRES_EXEMPLE = [
-  { nom: "Essentiel", prix: 29, utilisateurs: 3, lectures: 30, mcp: false, texte: "Pour une boutique ou un laboratoire qui démarre." },
-  { nom: "Équipe", prix: 59, utilisateurs: 10, lectures: 100, mcp: true, texte: "Pour une équipe avec plusieurs postes et apprentis." },
-  { nom: "Sur mesure", prix: null, utilisateurs: 0, lectures: 0, mcp: true, texte: "Plusieurs boutiques, une école, des besoins à part : on en parle." },
+  { nom: "Essentiel", prix: 29, texte: "Pour une boutique ou un laboratoire qui démarre.", modules: CLES.filter((k) => k !== "mcp"), limites: { comptes: 3, lectures: 30 } },
+  { nom: "Équipe", prix: 59, texte: "Pour une équipe avec plusieurs postes et apprentis.", modules: CLES, limites: { comptes: 10, lectures: 100 } },
+  { nom: "Sur mesure", prix: null, texte: "Plusieurs boutiques, une école, des besoins à part : on en parle.", modules: CLES, limites: {} },
 ];
+
+/**
+ * Une offre enregistrée quand le panel connaissait les modules « connus » : elle reçoit les morceaux
+ * détachés depuis (droits.mjs, suivre). Avant les fiches de droits, elle s'écrivait
+ * { utilisateurs, lectures, mcp, modules: { coupes, limites } }, et « Sur devis » à 0 lecture voulait
+ * dire « selon le besoin », pas « aucune ».
+ */
+function offreActuelle(o, connus) {
+  if (Array.isArray(o?.modules)) return { ...o, modules: suivre(o.modules, connus), limites: nettoyerLimites(o.limites) };
+  const { utilisateurs, lectures, mcp, modules, ...reste } = o ?? {};
+  const selonBesoin = reste.prix == null && !lectures;
+  return {
+    ...reste,
+    modules: suivre(anciensModules(Array.isArray(modules?.coupes) ? modules.coupes : [], lectures || selonBesoin ? "les-deux" : "mcp", Boolean(mcp)), ANCIENS),
+    limites: nettoyerLimites({ ...(modules?.limites ?? {}), comptes: utilisateurs, ...(lectures ? { lectures } : {}) }),
+  };
+}
 
 export const PAR_DEFAUT = {
   publie: false,
@@ -40,12 +57,11 @@ export const PAR_DEFAUT = {
   majLe: null,
 };
 
-/** Ce que comprend une offre, en une phrase (modules coupés retirés, limite de recettes). */
+/** Ce que comprend une offre, en une phrase (les grands modules, et la limite de recettes). */
 function compris(o) {
-  const coupes = new Set(o.modules?.coupes ?? []);
-  const actif = (m) => !coupes.has(m.cle) && !(m.parent && coupes.has(m.parent));
-  const noms = MODULES.filter((m) => !["utilisateurs", "roles", "imports", "import-recipekeeper", "import-json", "import-video", "themes"].includes(m.cle) && actif(m)).map((m) => m.nom.toLowerCase());
-  const n = o.modules?.limites?.recettes;
+  const actif = (m) => o.modules.includes(m.cle) && (m.besoins ?? []).every((b) => o.modules.includes(b));
+  const noms = FICHES.modules.filter((m) => !["utilisateurs", "roles", "imports", "themes", "ia", "mcp"].includes(m.cle) && actif(m)).map((m) => m.nom.toLowerCase());
+  const n = o.limites.recettes;
   const recettes = n ? `Jusqu'à ${n.toLocaleString("fr-FR")} recettes` : "Recettes sans limite";
   return noms.length ? `${recettes}, ${noms.slice(0, -1).join(", ")}${noms.length > 1 ? " et " : ""}${noms.at(-1)}` : recettes;
 }
@@ -59,11 +75,12 @@ export async function lire(donnees) {
   } catch {
     v = {};
   }
+  const { connus = CLES, ...garde } = v;
   return {
     ...PAR_DEFAUT,
-    ...v,
+    ...garde,
     identite: { ...PAR_DEFAUT.identite, ...(v.identite ?? {}) },
-    offres: Array.isArray(v.offres) ? v.offres : PAR_DEFAUT.offres,
+    offres: (Array.isArray(v.offres) ? v.offres : PAR_DEFAUT.offres).map((o) => offreActuelle(o, connus)),
   };
 }
 
@@ -91,15 +108,18 @@ export function nettoyer(c) {
     const nom = texte(o?.nom, 40, `Offre ${i + 1}, nom`);
     if (!nom) throw new RefusVente(`Offre ${i + 1} : donne-lui un nom.`);
     const prix = entier(o.prix, 0, 100000, `${nom}, prix`);
+    let droits;
+    try {
+      droits = controler(o);
+    } catch (e) {
+      throw e instanceof RefusDroits ? new RefusVente(`${nom} : ${e.message}`) : e;
+    }
     return {
       nom,
       prix: prix == null ? null : Math.round(prix * 100) / 100,
-      utilisateurs: entier(o.utilisateurs, 0, 10000, `${nom}, utilisateurs`) ?? 0,
-      lectures: entier(o.lectures, 0, 100000, `${nom}, lectures IA`) ?? 0,
-      mcp: Boolean(o.mcp),
       texte: texte(o.texte, 200, `${nom}, description`),
-      // Modules et limites appliqués d'un coup à un client (onglet Modules → « Appliquer une offre »).
-      modules: nettoyerOffre(o.modules),
+      // Mis d'un coup dans la fiche d'un client (onglet Modules → « Appliquer »).
+      ...droits,
     };
   });
   if (!["franchise", "assujetti"].includes(c.tva)) throw new RefusVente("TVA : franchise ou assujetti.");
@@ -132,7 +152,7 @@ export function manques(v) {
 }
 
 export async function regler(donnees, corps) {
-  const v = { ...nettoyer(corps), majLe: new Date().toISOString() };
+  const v = { ...nettoyer(corps), majLe: new Date().toISOString(), connus: CLES };
   await mkdir(`${donnees}/vente`, { recursive: true });
   const tmp = `${fichier(donnees)}.${randomBytes(4).toString("hex")}`;
   await writeFile(tmp, `${JSON.stringify(v, null, 2)}\n`);
@@ -171,16 +191,20 @@ export function page(nom, v, { domaine, cssUrl }) {
     tarifs: () => {
       const cartes = v.offres
         .map(
-          (o) => `<article class="offre"><h2>${echapper(o.nom)}</h2>
+          (o) => {
+            const { comptes, lectures } = o.limites;
+            const ia = o.modules.includes("ia") && lectures !== 0;
+            return `<article class="offre"><h2>${echapper(o.nom)}</h2>
       <p class="prix">${o.prix == null ? "Sur devis" : `${prixFr(o.prix)}<small> / mois</small>`}</p>
       ${o.texte ? `<p>${echapper(o.texte)}</p>` : ""}
       <ul>
-        <li>${o.utilisateurs ? `Jusqu'à ${o.utilisateurs} utilisateur${o.utilisateurs > 1 ? "s" : ""}` : "Utilisateurs selon le besoin"}</li>
+        <li>${!o.modules.includes("utilisateurs") ? "Un compte" : comptes ? `Jusqu'à ${comptes} utilisateur${comptes > 1 ? "s" : ""}` : "Utilisateurs selon le besoin"}</li>
         <li>${echapper(compris(o))}</li>
-        <li>${o.lectures ? `${o.lectures} lectures de factures par IA par mois` : o.prix == null ? "Lectures de factures par IA selon le besoin" : "Saisie des factures à la main"}</li>
-        ${o.mcp ? "<li>Accès pour Claude (MCP)</li>" : ""}
+        <li>${!ia ? "Saisie des factures à la main" : lectures ? `${lectures} lecture${lectures > 1 ? "s" : ""} de factures par IA par mois` : o.prix == null ? "Lectures de factures par IA selon le besoin" : "Lecture des factures par IA"}</li>
+        ${o.modules.includes("mcp") ? "<li>Accès pour Claude (MCP)</li>" : ""}
         <li>Sauvegarde chaque nuit, mises à jour et support compris</li>
-      </ul></article>`,
+      </ul></article>`;
+          },
         )
         .join("");
       return `<p class="chapo">${v.essai ? `Essai gratuit de ${v.essai} jours, sans carte bancaire. ` : ""}Sans engagement : vous arrêtez quand vous voulez, à la fin du mois payé.${v.annuel ? ` À l'année, ${v.annuel} mois offert${v.annuel > 1 ? "s" : ""}.` : ""}</p>

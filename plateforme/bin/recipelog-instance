@@ -500,6 +500,8 @@ cmd_options() {
     lancer "${nom}"
     attendre "${nom}" || die "${nom} ne redémarre pas : recipelog-instance journaux ${nom}"
   fi
+  # Sa fiche de droits (panel) suit : c'est elle que lit l'appli, le .env ne sert plus qu'aux versions d'avant.
+  passerelle claude "${nom}" "${mcp:--}" "${mcpcle:--}" >/dev/null || info "⚠️  Fiche de droits pas changée : refais-le dans le panel (onglet Modules)."
   [ -z "${mcp}" ] || info "✅ ${nom} : accès MCP $([ "${mcp}" = oui ] && echo permis || echo coupé)."
   [ -z "${mcpcle}" ] || info "✅ ${nom} : clé secrète MCP $([ "${mcpcle}" = oui ] && echo permise || echo coupée)."
 }

@@ -257,19 +257,15 @@ describe("IA de la plateforme réglée dans le panel", () => {
   const cleOk = "sk-ant-api03-" + "a".repeat(40) + "WXYZ";
   const faux = (statut: number) => (async () => new Response("{}", { status: statut })) as unknown as typeof fetch;
 
-  it("règle l'analyse des documents par client (IA, Claude (MCP) ou les deux)", async () => {
-    const d = mkdtempSync(join(tmpdir(), "panel-"));
+  it("règle les nombres par défaut sans toucher au reste", async () => {
     const ia = await import("../plateforme/panel/ia.mjs");
-    expect((await ia.resume(d)).analyse).toEqual({ defaut: "les-deux", clients: {} });
-    await ia.reglerFactures(d, { client: "maison", attente: null, pages: null, analyse: "mcp" });
-    await ia.reglerFactures(d, { client: "*", attente: 30, pages: 10, analyse: "ia" });
-    expect((await ia.resume(d)).analyse).toEqual({ defaut: "ia", clients: { maison: "mcp" } });
-    // Un ancien panel (sans analyse) ne touche pas au réglage ; null = revenir au défaut.
-    await ia.reglerFactures(d, { client: "maison", attente: 5, pages: null });
-    expect((await ia.resume(d)).analyse.clients).toEqual({ maison: "mcp" });
-    await ia.reglerFactures(d, { client: "maison", attente: null, pages: null, analyse: null });
-    expect((await ia.resume(d)).analyse.clients).toEqual({});
-    await expect(ia.reglerFactures(d, { client: "maison", analyse: "tout" })).rejects.toThrow(/Analyse/);
+    const d = mkdtempSync(join(tmpdir(), "ia-"));
+    mkdirSync(join(d, "ia"));
+    writeFileSync(join(d, "ia", "reglages.json"), JSON.stringify({ defaut: 30, clients: { maison: 5 } }));
+    await ia.reglerDefauts(d, { lectures: 0, attente: 12, pages: 4 });
+    expect(JSON.parse(readFileSync(join(d, "ia", "reglages.json"), "utf8"))).toEqual({ defaut: 0, clients: { maison: 5 }, factures: { defaut: { attente: 12, pages: 4 } } });
+    await expect(ia.reglerDefauts(d, { lectures: 1, attente: 1, pages: 0 })).rejects.toThrow(/Pages/);
+    await expect(ia.reglerDefauts(d, { lectures: null, attente: 1, pages: 1 })).rejects.toThrow(/Lectures/);
   });
 
   it("essaie la clé, la garde en 600 et ne montre que la fin", async () => {
