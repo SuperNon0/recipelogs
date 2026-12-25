@@ -484,7 +484,7 @@ body.pause { min-height: 100vh; display: flex; align-items: center; justify-cont
 .annonces .journal { margin-top: 0; }
 .maintenance-statut p { margin: 0; color: var(--soft); }
 @media (max-width: 600px) { .deux { grid-template-columns: 1fr; } }
-.tableau-sante tfoot td { font-weight: 600; border-top: 1px solid var(--bord, #ddd); }
+.tableau-sante tfoot td { font-weight: 600; border-top-color: var(--line2); }
 
 /* ---------------------------------------------------------------- vente (lot 8) */
 .carte-vente { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; }
@@ -682,6 +682,34 @@ pre.pf-log { margin: 0; padding: 12px; border-top: 1px solid var(--line); backgr
 .formule-client p + p { margin-top: 4px; }
 .apercu-formule { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
 .apercu-formule li { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; }
+
+/* Options : dans la fiche d'un client, dans leur fenêtre, et l'historique de ce qu'il a eu. */
+.options-client { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-md); margin: 6px 0 14px; }
+.option-ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+.option-ligne:first-child { border-top: 0; }
+.option-ligne b { display: block; font-weight: 600; }
+.option-ligne small { color: var(--soft); font-size: 13px; }
+.option-ligne input[type=number] { width: 72px; flex: none; text-align: center; background: var(--creux); border: 1px solid var(--line2); border-radius: var(--r-md); padding: 8px; }
+.option-ligne input[type=checkbox] { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+.cases-modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 14px; margin: 6px 0 14px; }
+.histo { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); }
+.histo li { padding: 10px 14px; border-top: 1px solid var(--line); }
+.histo li:first-child { border-top: 0; }
+.histo b, .histo span, .histo small { display: block; }
+.histo b { font-weight: 600; }
+.histo small { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.histo-suite { margin-top: 10px; }
+.histo-suite summary { cursor: pointer; margin-bottom: 10px; }
+.kv + .tableau-sante, .tableau-sante.qui { margin-top: 12px; }
+.tableau-sante.qui td:nth-child(2) { white-space: normal; width: 100%; }
+.tableau-sante tbody th small { font-weight: 400; }
+@media (max-width: 639px) {
+  #qui-a-quoi th { white-space: normal; }
+  #qui-a-quoi th, #qui-a-quoi td { padding: 9px 8px; }
+}
+.tete-page:has(h2) { margin: 28px 0 10px; }
+.tete-page h2 { margin: 0; }
+.page-legal .options { padding-left: 18px; }
 
 /* Page Tarifs : le tableau « Comparer ». */
 .comparer { overflow-x: auto; margin: 8px 0; }

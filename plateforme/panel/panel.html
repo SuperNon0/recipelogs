@@ -119,9 +119,15 @@
       <!-- ============================================ Formules -->
       <section class="page" data-page="formules">
         <div class="tete-page"><h1>Formules</h1><button class="aide" type="button" data-aide="a-formules" aria-label="Aide sur les formules">?</button></div>
-        <p class="texte-aide" id="a-formules">Une formule dit ce que comprend un RecipeLog : ses modules, ses limites et son prix. Chaque client en suit une (sa fiche, onglet Modules), avec ses exceptions. <b>Modifier</b> une formule change tous ses clients d'un coup : tu vois d'abord qui gagne ou perd quoi, puis tu confirmes. Les formules marquées « sur la page Tarifs » sont aussi celles qu'affiche la vitrine, dans cet ordre.</p>
+        <p class="texte-aide" id="a-formules">Une formule dit ce que comprend un RecipeLog : ses modules, ses limites et son prix. Chaque client en suit une (sa fiche, onglet Modules), avec ses exceptions. <b>Modifier</b> une formule change tous ses clients d'un coup : tu vois d'abord qui gagne ou perd quoi, puis tu confirmes. Une <b>option</b> se paie en plus, avec n'importe quelle formule. Le tableau additionne ce que chaque client doit par mois. Les formules marquées « sur la page Tarifs » sont aussi celles qu'affiche la vitrine, dans cet ordre.</p>
         <div class="barre"><button class="btn principal" id="formule-nouvelle" type="button"><svg class="ic s18"><use href="/icones.svg#i-plus"/></svg>Nouvelle formule</button></div>
         <section class="formules" id="formules"><div class="vide">Chargement…</div></section>
+        <div class="tete-page"><h2>Options</h2><button class="aide" type="button" data-aide="a-options" aria-label="Aide sur les options">?</button></div>
+        <p class="texte-aide" id="a-options">Ce qu'un client peut prendre en plus de sa formule : Claude, des lectures par IA, des comptes… Chacune a son prix par mois. Tu les ajoutes dans la fiche du client, onglet Modules. Sans prix, une option marche mais n'est pas comptée, et ne peut pas être montrée sur la page Tarifs.</p>
+        <section class="formules" id="options"></section>
+        <div class="barre"><button class="btn" id="option-nouvelle" type="button"><svg class="ic s18"><use href="/icones.svg#i-plus"/></svg>Nouvelle option</button></div>
+        <h2>Qui a quoi, par mois</h2>
+        <section id="qui-a-quoi"></section>
       </section>
 
       <!-- ============================================ Vente -->

@@ -3,12 +3,13 @@
 //   modules: ["cahiers", "factures", "ia"],      ce qui est compris (le reste est éteint)
 //   limites: { recettes: 200, comptes: 5, lectures: 50, mcpCle: true },
 //   formule, plus, moins, ajustes,               sa formule et ses exceptions (tenues à jour par le panel)
+//   options, sansOptions,                        ses options payées en plus, et ce qu'il aurait sans elles
 //   offre, essaiFin, lecture, depart, depuis } } }.
 //
-// GET /v1/modules → { compris, connus, limites, coupes, offre, essaiFin, lecture, depart }
+// GET /v1/modules → { compris, connus, limites, coupes, offre, options, essaiFin, lecture, depart }
 //   compris : les modules de sa formule ; connus : ceux dont le panel sait parler ;
 //   limites : absente = pas de limite ; coupes : pour les applis d'avant, qui ne lisent que ce qui est coupé ;
-//   offre : le nom de sa formule ; essaiFin : dernier jour de l'essai ; lecture : « essai » (fini) ou
+//   offre : le nom de sa formule ; options : [{ nom, nb }], en plus de sa formule ; essaiFin : dernier jour de l'essai ; lecture : « essai » (fini) ou
 //   « manuel », le site consulte et exporte sans rien modifier ; depart : pack de départ d'un site vide.
 // L'appli éteint elle-même ce qui a besoin d'un module éteint.
 //
@@ -52,12 +53,13 @@ function lireLimites(l, zero) {
 /** Le reste de la fiche que lit le site. */
 const suite = (f) => ({
   offre: typeof f.offre === "string" ? f.offre.slice(0, 40) : null,
+  options: (Array.isArray(f.options) ? f.options : []).filter((o) => typeof o?.nom === "string").map((o) => ({ nom: o.nom.slice(0, 40), nb: Number.isInteger(o.nb) && o.nb > 0 ? o.nb : 1 })),
   essaiFin: /^\d{4}-\d\d-\d\d$/.test(f.essaiFin) ? f.essaiFin : null,
   lecture: ["essai", "manuel"].includes(f.lecture?.raison) ? f.lecture.raison : null,
   depart: ["rangement", "exemples"].includes(f.depart) ? f.depart : null,
 });
 
-/** Sa fiche : { modules, connus, limites, propre, offre, essaiFin, lecture, depart }. null = pas encore de fiches (anciens fichiers). */
+/** Sa fiche : { modules, connus, limites, propre, offre, options, essaiFin, lecture, depart }. null = pas encore de fiches (anciens fichiers). */
 export async function ficheDe(client) {
   const j = await lire(FICHIER);
   if (!j || !Array.isArray(j.connus)) return null;
@@ -88,7 +90,8 @@ export async function comptesPour(client) {
 /**
  * Changements faits en ligne de commande (recipelog-instance quota / options) : la fiche suit.
  * modules : { mcp: true } ; limites : { comptes: 5 } (null ou 0 = plus de limite). Chaque changement est
- * une exception à sa formule : elle reste quand la formule change (panel/droits.mjs).
+ * une exception à sa formule : elle reste quand la formule change (panel/droits.mjs). Avec des options,
+ * les nombres demandés sont ceux qu'il aura au total : l'exception est ce qu'il reste sans elles.
  */
 export async function changerFiche(client, { modules = {}, limites = {} }) {
   const j = await lire(FICHIER);
@@ -103,13 +106,22 @@ export async function changerFiche(client, { modules = {}, limites = {} }) {
     if (!(oui ? moins : plus).delete(k)) (oui ? plus : moins).add(k);
   }
   Object.assign(f, { modules: [...apres], plus: [...plus], moins: [...moins] });
+  const seul = f.sansOptions ? { modules: new Set(cles(f.sansOptions.modules)), limites: { ...objet(f.sansOptions.limites) } } : null;
+  if (seul) for (const [k, oui] of Object.entries(modules)) seul.modules[oui ? "add" : "delete"](k);
   f.limites = { ...objet(f.limites) };
   f.ajustes = { ...objet(f.ajustes) };
   for (const [k, v] of Object.entries(limites)) {
+    let propre = v || null;
+    if (seul) {
+      const enPlus = Number.isInteger(v) && Number.isInteger(f.limites[k]) && Number.isInteger(seul.limites[k]) ? f.limites[k] - seul.limites[k] : 0;
+      if (propre) propre = seul.limites[k] = Math.max(1, v - enPlus);
+      else delete seul.limites[k];
+    }
     if (v) f.limites[k] = v;
     else delete f.limites[k];
-    if (f.formule) f.ajustes[k] = v || null;
+    if (f.formule) f.ajustes[k] = propre;
   }
+  if (seul) f.sansOptions = { modules: [...seul.modules], limites: seul.limites };
   await ecrire(FICHIER, j);
   return true;
 }

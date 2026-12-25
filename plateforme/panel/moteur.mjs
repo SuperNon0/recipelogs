@@ -9,10 +9,10 @@ import { timingSafeEqual, randomBytes } from "node:crypto";
 import { alerter, canauxAlerte, disponibilites, etatCourant, machine, pannesParJour, taille, verifier } from "./surveillance.mjs";
 import { courrielRegle, envoyerCourriel } from "./courriel.mjs";
 import { RefusNotif, marquer as marquerNotifs, regler as reglerNotifs, resume as resumeNotifs, vider as viderNotifs } from "./notifications.mjs";
-import { RefusIA, completerPrix, reglerCle, reglerDefauts, resume as resumeIA } from "./ia.mjs";
-import { CLES as MODULES, DEPARTS, RefusDroits, aPreparer, clientsDe, composer, differences, ficheDe, noterEssais, oublier as oublierFiche, preparer, regler as reglerDroits, remettre as remettreFiche, resume as resumeDroits, suivreFormules } from "./droits.mjs";
+import { RefusIA, completerPrix, iaLegale, reglerCle, reglerDefauts, resume as resumeIA } from "./ia.mjs";
+import { CLES as MODULES, DEPARTS, RefusDroits, aPreparer, clientsAvecOption, clientsDe, composer, differences, ficheDe, noterEssais, oublier as oublierFiche, preparer, prixChanges, regler as reglerDroits, remettre as remettreFiche, resume as resumeDroits, suivreFormules } from "./droits.mjs";
 import { PREAVIS, RefusArchive, garder as garderArchive, lireDroits, nomDe as nomArchive, noterDroits, regler as reglerArchives, resume as resumeArchives, tour as tourArchives } from "./archives.mjs";
-import { RefusVente, avecFormule, enregistrerFormules, lire as lireVente, monterFormule, regler as reglerVente, resume as resumeVente, retirerFormule } from "./vente.mjs";
+import { RefusVente, avecFormule, avecOption, enregistrerFormules, lire as lireVente, monterFormule, regler as reglerVente, resume as resumeVente, retirerFormule, retirerOption } from "./vente.mjs";
 import { demarrer as demarrerPlateforme, etat as etatPlateforme, oublierNouveautes } from "./plateforme.mjs";
 import { regler as reglerNouveautes, resume as resumeNouveautes, verifier as verifierNouveautes } from "./nouveautes.mjs";
 import { RefusAnnonce, action as actionAnnonce, pourStatut, resume as resumeAnnonces, tour as tourAnnonces } from "./annonces.mjs";
@@ -245,19 +245,20 @@ async function parPaquets(liste, n, f) {
 // Chaque client a sa fiche de droits (droits.mjs). La première fois, elle est faite avec les anciens
 // réglages ; ensuite, avec chaque client créé en ligne de commande. Sans réponse d'Authentik on ne
 // fait rien (le nombre de comptes manquerait) : on réessaie au tour suivant.
-const formules = async () => (await lireVente(DONNEES)).offres;
+const vente = () => lireVente(DONNEES);
+const formules = async () => (await vente()).offres;
 async function preparerDroits() {
   const bruts = await clientsBruts();
   if (!(await aPreparer(DONNEES, bruts))) return;
   const r = await passerelle("resume");
   if (!r.ok) throw new Error(`comptes illisibles (${r.sortie})`);
   const comptes = Object.fromEntries(Object.entries(JSON.parse(r.stdout)).map(([nom, p]) => [nom, p.max]));
-  const { nouveaux } = await preparer(DONNEES, bruts, comptes, await formules());
+  const { nouveaux } = await preparer(DONNEES, bruts, comptes, await vente());
   if (nouveaux.length) console.log(`Fiches de droits faites : ${nouveaux.join(", ")}.`);
 }
 async function droitsPrets() {
   await preparerDroits().catch((e) => console.error("Fiches de droits :", e.message));
-  return resumeDroits(DONNEES);
+  return resumeDroits(DONNEES, await vente());
 }
 
 async function clients() {
@@ -621,7 +622,7 @@ async function action(qui, nom, act, corps) {
       const { clients: fiches, sites } = await droitsPrets();
       exiger(!corps.oui || sites[nom]?.sait.includes("lecture"), "Son RecipeLog est trop ancien pour la lecture seule : mets-le à jour d'abord, ou mets-le en pause.");
       exiger(corps.oui || fiches[nom]?.lecture?.raison !== "essai", "Son essai est fini : prolonge-le ou passe-le en client normal.");
-      await noterEssais(DONNEES, { [nom]: { essaiFin: c.essaiFin, lecture: corps.oui ? "manuel" : null } });
+      await noterEssais(DONNEES, { [nom]: { essaiFin: c.essaiFin, lecture: corps.oui ? "manuel" : null } }, await vente(), qui);
       const r = { ok: true, sortie: corps.oui ? `${nom} est en lecture seule : il peut consulter et exporter.` : `${nom} peut de nouveau tout modifier.` };
       await noter(qui, corps.oui ? "lecture-seule" : "lecture-fin", nom, r);
       return r;
@@ -667,8 +668,8 @@ async function action(qui, nom, act, corps) {
         .catch((e) => console.error("Droits de l'archive :", e.message));
     }
     // Suite d'un essai : la formule qu'il a choisie (sans les exceptions de l'essai), et fin de la lecture seule.
-    if (r.ok && formule) await reglerDroits(DONNEES, { client: nom, formule: formule.id, ...composer(formule, {}) }, await formules());
-    if (r.ok && (act === "essai" || act === "reactiver")) await suivreEssais([nom]);
+    if (r.ok && formule) await reglerDroits(DONNEES, { client: nom, formule: formule.id, ...composer(formule, {}) }, await vente(), { qui });
+    if (r.ok && (act === "essai" || act === "reactiver")) await suivreEssais([nom], qui);
     await noter(qui, act, nom, r, details);
     return r;
   });
@@ -700,13 +701,13 @@ async function actionArchive(qui, id, act, corps) {
       const conf = (await lancer("tar", ["-xzOf", `${DONNEES}/archives/${id}/fichiers.tar.gz`, "./instance.conf"], 10 * 60 * 1000)).stdout;
       droits = { ...droits, mcp: !/^MCP=non$/m.test(conf), mcpCle: !/^MCP_CLE=non$/m.test(conf) };
     }
-    await remettreFiche(DONNEES, nom, droits, await formules());
+    await remettreFiche(DONNEES, nom, droits, await vente(), qui);
     const max = (await ficheDe(DONNEES, nom))?.limites.comptes ?? 0;
     const args = ["restaurer-archive", id, "--oui", "--max", String(max)];
     if (corps.inviter === true) args.push("--inviter");
     const r = await outilLong(args, suivi);
     if (!r.ok) await oublierDroits(nom);
-    else await suivreEssais([nom]);
+    else await suivreEssais([nom], qui);
     await noter(qui, "archive-restaurer", nom, r, { archive: id, invitations: corps.inviter === true });
     return r;
   });
@@ -740,11 +741,11 @@ async function creer(qui, c) {
     // supprimé en ligne de commande, est oubliée.
     if (nouveau) {
       await oublierDroits(c.nom);
-      await reglerDroits(DONNEES, { client: c.nom, formule: formule?.id ?? null, ...droits, depart }, await formules());
+      await reglerDroits(DONNEES, { client: c.nom, formule: formule?.id ?? null, ...droits, depart }, await vente(), { qui });
     }
     const r = await outilLong(args, suivi);
     if (!r.ok && nouveau && !(await clientsBruts()).some((x) => x.nom === c.nom)) await oublierDroits(c.nom);
-    if (r.ok) await suivreEssais([c.nom]);
+    if (r.ok) await suivreEssais([c.nom], qui);
     await noter(qui, "creer", c.nom, r, { formule: formule?.nom ?? "à la carte", responsable: c.responsable || null, comptes: droits.limites.comptes ?? null, essai: c.essai || null, canal, depart });
     return r;
   });
@@ -775,11 +776,37 @@ async function actionFormule(qui, act, corps) {
   }
   if (act !== "enregistrer" && act !== "apercu") throw new Refus(404, "Action inconnue.");
   const voulu = await avecFormule(DONNEES, corps);
-  if (act === "apercu") return { touches: await suivreFormules(DONNEES, voulu.offres, { apercu: true }) };
+  if (act === "apercu") return apercuVente(voulu);
   const v = await enregistrerFormules(DONNEES, voulu);
-  const touches = await suivreFormules(DONNEES, v.offres);
+  const touches = await suivreFormules(DONNEES, v, { qui });
   await noter(qui, "formule", corps.nom, { ok: true, sortie: "" }, { clients: touches.map((t) => t.client).join(", ") || null });
+  await noterTouches(qui, touches);
+  return { ...v, touches };
+}
+/** Avant d'enregistrer : qui gagne ou perd quoi, et qui paiera un autre prix. */
+const apercuVente = async (voulu) => ({ touches: await suivreFormules(DONNEES, voulu, { apercu: true }), prix: await prixChanges(DONNEES, await vente(), voulu) });
+async function noterTouches(qui, touches) {
   for (const t of touches) await noter(qui, "droits", t.client, { ok: true, sortie: "" }, { suit: t.formule, ...t.differences });
+}
+
+/** Une option vendue en plus d'une formule : comme une formule, ses clients la suivent. */
+async function actionOption(qui, act, corps) {
+  await preparerDroits();
+  if (act === "retirer") {
+    const prise = await clientsAvecOption(DONNEES, corps.id);
+    exiger(!prise.length, `Encore prise par ${prise.join(", ")} : retire-la d'abord chez eux (onglet Modules).`);
+    const nom = (await vente()).options.find((x) => x.id === corps.id)?.nom;
+    const v = await retirerOption(DONNEES, corps.id);
+    await noter(qui, "option-retiree", nom, { ok: true, sortie: "" });
+    return v;
+  }
+  if (act !== "enregistrer" && act !== "apercu") throw new Refus(404, "Action inconnue.");
+  const voulu = await avecOption(DONNEES, corps);
+  if (act === "apercu") return apercuVente(voulu);
+  const v = await enregistrerFormules(DONNEES, voulu);
+  const touches = await suivreFormules(DONNEES, v, { qui });
+  await noter(qui, "option", corps.nom, { ok: true, sortie: "" }, { clients: touches.map((t) => t.client).join(", ") || null });
+  await noterTouches(qui, touches);
   return { ...v, touches };
 }
 
@@ -929,9 +956,9 @@ createServer(async (req, res) => {
       const corps = await lireCorps(req);
       exiger((await clientsBruts()).some((c) => c.nom === corps.client), "Client inconnu.");
       await preparerDroits();
-      const r = await ouRefus(async () => reglerDroits(DONNEES, corps, await formules()));
+      const r = await ouRefus(async () => reglerDroits(DONNEES, corps, await vente(), { qui }));
       await noter(qui, "droits", corps.client, { ok: true, sortie: "" }, differences(r.avant, r.apres));
-      return repondre(res, 200, await resumeDroits(DONNEES));
+      return repondre(res, 200, await resumeDroits(DONNEES, await vente()));
     }
     // Clients supprimés : archives, durée de garde, retour ou effacement (archives.mjs).
     if (morceaux[0] === "archives") {
@@ -962,7 +989,10 @@ createServer(async (req, res) => {
         throw e;
       }
       await noter(qui, "ia-defauts", "tous", { ok: true, sortie: "" }, { lectures: corps.lectures, attente: corps.attente, pages: corps.pages });
-      return repondre(res, 200, await resumeDroits(DONNEES));
+      // Des lectures achetées en plus s'ajoutent au nombre par défaut : elles suivent.
+      const v = await vente();
+      await noterTouches(qui, await suivreFormules(DONNEES, v, { qui }));
+      return repondre(res, 200, await resumeDroits(DONNEES, v));
     }
     if (req.method === "POST" && url.pathname === "/ia/cle") {
       const corps = await lireCorps(req);
@@ -980,7 +1010,7 @@ createServer(async (req, res) => {
       return repondre(res, 200, { ...(await resumeIA(DONNEES)), avertissement: r.avertissement });
     }
     // Vente (lot 8) : identité de l'éditeur, pages publiques, et les formules que suivent les clients.
-    if (req.method === "GET" && url.pathname === "/vente") return repondre(res, 200, await resumeVente(DONNEES));
+    if (req.method === "GET" && url.pathname === "/vente") return repondre(res, 200, { ...(await resumeVente(DONNEES)), ia: await iaLegale(DONNEES) });
     if (req.method === "POST" && url.pathname === "/vente") {
       const corps = await lireCorps(req);
       const v = await ouRefus(() => reglerVente(DONNEES, corps));
@@ -990,6 +1020,10 @@ createServer(async (req, res) => {
     if (req.method === "POST" && morceaux[0] === "formules" && morceaux.length <= 2) {
       const corps = await lireCorps(req);
       return repondre(res, 200, await ouRefus(() => actionFormule(qui, morceaux[1] ?? "enregistrer", corps)));
+    }
+    if (req.method === "POST" && morceaux[0] === "options" && morceaux.length <= 2) {
+      const corps = await lireCorps(req);
+      return repondre(res, 200, await ouRefus(() => actionOption(qui, morceaux[1] ?? "enregistrer", corps)));
     }
     if (req.method === "GET" && url.pathname === "/support") return repondre(res, 200, { demandes: await tickets() });
     if (req.method === "POST" && morceaux[0] === "support" && morceaux.length === 4) {
@@ -1093,7 +1127,7 @@ createServer(async (req, res) => {
 
 // Fin d'essai en douceur : le site passe en lecture seule (consulter et exporter). Un site trop
 // ancien pour ça est mis en pause, comme avant. La fiche garde aussi la date de fin, que le site affiche.
-async function suivreEssais(noms = null) {
+async function suivreEssais(noms = null, qui = null) {
   const { clients: fiches, sites } = await resumeDroits(DONNEES);
   const etats = {};
   const aPauser = [];
@@ -1108,7 +1142,7 @@ async function suivreEssais(noms = null) {
       else aPauser.push(c);
     }
   }
-  return { finis: await noterEssais(DONNEES, etats), aPauser };
+  return { finis: await noterEssais(DONNEES, etats, await vente(), qui), aPauser };
 }
 
 // Toutes les heures : les essais terminés.
