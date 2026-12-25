@@ -1,11 +1,15 @@
 // La fiche de droits de chaque client, réglée dans le panel (panel/droits.mjs) :
 // ia/droits.json = { v: 1, connus: ["cahiers", …], clients: { maison: {
 //   modules: ["cahiers", "factures", "ia"],      ce qui est compris (le reste est éteint)
-//   limites: { recettes: 200, comptes: 5, lectures: 50, mcpCle: true }, offre, depuis } } }.
+//   limites: { recettes: 200, comptes: 5, lectures: 50, mcpCle: true },
+//   formule, plus, moins, ajustes,               sa formule et ses exceptions (tenues à jour par le panel)
+//   offre, essaiFin, lecture, depart, depuis } } }.
 //
-// GET /v1/modules → { compris, connus, limites, coupes }
+// GET /v1/modules → { compris, connus, limites, coupes, offre, essaiFin, lecture, depart }
 //   compris : les modules de sa formule ; connus : ceux dont le panel sait parler ;
-//   limites : absente = pas de limite ; coupes : pour les applis d'avant, qui ne lisent que ce qui est coupé.
+//   limites : absente = pas de limite ; coupes : pour les applis d'avant, qui ne lisent que ce qui est coupé ;
+//   offre : le nom de sa formule ; essaiFin : dernier jour de l'essai ; lecture : « essai » (fini) ou
+//   « manuel », le site consulte et exporte sans rien modifier ; depart : pack de départ d'un site vide.
 // L'appli éteint elle-même ce qui a besoin d'un module éteint.
 //
 // Avant ces fiches, tout était réparti dans modules.json et reglages.json : ils ne sont lus que
@@ -45,19 +49,31 @@ function lireLimites(l, zero) {
   return limites;
 }
 
-/** Sa fiche : { modules, connus, limites, propre }. null = pas encore de fiches (anciens fichiers). */
+/** Le reste de la fiche que lit le site. */
+const suite = (f) => ({
+  offre: typeof f.offre === "string" ? f.offre.slice(0, 40) : null,
+  essaiFin: /^\d{4}-\d\d-\d\d$/.test(f.essaiFin) ? f.essaiFin : null,
+  lecture: ["essai", "manuel"].includes(f.lecture?.raison) ? f.lecture.raison : null,
+  depart: ["rangement", "exemples"].includes(f.depart) ? f.depart : null,
+});
+
+/** Sa fiche : { modules, connus, limites, propre, offre, essaiFin, lecture, depart }. null = pas encore de fiches (anciens fichiers). */
 export async function ficheDe(client) {
   const j = await lire(FICHIER);
   if (!j || !Array.isArray(j.connus)) return null;
   const connus = cles(j.connus);
   const f = Object.hasOwn(objet(j.clients), client) ? j.clients[client] : null;
   // Client créé en ligne de commande, pas encore vu par le panel : tout est allumé.
-  return f ? { modules: cles(f.modules), connus, limites: lireLimites(f.limites, true), propre: true } : { modules: connus, connus, limites: {}, propre: false };
+  if (!f) return { modules: connus, connus, limites: {}, propre: false, ...suite({}) };
+  return { modules: cles(f.modules), connus, limites: lireLimites(f.limites, true), propre: true, ...suite(f) };
 }
 
 export async function modulesPour(client) {
   const f = await ficheDe(client);
-  if (f) return { compris: f.modules, connus: f.connus, limites: f.limites, coupes: f.connus.filter((k) => !f.modules.includes(k)) };
+  if (f) {
+    const { modules, propre: _, ...reste } = f;
+    return { compris: modules, ...reste, coupes: f.connus.filter((k) => !modules.includes(k)) };
+  }
   const j = await lire(`${RACINE}/modules.json`);
   const m = objet(j?.clients?.[client]);
   return { coupes: Object.keys(m).filter((k) => m[k] === false && CLE_RE.test(k)), limites: lireLimites(j?.limites?.[client], false) };
@@ -71,36 +87,44 @@ export async function comptesPour(client) {
 
 /**
  * Changements faits en ligne de commande (recipelog-instance quota / options) : la fiche suit.
- * modules : { mcp: true } ; limites : { comptes: 5 } (null ou 0 = plus de limite).
+ * modules : { mcp: true } ; limites : { comptes: 5 } (null ou 0 = plus de limite). Chaque changement est
+ * une exception à sa formule : elle reste quand la formule change (panel/droits.mjs).
  */
 export async function changerFiche(client, { modules = {}, limites = {} }) {
   const j = await lire(FICHIER);
   const f = objet(j?.clients)[client];
   if (!f) return false;
-  const apres = new Set(cles(f.modules));
+  const [apres, plus, moins] = [f.modules, f.plus, f.moins].map((l) => new Set(cles(l)));
   for (const [k, oui] of Object.entries(modules)) {
-    if (oui) apres.add(k);
-    else apres.delete(k);
+    if (apres.has(k) === oui) continue;
+    apres[oui ? "add" : "delete"](k);
+    if (!f.formule) continue;
+    // Déjà une exception dans l'autre sens : le client revient à sa formule.
+    if (!(oui ? moins : plus).delete(k)) (oui ? plus : moins).add(k);
   }
-  f.modules = [...apres];
+  Object.assign(f, { modules: [...apres], plus: [...plus], moins: [...moins] });
   f.limites = { ...objet(f.limites) };
+  f.ajustes = { ...objet(f.ajustes) };
   for (const [k, v] of Object.entries(limites)) {
     if (v) f.limites[k] = v;
     else delete f.limites[k];
+    if (f.formule) f.ajustes[k] = v || null;
   }
   await ecrire(FICHIER, j);
   return true;
 }
 
-// Ce que chaque site a annoncé en demandant sa fiche : les modules que sa version connaît.
-// Le panel grise les autres (ia/sites/<client>.json, écrit seulement quand ça change).
+// Ce que chaque site a annoncé en demandant sa fiche : les modules que sa version connaît (le panel
+// grise les autres) et ce qu'elle sait faire, « lecture » pour la lecture seule. Gardé dans
+// ia/sites/<client>.json, écrit seulement quand ça change.
 const annonces = new Map();
 export async function noterAnnonce(client, entetes) {
   const modules = cles(String(entetes["x-recipelog-modules"] ?? "").split(",").slice(0, 200));
   if (!modules.length) return;
   const version = String(entetes["x-recipelog-version"] ?? "").replace(/[^\w .-]/g, "").slice(0, 40);
-  const texte = `${version}|${modules.join(",")}`;
+  const sait = cles(String(entetes["x-recipelog-sait"] ?? "").split(",").slice(0, 20));
+  const texte = `${version}|${modules.join(",")}|${sait.join(",")}`;
   if (annonces.get(client) === texte) return;
-  await ecrire(`${RACINE}/sites/${client}.json`, { version, modules, vu: new Date().toISOString() });
+  await ecrire(`${RACINE}/sites/${client}.json`, { version, modules, sait, vu: new Date().toISOString() });
   annonces.set(client, texte);
 }

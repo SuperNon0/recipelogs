@@ -10,9 +10,9 @@ import { alerter, canauxAlerte, disponibilites, etatCourant, machine, pannesParJ
 import { courrielRegle, envoyerCourriel } from "./courriel.mjs";
 import { RefusNotif, marquer as marquerNotifs, regler as reglerNotifs, resume as resumeNotifs, vider as viderNotifs } from "./notifications.mjs";
 import { RefusIA, completerPrix, reglerCle, reglerDefauts, resume as resumeIA } from "./ia.mjs";
-import { CLES as MODULES, RefusDroits, aPreparer, differences, ficheDe, oublier as oublierFiche, preparer, regler as reglerDroits, remettre as remettreFiche, resume as resumeDroits } from "./droits.mjs";
+import { CLES as MODULES, DEPARTS, RefusDroits, aPreparer, clientsDe, composer, differences, ficheDe, noterEssais, oublier as oublierFiche, preparer, regler as reglerDroits, remettre as remettreFiche, resume as resumeDroits, suivreFormules } from "./droits.mjs";
 import { PREAVIS, RefusArchive, garder as garderArchive, lireDroits, nomDe as nomArchive, noterDroits, regler as reglerArchives, resume as resumeArchives, tour as tourArchives } from "./archives.mjs";
-import { RefusVente, lire as lireVente, manques as manquesVente, regler as reglerVente } from "./vente.mjs";
+import { RefusVente, avecFormule, enregistrerFormules, lire as lireVente, monterFormule, regler as reglerVente, resume as resumeVente, retirerFormule } from "./vente.mjs";
 import { demarrer as demarrerPlateforme, etat as etatPlateforme, oublierNouveautes } from "./plateforme.mjs";
 import { regler as reglerNouveautes, resume as resumeNouveautes, verifier as verifierNouveautes } from "./nouveautes.mjs";
 import { RefusAnnonce, action as actionAnnonce, pourStatut, resume as resumeAnnonces, tour as tourAnnonces } from "./annonces.mjs";
@@ -194,9 +194,10 @@ async function noter(qui, action, client, r, details = {}) {
 // ------------------------------------------------------------ lecture
 // La liste des clients (recipelog-instance liste --json), gardée 15 s : le panel, la page
 // « en pause » et la surveillance la demandent sans cesse. Vidée après chaque action.
+// frais : relire tout de suite, pour décider d'après l'état du moment.
 let listeCache = null;
-async function clientsBruts() {
-  if (listeCache && listeCache.jusqua > Date.now()) return listeCache.valeur;
+async function clientsBruts(frais = false) {
+  if (!frais && listeCache && listeCache.jusqua > Date.now()) return listeCache.valeur;
   const r = await outil("liste", "--json");
   if (!r.ok) throw new Error(r.sortie || "liste impossible");
   const valeur = JSON.parse(r.stdout || "[]");
@@ -244,13 +245,14 @@ async function parPaquets(liste, n, f) {
 // Chaque client a sa fiche de droits (droits.mjs). La première fois, elle est faite avec les anciens
 // réglages ; ensuite, avec chaque client créé en ligne de commande. Sans réponse d'Authentik on ne
 // fait rien (le nombre de comptes manquerait) : on réessaie au tour suivant.
+const formules = async () => (await lireVente(DONNEES)).offres;
 async function preparerDroits() {
   const bruts = await clientsBruts();
   if (!(await aPreparer(DONNEES, bruts))) return;
   const r = await passerelle("resume");
   if (!r.ok) throw new Error(`comptes illisibles (${r.sortie})`);
   const comptes = Object.fromEntries(Object.entries(JSON.parse(r.stdout)).map(([nom, p]) => [nom, p.max]));
-  const { nouveaux } = await preparer(DONNEES, bruts, comptes);
+  const { nouveaux } = await preparer(DONNEES, bruts, comptes, await formules());
   if (nouveaux.length) console.log(`Fiches de droits faites : ${nouveaux.join(", ")}.`);
 }
 async function droitsPrets() {
@@ -273,7 +275,7 @@ async function clients() {
     c.places = places[c.nom] ?? null;
     // L'accès de Claude est dans sa fiche ; celui noté dans son instance ne sert qu'aux applis d'avant.
     const fiche = droits.clients[c.nom];
-    if (fiche) Object.assign(c, { mcp: fiche.modules.includes("mcp"), mcpCle: fiche.limites.mcpCle === true });
+    if (fiche) Object.assign(c, { mcp: fiche.modules.includes("mcp"), mcpCle: fiche.limites.mcpCle === true, offre: fiche.offre ?? null, lecture: fiche.lecture ?? null });
     c.sauvegarde = await resumeSauvegardes(c.nom);
     c.occupe = occupe(c.nom);
     c.revision = cont.revisions[`rl-${c.nom}`] ?? null;
@@ -581,6 +583,7 @@ const entier = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 async function action(qui, nom, act, corps) {
   exiger(NOM_RE.test(nom), "Nom de client invalide.");
   let details = {};
+  let formule = null;
   let args; // action de recipelog-instance : passe par la file d'attente, rend un numéro de tâche
   switch (act) {
     case "mettre-a-jour":
@@ -610,6 +613,19 @@ async function action(qui, nom, act, corps) {
       details = { jours: corps.jours };
       args = ["essai", nom, String(corps.jours)];
       break;
+    // Client qui ne paie plus : il garde son site et ses données, sans rien pouvoir modifier.
+    case "lecture": {
+      exiger(typeof corps.oui === "boolean", "Lecture seule : oui ou non.");
+      const c = (await clientsBruts()).find((x) => x.nom === nom);
+      exiger(c, "Client inconnu.");
+      const { clients: fiches, sites } = await droitsPrets();
+      exiger(!corps.oui || sites[nom]?.sait.includes("lecture"), "Son RecipeLog est trop ancien pour la lecture seule : mets-le à jour d'abord, ou mets-le en pause.");
+      exiger(corps.oui || fiches[nom]?.lecture?.raison !== "essai", "Son essai est fini : prolonge-le ou passe-le en client normal.");
+      await noterEssais(DONNEES, { [nom]: { essaiFin: c.essaiFin, lecture: corps.oui ? "manuel" : null } });
+      const r = { ok: true, sortie: corps.oui ? `${nom} est en lecture seule : il peut consulter et exporter.` : `${nom} peut de nouveau tout modifier.` };
+      await noter(qui, corps.oui ? "lecture-seule" : "lecture-fin", nom, r);
+      return r;
+    }
     case "inviter":
     case "renvoyer":
     case "retirer": {
@@ -636,6 +652,11 @@ async function action(qui, nom, act, corps) {
     default:
       throw new Refus(404, "Action inconnue.");
   }
+  if (corps.formule && (act === "essai" || act === "reactiver")) {
+    formule = (await formules()).find((x) => x.id === corps.formule);
+    exiger(formule, "Cette formule n'existe plus : recharge la page.");
+    details = { ...details, formule: formule.nom };
+  }
   return enTache(act, nom, async (suivi) => {
     const r = await outilLong(args, suivi);
     // Client supprimé : ses droits partent dans son archive, et un nouveau client du même nom
@@ -645,6 +666,9 @@ async function action(qui, nom, act, corps) {
         .then((fiche) => noterDroits(DONNEES, nom, { fiche }))
         .catch((e) => console.error("Droits de l'archive :", e.message));
     }
+    // Suite d'un essai : la formule qu'il a choisie (sans les exceptions de l'essai), et fin de la lecture seule.
+    if (r.ok && formule) await reglerDroits(DONNEES, { client: nom, formule: formule.id, ...composer(formule, {}) }, await formules());
+    if (r.ok && (act === "essai" || act === "reactiver")) await suivreEssais([nom]);
     await noter(qui, act, nom, r, details);
     return r;
   });
@@ -676,41 +700,87 @@ async function actionArchive(qui, id, act, corps) {
       const conf = (await lancer("tar", ["-xzOf", `${DONNEES}/archives/${id}/fichiers.tar.gz`, "./instance.conf"], 10 * 60 * 1000)).stdout;
       droits = { ...droits, mcp: !/^MCP=non$/m.test(conf), mcpCle: !/^MCP_CLE=non$/m.test(conf) };
     }
-    await remettreFiche(DONNEES, nom, droits);
+    await remettreFiche(DONNEES, nom, droits, await formules());
     const max = (await ficheDe(DONNEES, nom))?.limites.comptes ?? 0;
     const args = ["restaurer-archive", id, "--oui", "--max", String(max)];
     if (corps.inviter === true) args.push("--inviter");
     const r = await outilLong(args, suivi);
     if (!r.ok) await oublierDroits(nom);
+    else await suivreEssais([nom]);
     await noter(qui, "archive-restaurer", nom, r, { archive: id, invitations: corps.inviter === true });
     return r;
   });
 }
 const oublierDroits = (nom) => oublierFiche(DONNEES, nom).catch((e) => console.error("Fiche de droits :", e.message));
 
-function creer(qui, c) {
+async function creer(qui, c) {
   exiger(NOM_RE.test(c.nom ?? ""), "Nom invalide : 2 à 32 caractères, minuscules, chiffres et tirets.");
   exiger(!c.responsable || EMAIL_RE.test(c.responsable), "Adresse du responsable invalide.");
-  exiger(entier(c.max ?? 0, 0, 10000), "Nombre de places invalide.");
   exiger(entier(c.essai ?? 0, 0, 3650), "Durée d'essai invalide.");
+  exiger(c.comptes == null || entier(c.comptes, 1, 10000), "Nombre de comptes invalide.");
+  const depart = c.depart ?? "vide";
+  exiger(DEPARTS.includes(depart), "Pack de départ inconnu.");
   const canal = c.canal ?? CANAL_DEFAUT;
   exiger(CANAUX.includes(canal), "Canal inconnu.");
-  const args = ["creer", c.nom, "--canal", canal, "--max", String(c.max ?? 0)];
+  // Sa formule, avec un autre nombre de comptes si demandé. Sans formule : tout, à la carte.
+  const formule = c.formule == null ? null : (await formules()).find((x) => x.id === c.formule);
+  exiger(formule !== undefined, "Cette formule n'existe plus : recharge la page.");
+  const droits = composer(formule ?? { modules: MODULES, limites: {} }, c.comptes == null ? {} : { ajustes: { comptes: c.comptes } });
+  const claude = droits.modules.includes("mcp");
+
+  const args = ["creer", c.nom, "--canal", canal, "--max", String(droits.limites.comptes ?? 0)];
   if (c.responsable) args.push("--responsable", c.responsable.trim().toLowerCase());
   if (c.essai) args.push("--essai", String(c.essai));
-  if (c.mcp === false) args.push("--sans-mcp");
-  if (c.mcpCle === true) args.push("--mcp-cle");
+  if (!claude) args.push("--sans-mcp");
+  if (claude && droits.limites.mcpCle) args.push("--mcp-cle");
   return enTache("creer", c.nom, async (suivi) => {
     await preparerDroits();
     const nouveau = !(await clientsBruts()).some((x) => x.nom === c.nom);
-    // Sa fiche d'abord : son site la lit dès qu'il démarre. Elle remplace celle d'un ancien client
-    // du même nom, supprimé en ligne de commande.
-    if (nouveau) await reglerDroits(DONNEES, { client: c.nom, modules: MODULES.filter((m) => m !== "mcp" || c.mcp !== false), limites: { comptes: c.max || null, mcpCle: c.mcpCle === true } });
+    // Sa fiche d'abord : son site la lit dès qu'il démarre. Celle d'un ancien client du même nom,
+    // supprimé en ligne de commande, est oubliée.
+    if (nouveau) {
+      await oublierDroits(c.nom);
+      await reglerDroits(DONNEES, { client: c.nom, formule: formule?.id ?? null, ...droits, depart }, await formules());
+    }
     const r = await outilLong(args, suivi);
     if (!r.ok && nouveau && !(await clientsBruts()).some((x) => x.nom === c.nom)) await oublierDroits(c.nom);
-    await noter(qui, "creer", c.nom, r, { responsable: c.responsable || null, max: c.max || null, essai: c.essai || null, canal, mcp: c.mcp !== false, mcpCle: c.mcpCle === true });
+    if (r.ok) await suivreEssais([c.nom]);
+    await noter(qui, "creer", c.nom, r, { formule: formule?.nom ?? "à la carte", responsable: c.responsable || null, comptes: droits.limites.comptes ?? null, essai: c.essai || null, canal, depart });
     return r;
   });
+}
+
+// ------------------------------------------------------------ formules (vente.mjs)
+/** Refus de vente.mjs ou de droits.mjs → erreur 400 avec son message. */
+async function ouRefus(f) {
+  try {
+    return await f();
+  } catch (e) {
+    if (e instanceof RefusVente || e instanceof RefusDroits) throw new Refus(400, e.message);
+    throw e;
+  }
+}
+
+/** Les clients d'une formule la suivent : on montre d'abord qui gagne ou perd quoi (« apercu »), puis on enregistre. */
+async function actionFormule(qui, act, corps) {
+  await preparerDroits();
+  if (act === "monter") return monterFormule(DONNEES, corps.id);
+  if (act === "retirer") {
+    const suivie = await clientsDe(DONNEES, corps.id);
+    exiger(!suivie.length, `Encore suivie par ${suivie.join(", ")} : change d'abord leur formule (onglet Modules).`);
+    const nom = (await formules()).find((x) => x.id === corps.id)?.nom;
+    const v = await retirerFormule(DONNEES, corps.id);
+    await noter(qui, "formule-retiree", nom, { ok: true, sortie: "" });
+    return v;
+  }
+  if (act !== "enregistrer" && act !== "apercu") throw new Refus(404, "Action inconnue.");
+  const voulu = await avecFormule(DONNEES, corps);
+  if (act === "apercu") return { touches: await suivreFormules(DONNEES, voulu.offres, { apercu: true }) };
+  const v = await enregistrerFormules(DONNEES, voulu);
+  const touches = await suivreFormules(DONNEES, v.offres);
+  await noter(qui, "formule", corps.nom, { ok: true, sortie: "" }, { clients: touches.map((t) => t.client).join(", ") || null });
+  for (const t of touches) await noter(qui, "droits", t.client, { ok: true, sortie: "" }, { suit: t.formule, ...t.differences });
+  return { ...v, touches };
 }
 
 // « Tout mettre à jour » : client après client. Au premier qui rate (il est remis tout seul
@@ -859,13 +929,7 @@ createServer(async (req, res) => {
       const corps = await lireCorps(req);
       exiger((await clientsBruts()).some((c) => c.nom === corps.client), "Client inconnu.");
       await preparerDroits();
-      let r;
-      try {
-        r = await reglerDroits(DONNEES, corps);
-      } catch (e) {
-        if (e instanceof RefusDroits) throw new Refus(400, e.message);
-        throw e;
-      }
+      const r = await ouRefus(async () => reglerDroits(DONNEES, corps, await formules()));
       await noter(qui, "droits", corps.client, { ok: true, sortie: "" }, differences(r.avant, r.apres));
       return repondre(res, 200, await resumeDroits(DONNEES));
     }
@@ -915,22 +979,17 @@ createServer(async (req, res) => {
       await noter(qui, retiree ? "ia-cle-retiree" : "ia-cle", "plateforme", { ok: true, sortie: r.avertissement ?? "" }, retiree ? {} : { ia: `${corps?.fournisseur ?? "anthropic"} ${corps?.modele ?? ""}`.trim(), ...(tapee ? { fin: tapee.slice(-4) } : {}) });
       return repondre(res, 200, { ...(await resumeIA(DONNEES)), avertissement: r.avertissement });
     }
-    // Vente (lot 8) : identité de l'éditeur, offres et prix, pages publiques.
-    if (req.method === "GET" && url.pathname === "/vente") {
-      const v = await lireVente(DONNEES);
-      return repondre(res, 200, { ...v, manques: manquesVente(v) });
-    }
+    // Vente (lot 8) : identité de l'éditeur, pages publiques, et les formules que suivent les clients.
+    if (req.method === "GET" && url.pathname === "/vente") return repondre(res, 200, await resumeVente(DONNEES));
     if (req.method === "POST" && url.pathname === "/vente") {
       const corps = await lireCorps(req);
-      let v;
-      try {
-        v = await reglerVente(DONNEES, corps);
-      } catch (e) {
-        if (e instanceof RefusVente) throw new Refus(400, e.message);
-        throw e;
-      }
-      await noter(qui, "vente", "vitrine", { ok: true, sortie: "" }, { publie: v.publie, offres: v.offres.length });
+      const v = await ouRefus(() => reglerVente(DONNEES, corps));
+      await noter(qui, "vente", "vitrine", { ok: true, sortie: "" }, { publie: v.publie });
       return repondre(res, 200, v);
+    }
+    if (req.method === "POST" && morceaux[0] === "formules" && morceaux.length <= 2) {
+      const corps = await lireCorps(req);
+      return repondre(res, 200, await ouRefus(() => actionFormule(qui, morceaux[1] ?? "enregistrer", corps)));
     }
     if (req.method === "GET" && url.pathname === "/support") return repondre(res, 200, { demandes: await tickets() });
     if (req.method === "POST" && morceaux[0] === "support" && morceaux.length === 4) {
@@ -998,7 +1057,7 @@ createServer(async (req, res) => {
       exiger(typeof c.cle === "string" && c.cle.length < 300, "Demande inconnue.");
       return rendre(enTache("demande de la vitrine", null, () => outilLong(["vitrine", "traitee", c.cle])));
     }
-    if (req.method === "POST" && url.pathname === "/clients") return rendre(creer(qui, await lireCorps(req)));
+    if (req.method === "POST" && url.pathname === "/clients") return rendre(await creer(qui, await lireCorps(req)));
     if (req.method === "POST" && url.pathname === "/tous/mettre-a-jour") return rendre(toutMettreAJour(qui));
     // Mise à jour de la plateforme elle-même (plateforme.mjs) : lancée sur la machine, hors de Docker.
     if (req.method === "GET" && url.pathname === "/plateforme") return repondre(res, 200, await etatPlateforme());
@@ -1032,19 +1091,48 @@ createServer(async (req, res) => {
   }
 }).listen(8000, () => console.log("Moteur du panel sur le port 8000."));
 
-// Toutes les heures : les essais terminés passent en pause.
-async function essais() {
-  const r = await unParUn(() => outilLong(["verifier-essais"]), null, "fin des essais");
-  if (r.sortie) {
-    await noter("automatique", "fin-essai", "-", r);
-    const finis = String(r.sortie).split("\n").map((l) => l.match(/Essai de (\S+) terminé le (\S+) :/)).filter(Boolean);
-    if (finis.length) {
-      const clients = finis.map((m) => m[1]).join(", ");
-      void alerter("essai", `⏳ Fin d'essai : ${clients}`, "Site mis en pause. Réactive-le dans le panel s'il s'abonne.", {
-        champs: { clients, fin: finis.map((m) => m[2].split("-").reverse().join("/")).join(", ") },
-      });
+// Fin d'essai en douceur : le site passe en lecture seule (consulter et exporter). Un site trop
+// ancien pour ça est mis en pause, comme avant. La fiche garde aussi la date de fin, que le site affiche.
+async function suivreEssais(noms = null) {
+  const { clients: fiches, sites } = await resumeDroits(DONNEES);
+  const etats = {};
+  const aPauser = [];
+  for (const c of await clientsBruts(true)) {
+    if (noms && !noms.includes(c.nom)) continue;
+    const raison = fiches[c.nom]?.lecture?.raison;
+    const e = (etats[c.nom] = { essaiFin: c.essaiFin });
+    if (!c.essaiFini) {
+      if (raison === "essai") e.lecture = null;
+    } else if (!c.suspendu && !c.demo && !raison) {
+      if (sites[c.nom]?.sait.includes("lecture")) e.lecture = "essai";
+      else aPauser.push(c);
     }
   }
+  return { finis: await noterEssais(DONNEES, etats), aPauser };
+}
+
+// Toutes les heures : les essais terminés.
+async function essais() {
+  await preparerDroits();
+  const { finis, aPauser } = await suivreEssais();
+  const fins = Object.fromEntries((await clientsBruts()).map((c) => [c.nom, c.essaiFin ?? ""]));
+  const jour = (nom) => fins[nom].split("-").reverse().join("/");
+  if (finis.length) {
+    await noter("automatique", "fin-essai", finis.join(", "), { ok: true, sortie: "Lecture seule : il peut consulter et exporter." });
+    void alerter("essai", `⏳ Fin d'essai : ${finis.join(", ")}`, "Site en lecture seule : on peut encore consulter et exporter. Choisis sa formule dans le panel s'il s'abonne.", {
+      champs: { clients: finis.join(", "), fin: finis.map(jour).join(", ") },
+    });
+  }
+  const pauses = [];
+  for (const c of aPauser) {
+    const r = await unParUn(() => outilLong(["suspendre", c.nom]), c.nom, "fin d'un essai");
+    await noter("automatique", "fin-essai", c.nom, r);
+    if (r.ok) pauses.push(c.nom);
+  }
+  if (pauses.length)
+    void alerter("essai", `⏳ Fin d'essai : ${pauses.join(", ")}`, "Site mis en pause (sa version ne connaît pas la lecture seule). Réactive-le dans le panel s'il s'abonne.", {
+      champs: { clients: pauses.join(", "), fin: pauses.map(jour).join(", ") },
+    });
 }
 setTimeout(() => essais().catch((e) => console.error("Essais :", e.message)), 60 * 1000);
 setInterval(() => essais().catch((e) => console.error("Essais :", e.message)), 60 * 60 * 1000);

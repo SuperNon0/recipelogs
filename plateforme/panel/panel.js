@@ -326,6 +326,7 @@ async function executerConsole(titre, type, textes, requete, tous = false) {
 // ------------------------------------------------------------ affichage
 function etat(c) {
   if (c.suspendu) return `<span class="etiquette pause">En pause</span>`;
+  if (c.lecture && !enPanne(c)) return `<span class="etiquette pause" title="Il consulte et exporte, sans rien modifier">Lecture seule</span>`;
   if (c.occupe && c.etat !== "healthy") return `<span class="etiquette prog" title="Une action est en cours ou vient de finir sur ce client">Redémarre</span>`;
   const s = SANTE?.services?.[`client:${c.nom}`];
   if (s && !s.ok) return `<span class="etiquette ko" title="Ne répond plus depuis le ${e(heureFr(s.depuis))}">En panne</span>`;
@@ -340,10 +341,12 @@ function places(c) {
   if (!c.places) return "—";
   return `${c.places.membres} / ${c.places.max ?? "∞"}`;
 }
-function offre(c) {
-  if (!c.essaiFin) return `Client depuis le ${dateFr(c.creeLe)}`;
+function formule(c) {
+  const f = DROITS?.clients[c.nom];
+  const nom = f ? e(f.offre ?? "À la carte") : "—";
+  if (!c.essaiFin) return nom;
   const j = joursRestants(c.essaiFin);
-  return j >= 0 ? `<span class="etiquette acc">Essai : ${j} j</span>` : `<span class="etiquette pause">Essai fini</span>`;
+  return `${nom} ${j >= 0 ? `<span class="etiquette acc">essai : ${j} j</span>` : `<span class="etiquette pause">essai fini</span>`}`;
 }
 
 // Dernière sauvegarde : plus de 36 h, ou test raté = à regarder.
@@ -394,6 +397,7 @@ const FILTRES = [
   ["tous", "Tous", () => true],
   ["essai", "En essai", (c) => Boolean(c.essaiFin) && !c.suspendu],
   ["pause", "En pause", (c) => c.suspendu],
+  ["lecture", "Lecture seule", (c) => Boolean(c.lecture) && !c.suspendu],
   ["regarder", "À regarder", aRegarder],
   ["maj", "À mettre à jour", (c) => majDispo(c) > 0],
 ];
@@ -433,7 +437,7 @@ function afficher() {
     return;
   }
   $("#clients").innerHTML =
-    `<div class="lc tete"><span>Client</span><span>État</span><span>Places</span><span>Version</span><span>Offre</span><span>Sauvegarde</span><span></span></div>` +
+    `<div class="lc tete"><span>Client</span><span>État</span><span>Places</span><span>Version</span><span>Formule</span><span>Sauvegarde</span><span></span></div>` +
     liste
       .map(
         (c) => `<div class="lc" data-fiche="${e(c.nom)}">
@@ -441,7 +445,7 @@ function afficher() {
       <div class="etat">${etat(c)}</div>
       <div class="cell"><span class="lbl">Places</span>${places(c)}</div>
       <div class="cell"><span class="lbl">Version</span>${e(c.version ?? "—")} <small class="canal">${e(nomCanal(c.canal))}</small>${c.versionBloquee ? ` <span class="etiquette pause">version gardée</span>` : etiquetteMaj(c)}</div>
-      <div class="cell"><span class="lbl">Offre</span>${offre(c)}${c.mcp ? "" : ` <span class="etiquette ko" title="Accès MCP coupé">sans MCP</span>`}${c.demo ? ` <span class="etiquette prog">démo</span>` : ""}</div>
+      <div class="cell"><span class="lbl">Formule</span>${formule(c)}${c.demo ? ` <span class="etiquette prog">démo</span>` : ""}</div>
       <div class="cell"><span class="lbl">Sauvegarde</span>${sauvegarde(c)}</div>
       <div class="fin"><a class="btn petit" href="${e(c.adresse)}" target="_blank" rel="noopener">Ouvrir ${ic("external", "s16")}</a></div>
     </div>`,
@@ -476,11 +480,12 @@ function calculerAFaire() {
     if (sv === "vieille" && !c.suspendu) l.push({ niveau: "pause", icone: "download", client: c.nom, titre: `Dernière sauvegarde de ${c.nom} trop vieille`, texte: `Plus de 36 heures : la sauvegarde de la nuit n'a pas marché.`, bouton: ["Voir les sauvegardes", `#client/${c.nom}/sauvegardes`] });
     if (c.versionBloquee) l.push({ niveau: "pause", icone: "refresh", client: c.nom, titre: `La mise à jour de ${c.nom} a échoué`, texte: "Il a été remis sur sa version d'avant et la garde. « Mettre à jour » réessaie.", bouton: ["Voir le client", `#client/${c.nom}`] });
     // Conditions de vente : les données d'un essai sont gardées 30 jours après sa fin.
-    if (c.essaiFin && c.suspendu && c.essaiFini && joursRestants(c.essaiFin) < -30) l.push({ niveau: "pause", icone: "hourglass", client: c.nom, titre: `Essai de ${c.nom} fini depuis plus de 30 jours`, texte: "Tes conditions promettent de garder ses données 30 jours. Réactive-le, ou supprime-le (ses données partent en archive).", bouton: ["Voir le client", `#client/${c.nom}`] });
-    else if (c.essaiFin && c.suspendu && c.essaiFini) l.push({ niveau: "pause", icone: "hourglass", client: c.nom, titre: `Essai fini : ${c.nom} est en pause`, texte: `Depuis le ${dateFr(c.essaiFin)}. Réactive-le en client, ou prolonge l'essai.`, bouton: ["Réactiver", () => fenetreReactiver(c)] });
+    const fini = c.essaiFin && c.essaiFini && (c.suspendu || c.lecture);
+    if (fini && joursRestants(c.essaiFin) < -30) l.push({ niveau: "pause", icone: "hourglass", client: c.nom, titre: `Essai de ${c.nom} fini depuis plus de 30 jours`, texte: "Tes conditions promettent de garder ses données 30 jours. Passe-le en client, ou supprime-le (ses données partent en archive).", bouton: ["Voir le client", `#client/${c.nom}`] });
+    else if (fini) l.push({ niveau: "pause", icone: "hourglass", client: c.nom, titre: `Essai fini : ${c.nom} est ${c.suspendu ? "en pause" : "en lecture seule"}`, texte: `Depuis le ${dateFr(c.essaiFin)}. Passe-le en client avec sa formule, ou prolonge l'essai.`, bouton: ["Choisir la suite", () => fenetreEssai(c)] });
     else if (c.essaiFin && !c.suspendu) {
       const j = joursRestants(c.essaiFin);
-      if (j <= 7) l.push({ niveau: "acc", icone: "hourglass", client: c.nom, titre: j <= 0 ? `L'essai de ${c.nom} finit aujourd'hui` : `Fin d'essai dans ${j} jour${j > 1 ? "s" : ""} : ${c.nom}`, texte: `${c.places?.membres ?? 0} compte${(c.places?.membres ?? 0) > 1 ? "s" : ""} utilisé${(c.places?.membres ?? 0) > 1 ? "s" : ""}. À la fin, son site se met en pause tout seul.`, bouton: ["Voir le client", `#client/${c.nom}`] });
+      if (j <= 7) l.push({ niveau: "acc", icone: "hourglass", client: c.nom, titre: j <= 0 ? `L'essai de ${c.nom} finit aujourd'hui` : `Fin d'essai dans ${j} jour${j > 1 ? "s" : ""} : ${c.nom}`, texte: `${c.places?.membres ?? 0} compte${(c.places?.membres ?? 0) > 1 ? "s" : ""} utilisé${(c.places?.membres ?? 0) > 1 ? "s" : ""}. À la fin, son site ${saitLecture(c) ? "passe en lecture seule" : "se met en pause"} tout seul.`, bouton: ["Voir le client", `#client/${c.nom}`] });
     }
   }
   for (const a of ARCHIVES?.archives ?? []) {
@@ -505,7 +510,7 @@ function calculerAFaire() {
       if (lim > 0 && u >= lim) l.push({ niveau: "acc", icone: "sparkle", client: c.nom, titre: `${c.nom} a utilisé toutes ses lectures IA du mois`, texte: `${u} sur ${lim}. Elles reviennent le 1er du mois.`, bouton: ["Régler", `#client/${c.nom}/modules`] });
     }
   }
-  for (const m of modulesARanger()) l.push({ niveau: "acc", icone: "alert", titre: `Un module attend d'être rangé : ${m.nom}`, texte: "Il est éteint chez tout le monde tant qu'il n'est ni dans une offre, ni chez un client.", bouton: ["Voir les offres", "#vente"] });
+  for (const m of modulesARanger()) l.push({ niveau: "acc", icone: "alert", titre: `Un module attend d'être rangé : ${m.nom}`, texte: "Il est éteint chez tout le monde tant qu'il n'est ni dans une formule, ni chez un client.", bouton: ["Voir les formules", "#formules"] });
   for (const [canal, k] of Object.entries(MAJ?.canaux ?? {})) {
     const n = k.aMettreAJour.length;
     if (n) l.push({ niveau: "acc", icone: "refresh", titre: `Nouvelle version ${nomCanal(canal)} : ${n} client${n > 1 ? "s" : ""} à mettre à jour`, texte: `${k.aMettreAJour.slice(0, 4).join(", ")}${n > 4 ? "…" : ""} · ${k.changements[0]?.titre ?? ""}`, bouton: ["Voir", () => fenetreMajCanal(canal)] });
@@ -974,9 +979,9 @@ function ongletResume(c, z) {
     ["Places", places(c), c.connexion !== "authentik" ? "connexion par Cloudflare" : plein ? "complet" : c.places?.max ? `${c.places.max - c.places.membres} de libre${c.places.max - c.places.membres > 1 ? "s" : ""}` : "pas de limite"],
     ["Version", `${e(c.version ?? "—")} <span class="canal">${e(nomCanal(c.canal))}</span>`, c.versionBloquee ? "dernière mise à jour ratée" : majDispo(c) > 0 ? `nouvelle version : ${c.maj.enRetard} changement${c.maj.enRetard > 1 ? "s" : ""}` : majDispo(c) === 0 && !c.suspendu ? "à jour" : "version installée"],
     ["Sauvegarde", s ? e(dateSauv(s.id).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) : "aucune", sv === "test" ? "test de restauration raté" : c.sauvegarde?.test ? `testée le ${dateFr(c.sauvegarde.test.date)}` : "pas encore testée"],
-    ["Offre", DROITS?.clients[c.nom]?.offre ? e(DROITS.clients[c.nom].offre) : c.essaiFin ? (joursRestants(c.essaiFin) >= 0 ? `Essai : ${joursRestants(c.essaiFin)} j` : "Essai fini") : "Client", c.essaiFin ? `jusqu'au ${dateFr(c.essaiFin)}` : `depuis le ${dateFr(c.creeLe)}`],
+    ["Formule", formule(c), exceptionsDe(c.nom) || (c.essaiFin ? `essai jusqu'au ${dateFr(c.essaiFin)}` : `client depuis le ${dateFr(c.creeLe)}`)],
     ["Lectures IA", lim === null ? "—" : lim === 0 ? "coupées" : `${u} / ${lim}`, "ce mois-ci"],
-    ["Accès MCP", c.mcp ? "permis" : "coupé", c.mcp ? (c.mcpCle === false ? "connexion par compte seulement" : "compte ou clé secrète") : "réglable dans Modules"],
+    ["Claude", c.mcp ? "compris" : "pas compris", c.mcp ? (c.mcpCle === false ? "connexion par compte seulement" : "compte ou clé secrète") : "réglable dans Modules"],
     ["Disponibilité", SANTE ? pct(SANTE.disponibilite?.[`client:${c.nom}`] ?? 100) : "—", "sur 30 jours"],
     ["Comptes actifs", SANTE?.clients?.[c.nom]?.usage ? e(SANTE.clients[c.nom].usage.comptes) : "—", SANTE?.clients?.[c.nom]?.usage ? `dernière visite ${depuisFr(SANTE.clients[c.nom].usage.derniereActivite)}` : ""],
   ];
@@ -985,7 +990,7 @@ function ongletResume(c, z) {
   const tickets = (SUPPORT ?? []).filter((t) => t.client === c.nom && t.statut !== "ferme");
   const journal = JOURNAL.map((l, i) => [l, i]).filter(([l]) => l.client === c.nom).slice(0, 8);
   const [cnAide, cnTexte] = aideB("f-a-canal", AIDE_CANAL);
-  const [zsAide, zsTexte] = aideB("f-a-zs", "Rien ne part sans confirmation. <b>Pause</b> : son site affiche « en pause », rien n'est effacé, « Réactiver » le remet en ligne. <b>Supprimer</b> : son site s'arrête et ses données partent dans une archive, visible dans Clients → Clients supprimés, où tu peux le faire revenir ; il faut taper son nom pour confirmer.");
+  const [zsAide, zsTexte] = aideB("f-a-zs", "Rien ne part sans confirmation. <b>Lecture seule</b> : il ouvre son site, lit et exporte ses données, mais ne modifie plus rien ; pour un client qui ne paie plus. Un essai qui finit y passe tout seul. <b>Pause</b> : son site affiche « en pause », rien n'est effacé, « Réactiver » le remet en ligne. <b>Supprimer</b> : son site s'arrête et ses données partent dans une archive, visible dans Clients → Clients supprimés, où tu peux le faire revenir ; il faut taper son nom pour confirmer.");
   z.innerHTML = `<div class="kv">${tuiles.map(([l, v, s]) => `<div><span class="lbl-mono">${e(l)}</span><b>${v}</b><small>${e(s)}</small></div>`).join("")}</div>
     ${aFaire.length ? `<h2>À regarder</h2><div class="afaire">${aFaire.map(([x, i]) => ligneAFaire(x, i)).join("")}</div>` : ""}
     ${tickets.length ? `<h2>Demandes de support</h2><div class="demandes">${tickets.map((t) => `<article class="demande"><div><span class="etiquette ${(STATUTS[t.statut] ?? [, "acc"])[1]}">${e((STATUTS[t.statut] ?? [t.statut])[0])}</span> ${e(t.email)}<small>${e(heureFr(t.maj))}</small><p>${e(t.messages.at(-1).texte.slice(0, 200))}</p></div><div class="actions"><button class="btn petit principal" type="button" data-ticket-ouvrir="${e(t.id)}">Ouvrir</button></div></article>`).join("")}</div>` : ""}
@@ -995,6 +1000,8 @@ function ongletResume(c, z) {
     <div class="ligne-zs"><div><b>${e(nomCanal(c.canal))}</b><small>${c.canal === "beta-instance" ? "Reçoit la bêta : les nouveautés pas encore données aux autres clients." : c.canal === "instance" ? "La version de tous les clients." : "Ancienne version : passe-le en standard ou en bêta."}</small></div>
       <div class="actions">${c.canal !== "beta-instance" ? `<button class="btn" type="button" data-fiche-act="canal" data-canal="beta-instance">Passer en bêta</button>` : ""}${c.canal !== "instance" ? `<button class="btn" type="button" data-fiche-act="canal" data-canal="instance">${c.canal === "beta-instance" ? "Repasser en standard" : "Passer en standard"}</button>` : ""}</div></div>
     <section class="zone-sensible"><h2 class="sec-t">Zone sensible ${zsAide}</h2>${zsTexte}
+      ${c.demo || c.lecture?.raison === "essai" ? "" : `<div class="ligne-zs"><div><b>${c.lecture ? "Rendre la modification" : "Passer en lecture seule"}</b><small>${c.lecture ? `En lecture seule depuis le ${e(dateFr(c.lecture.depuis))}.` : saitLecture(c) ? "Il consulte et exporte, sans rien modifier." : "Sa version ne le permet pas encore : mets-le à jour d'abord."}</small></div>
+        <button class="btn" type="button" data-fiche-act="lecture"${c.lecture || saitLecture(c) ? "" : " disabled"}>${c.lecture ? "Rendre la modification" : "Lecture seule"}</button></div>`}
       <div class="ligne-zs"><div><b>${c.suspendu ? "Réactiver" : "Mettre en pause"}</b><small>${c.suspendu ? "Remet son site en ligne en une minute." : "Son site affiche « en pause ». Rien n'est effacé."}</small></div>
         <button class="btn" type="button" data-fiche-act="${c.suspendu ? "reactiver" : "suspendre"}">${c.suspendu ? "Réactiver" : "Mettre en pause"}</button></div>
       <div class="ligne-zs"><div><b>Supprimer ce client</b><small>Arrête son site, archive ses données et retire ses accès.</small></div>
@@ -1005,7 +1012,7 @@ function ongletResume(c, z) {
 }
 
 // ------------------------------------------------------------ navigation (adresse après #)
-const TITRES = { accueil: "Accueil", clients: "Clients", client: "Client", supprimes: "Clients supprimés", support: "Support", notifications: "Notifications", maintenance: "Maintenance et messages", vitrine: "Site vitrine", vente: "Tarifs et textes légaux", ia: "Factures par IA", sante: "Santé de la machine", journal: "Journal" };
+const TITRES = { accueil: "Accueil", clients: "Clients", client: "Client", supprimes: "Clients supprimés", support: "Support", notifications: "Notifications", maintenance: "Maintenance et messages", formules: "Formules", vitrine: "Site vitrine", vente: "Tarifs et textes légaux", ia: "Factures par IA", sante: "Santé de la machine", journal: "Journal" };
 let CHARGE = false;
 let pageAvant = "";
 function rendre(auto = false) {
@@ -1038,6 +1045,7 @@ $("#bouton-plus").addEventListener("click", () => {
     `<div class="plus-tuiles">
       <a href="#notifications">${ic("bell", "s22")}Notifications${NOTIFS?.nonLues ? `<span class="n">${NOTIFS.nonLues}</span>` : ""}</a>
       <a href="#maintenance">${ic("wrench", "s22")}Maintenance et messages</a>
+      <a href="#formules">${ic("layers", "s22")}Formules</a>
       <a href="#vitrine">${ic("compass", "s22")}Site vitrine${n ? `<span class="n">${n}</span>` : ""}</a>
       <a href="#vente">${ic("ticket", "s22")}Tarifs et textes légaux</a>
       <a href="#ia">${ic("sparkle", "s22")}Factures par IA</a>
@@ -1117,7 +1125,11 @@ const NOMS_ACTIONS = {
   "archive-effacer": "a effacé l'archive de",
   "archive-garder": "a gardé plus longtemps l'archive de",
   "archives-reglages": "a changé la durée des archives de la",
-  "fin-essai": "a mis en pause (essai fini)",
+  "fin-essai": "a vu la fin de l'essai de",
+  "lecture-seule": "a passé en lecture seule",
+  "lecture-fin": "a rendu la modification à",
+  formule: "a changé la formule",
+  "formule-retiree": "a retiré la formule",
   sauvegarder: "a sauvegardé",
   restaurer: "a restauré",
   "tester-sauvegarde": "a testé la sauvegarde de",
@@ -1154,7 +1166,7 @@ const NOMS_ACTIONS = {
 };
 let JOURNAL = [];
 const resumeDroitsJournal = (d) => {
-  const t = [d.offre ? `offre : ${d.offre}` : "", d.ajoutes ? `+ ${d.ajoutes}` : "", d.retires ? `− ${d.retires}` : "", d.limites ?? ""].filter(Boolean).join(" ; ");
+  const t = [d.suit ? `suit ${d.suit}` : "", d.offre ? `formule : ${d.offre}` : "", d.ajoutes ? `+ ${d.ajoutes}` : "", d.retires ? `− ${d.retires}` : "", d.limites ?? ""].filter(Boolean).join(" ; ");
   return t ? ` (${e(t)})` : "";
 };
 function afficherJournal() {
@@ -1165,7 +1177,7 @@ function afficherJournal() {
   $("#journal").innerHTML = JOURNAL.slice(0, 40)
     .map((l, i) => {
       const d = l.details ?? {};
-      const plus = l.action === "droits" ? resumeDroitsJournal(d) : d.ia !== undefined ? ` (${e(d.ia)}${d.fin ? `, clé …${e(d.fin)}` : ""})` : d.fin !== undefined ? ` (…${e(d.fin)})` : d.texte !== undefined ? ` (${d.texte ? `« ${e(d.texte)} »` : "retiré"})` : d.sauvegarde ? ` (${e(dateSauv(d.sauvegarde).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))})` : d.email ? ` (${e(d.email)})` : d.max !== undefined ? ` (${d.max || "pas de plafond"})` : d.jours !== undefined ? ` (${d.jours ? `${d.jours} j` : "fin"})` : d.mcp !== undefined || d.mcpCle !== undefined ? ` (${[d.mcp !== undefined ? `MCP ${d.mcp ? "permis" : "coupé"}` : "", d.mcpCle !== undefined ? `clé secrète ${d.mcpCle ? "permise" : "coupée"}` : ""].filter(Boolean).join(", ")})` : "";
+      const plus = l.action === "droits" ? resumeDroitsJournal(d) : d.ia !== undefined ? ` (${e(d.ia)}${d.fin ? `, clé …${e(d.fin)}` : ""})` : d.fin !== undefined ? ` (…${e(d.fin)})` : d.texte !== undefined ? ` (${d.texte ? `« ${e(d.texte)} »` : "retiré"})` : d.sauvegarde ? ` (${e(dateSauv(d.sauvegarde).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))})` : d.email ? ` (${e(d.email)})` : d.max !== undefined ? ` (${d.max || "pas de plafond"})` : d.jours !== undefined ? ` (${d.jours ? `${d.jours} j` : "fin"}${d.formule ? `, formule ${e(d.formule)}` : ""})` : d.formule ? ` (formule ${e(d.formule)})` : d.mcp !== undefined || d.mcpCle !== undefined ? ` (${[d.mcp !== undefined ? `MCP ${d.mcp ? "permis" : "coupé"}` : "", d.mcpCle !== undefined ? `clé secrète ${d.mcpCle ? "permise" : "coupée"}` : ""].filter(Boolean).join(", ")})` : "";
       return `<div class="ligne"><time>${heureFr(l.date)}</time><span class="qui">${e(l.qui)}</span>
         <span>${e(NOMS_ACTIONS[l.action] ?? l.action)} <b>${e(l.client)}</b>${plus} ${l.ok ? "" : `<span class="etiquette ko">échec</span>`}</span>
         <button type="button" data-journal="${i}">Détails</button></div>`;
@@ -1203,6 +1215,7 @@ async function charger(options = {}) {
   if (c.clients) afficher();
   afficherAnnonces();
   afficherIA();
+  afficherFormules();
   afficherVente();
   afficherSante();
   afficherJournal();
@@ -1213,8 +1226,14 @@ $("#recherche").addEventListener("input", afficher);
 
 // ------------------------------------------------------------ nouveau client
 $("#nouveau").addEventListener("click", () => fenetreNouveau());
+const DEPARTS = [
+  ["vide", "Rien : un site vide"],
+  ["rangement", "Des dossiers et des catégories de pâtisserie"],
+  ["exemples", "Pareil, avec quelques recettes d'exemple"],
+];
 // pre : valeurs proposées (demande reçue par la vitrine) ; apres : appelé si la création réussit.
 function fenetreNouveau(pre = {}, apres = null) {
+  if (!VENTE || !DROITS) return ouvrir("Nouveau client", `<p class="erreur">Les formules sont illisibles (le moteur ne répond pas). Réessaie dans une minute.</p>`);
   ouvrir(
     "Nouveau client",
     `<p class="sub">Crée son RecipeLog, sa base, son accès dans Authentik, puis envoie l'invitation au responsable.</p>
@@ -1223,32 +1242,53 @@ function fenetreNouveau(pre = {}, apres = null) {
         <div class="suffixe"><input id="n-nom" type="text" required pattern="[a-z0-9][a-z0-9-]{0,30}[a-z0-9]" autocapitalize="none" spellcheck="false" placeholder="patisserie-martin" value="${e(pre.nom ?? "")}"><span>.${e(DOMAINE)}</span></div></div>
       <div class="champ"><label for="n-resp">Email du responsable ${aide("a-resp", "Il reçoit l'email « Choisis ton mot de passe » et devient administrateur de son RecipeLog à sa première connexion. Il invite ensuite lui-même son équipe. Laisser vide : tu inviteras plus tard (bouton Équipe).")}
         <input id="n-resp" type="email" autocapitalize="none" placeholder="chef@patisserie.fr" value="${e(pre.responsable ?? "")}"></div>
-      <div class="champ"><label for="n-max">Nombre de comptes ${aide("a-max", "Combien de personnes de son équipe peuvent se connecter (le responsable compte). 0 = pas de limite. Toi, tu ne comptes jamais.")}
-        <input id="n-max" type="number" min="0" max="10000" value="10"></div>
-      <div class="champ"><label for="n-essai">Essai gratuit ${aide("a-essai", "Nombre de jours d'essai. À la fin, le site se met en pause tout seul (les données sont gardées) jusqu'à ce que tu le réactives. 0 = pas d'essai.")}
+      <div class="champ"><label for="n-essai">Essai gratuit ${aide("a-essai", "Nombre de jours d'essai. À la fin, son site passe tout seul en lecture seule : il consulte et exporte, sans rien modifier, jusqu'à ce que tu lui donnes une formule. 0 = pas d'essai.")}
         <div class="suffixe"><input id="n-essai" type="number" min="0" max="3650" value="${e(pre.essai ?? 0)}"><span>jours</span></div></div>
+      <div class="champ"><label for="n-formule">Formule ${aide("a-formule", "Ce que son RecipeLog comprend : modules, comptes, lectures par IA, Claude. Tu composes les formules dans la page <b>Formules</b>. Pour un essai, c'est la formule marquée « pour les essais » qui est proposée. Après la création, tu peux lui ajouter ou lui retirer un module dans sa fiche, onglet Modules.")}
+        <select id="n-formule">${optionsFormules()}</select><p class="sub sous-champ" id="n-comprend"></p></div>
+      <div class="champ"><label for="n-comptes">Nombre de comptes ${aide("a-max", "Combien de personnes de son équipe peuvent se connecter (le responsable compte). Laisse vide pour prendre le nombre de sa formule. Toi, tu ne comptes jamais.")}
+        <input id="n-comptes" type="number" min="1" max="10000"></div>
+      <div class="champ" id="n-depart-champ"><label for="n-depart">Pack de départ ${aide("a-depart", "Ce que contient son RecipeLog à la première ouverture. Les dossiers et catégories de pâtisserie se renomment et se suppriment. Les recettes d'exemple sont marquées « exemple », et un bouton sur son accueil les efface d'un coup.")}
+        <select id="n-depart">${DEPARTS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></div>
       <div class="champ"><label for="n-canal">Version ${aide("a-canal", AIDE_CANAL)}
         <select id="n-canal">${["instance", "beta-instance"].map((v) => `<option value="${v}"${v === CANAL ? " selected" : ""}>${nomCanal(v)}${v === CANAL ? " (conseillé)" : ""}</option>`).join("")}</select></div>
-      <div class="champ"><label class="case"><input id="n-mcp" type="checkbox" checked> Accès MCP (Claude) ${aide("a-mcp", "Permet au client de brancher Claude sur son RecipeLog (Réglages → Accès MCP). Décoché : le menu disparaît chez lui et l'adresse MCP est fermée.")}</div>
-      <div class="champ"><label class="case"><input id="n-mcp-cle" type="checkbox"> Clé secrète MCP ${aide("a-mcp-cle", "Ancienne façon de brancher Claude : une clé à copier dans claude.ai (utile pour Claude Code). Décoché : la section Clé secrète disparaît chez le client et une ancienne clé ne marche plus ; Claude se branche seulement avec un compte du client (« Se connecter » dans claude.ai). Conseillé : décoché.")}</div>
       <p class="erreur" id="n-erreur"></p>
       <div class="pied"><button class="btn principal" type="submit">Créer le client</button></div>
     </form>`,
   );
+  // La formule et le pack suivent l'essai, tant qu'on n'a pas choisi soi-même.
+  const choisi = { formule: false, depart: false };
+  const essai = () => Number($("#n-essai").value || 0);
+  const proposer = () => {
+    if (!choisi.formule) $("#n-formule").value = (essai() && VENTE.essaiFormule) || (VENTE.offres.find((o) => o.visible) ?? VENTE.offres[0])?.id || "";
+    if (!choisi.depart) $("#n-depart").value = essai() ? "exemples" : "rangement";
+    const o = formuleDe($("#n-formule").value) ?? { modules: DROITS.fiches.modules.map((m) => m.cle), limites: {} };
+    $("#n-comprend").textContent = `Comprend : ${comprend(o)}.`;
+    $("#n-comptes").placeholder = o.limites.comptes ? `${o.limites.comptes}, comme sa formule` : "illimité, comme sa formule";
+    $("#n-depart-champ").hidden = !o.modules.includes("recettes");
+  };
+  $("#n-essai").addEventListener("input", proposer);
+  for (const k of ["formule", "depart"])
+    $(`#n-${k}`).addEventListener("change", () => {
+      choisi[k] = true;
+      proposer();
+    });
+  proposer();
   $("#f-nouveau").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const corps = {
       nom: $("#n-nom").value.trim().toLowerCase(),
       responsable: $("#n-resp").value.trim(),
-      max: Number($("#n-max").value || 0),
-      essai: Number($("#n-essai").value || 0),
+      essai: essai(),
+      formule: $("#n-formule").value || null,
+      comptes: $("#n-comptes").value.trim() === "" ? null : Number($("#n-comptes").value),
+      depart: $("#n-depart-champ").hidden ? "vide" : $("#n-depart").value,
       canal: $("#n-canal").value,
-      mcp: $("#n-mcp").checked,
-      mcpCle: $("#n-mcp-cle").checked,
     };
     if (!/^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$/.test(corps.nom)) return ($("#n-erreur").textContent = "Nom : 2 à 32 caractères, minuscules, chiffres et tirets.");
     if (CLIENTS.some((c) => c.nom === corps.nom)) return ($("#n-erreur").textContent = "Ce client existe déjà.");
     if (corps.responsable && !/^\S+@\S+\.\S+$/.test(corps.responsable)) return ($("#n-erreur").textContent = "Adresse du responsable invalide.");
+    if (corps.comptes !== null && !(Number.isInteger(corps.comptes) && corps.comptes > 0)) return ($("#n-erreur").textContent = "Nombre de comptes : 1 ou plus, ou vide pour suivre sa formule.");
     const r = await executerConsole(`Création de ${corps.nom}`, "creer", { attente: "La création n'a pas encore démarré", cours: `Création de ${corps.nom}`, ok: `${corps.nom} est prêt`, ko: `La création de ${corps.nom} a échoué` }, () => api("POST", "/clients", corps));
     if (r.ok && apres) await apres();
   });
@@ -1269,10 +1309,11 @@ $("#tout-maj").addEventListener("click", () => {
 function action(c, act, canal) {
   if (act === "mettre-a-jour") fenetreMajClient(c);
   if (act === "reactiver") {
-    if (c.essaiFini) fenetreReactiver(c);
+    if (c.essaiFini) fenetreEssai(c);
     else executer(`Réactivation de ${c.nom}`, () => api("POST", `/clients/${c.nom}/reactiver`));
   }
   if (act === "suspendre") fenetrePause(c);
+  if (act === "lecture") fenetreLecture(c);
   if (act === "supprimer") fenetreSuppression(c);
   if (act === "canal") fenetreCanal(c, canal);
   if (act === "sauvegarder") executer(`Sauvegarde de ${c.nom}`, () => api("POST", `/clients/${c.nom}/sauvegarder`));
@@ -1372,24 +1413,42 @@ function fenetreRestaurer(c, id) {
   });
 }
 
-// Essai terminé : réactiver sans rien choisir le remettrait en pause dans l'heure.
-function fenetreReactiver(c) {
+// L'essai d'un client : le démarrer, le prolonger, ou en faire un vrai client avec sa formule.
+function fenetreEssai(c) {
+  const fini = c.essaiFin && c.essaiFini;
+  const actuelle = DROITS?.clients[c.nom]?.formule;
+  const suite = actuelle && actuelle !== VENTE?.essaiFormule ? actuelle : (VENTE?.offres.find((o) => o.visible)?.id ?? "");
   ouvrir(
-    `Réactiver ${c.nom}`,
-    `<p class="sub">L'essai de ${e(c.nom)} est terminé depuis le ${e(dateFr(c.essaiFin))}. Choisis la suite :</p>
-    <div class="champ"><label for="ra-jours">Prolonger l'essai ${aide("ra-a", "Le site rouvre et l'essai repart pour ce nombre de jours à partir d'aujourd'hui. À la fin, il se remettra en pause tout seul.")}
-      <div class="suffixe"><input id="ra-jours" type="number" min="1" max="3650" value="14"><span>jours</span></div></div>
-    <div class="pied pied-gauche"><button class="btn" id="ra-prolonger" type="button">Réactiver et prolonger l'essai</button></div>
-    <div class="champ"><label>Ou en faire un client normal ${aide("ra-a2", "Le site rouvre et ce n'est plus un essai : plus de pause automatique.")}</div>
-    <div class="pied pied-gauche"><button class="btn principal" id="ra-client" type="button">Réactiver comme client</button></div>
-    <p class="erreur" id="ra-erreur"></p>`,
+    `Essai de ${c.nom}`,
+    `<p class="sub">${fini ? `Son essai est terminé depuis le ${e(dateFr(c.essaiFin))} : son site est ${c.suspendu ? "en pause" : "en lecture seule"}. Choisis la suite.` : c.essaiFin ? `En essai jusqu'au ${e(dateFr(c.essaiFin))}.` : "Ce client n'est pas en essai."}</p>
+    ${c.essaiFin ? `<div class="champ"><label for="es-formule">En faire un client, avec sa formule ${aide("es-a2", "Ce n'est plus un essai : il reçoit exactement ce que comprend cette formule, et peut de nouveau tout modifier. Pour lui ajouter ou retirer un module, passe ensuite par l'onglet Modules.")}
+      <select id="es-formule">${optionsFormules(suite, false)}</select></div>
+    <div class="pied pied-gauche"><button class="btn principal" id="es-client" type="button">En faire un client</button></div>` : ""}
+    <div class="champ"><label for="es-jours">${c.essaiFin ? "Ou changer la durée de l'essai" : "Le mettre en essai"} ${aide("es-a", "L'essai dure ce nombre de jours à partir d'aujourd'hui. À la fin, son site passe tout seul en lecture seule.")}
+      <div class="suffixe"><input id="es-jours" type="number" min="1" max="3650" value="${c.essaiFin && !fini ? Math.max(joursRestants(c.essaiFin), 1) : 14}"><span>jours</span></div></div>
+    <div class="pied pied-gauche"><button class="btn" id="es-prolonger" type="button">${!c.essaiFin ? "Démarrer l'essai" : fini ? "Prolonger l'essai" : "Changer la durée"}</button></div>
+    <p class="erreur" id="es-erreur"></p>`,
   );
-  $("#ra-prolonger").addEventListener("click", () => {
-    const jours = Number($("#ra-jours").value);
-    if (!Number.isInteger(jours) || jours < 1 || jours > 3650) return ($("#ra-erreur").textContent = "Nombre de jours invalide.");
-    executer(`Réactivation de ${c.nom}`, () => api("POST", `/clients/${c.nom}/reactiver`, { essai: jours }));
+  // Un client en pause se rouvre en même temps (son site redémarre).
+  const envoyer = (jours, corps) => executer(`Essai de ${c.nom}`, () => (c.suspendu ? api("POST", `/clients/${c.nom}/reactiver`, { essai: jours, ...corps }) : api("POST", `/clients/${c.nom}/essai`, { jours, ...corps })));
+  $("#es-prolonger").addEventListener("click", () => {
+    const jours = Number($("#es-jours").value);
+    if (!Number.isInteger(jours) || jours < 1 || jours > 3650) return ($("#es-erreur").textContent = "Nombre de jours invalide.");
+    envoyer(jours, {});
   });
-  $("#ra-client").addEventListener("click", () => executer(`Réactivation de ${c.nom}`, () => api("POST", `/clients/${c.nom}/reactiver`, {})));
+  $("#es-client")?.addEventListener("click", () => envoyer(0, { formule: $("#es-formule").value || null }));
+}
+
+/** Son site sait-il se mettre en lecture seule ? (il l'annonce avec sa version) */
+const saitLecture = (c) => Boolean(DROITS?.sites[c.nom]?.sait?.includes("lecture"));
+function fenetreLecture(c) {
+  const rendre = Boolean(c.lecture);
+  ouvrir(
+    rendre ? `Rendre la modification à ${c.nom} ?` : `Passer ${c.nom} en lecture seule ?`,
+    `<p class="sub">${rendre ? "Il retrouve tout de suite tout ce que comprend sa formule." : "Son site reste ouvert : il consulte ses recettes et ses achats et peut tout exporter, mais ne crée et ne modifie plus rien. Un bandeau le lui explique. Rien n'est effacé."}</p>
+    <div class="pied"><button class="btn principal" id="ok-lecture" type="button">${rendre ? "Rendre la modification" : "Passer en lecture seule"}</button></div>`,
+  );
+  $("#ok-lecture").addEventListener("click", () => executer(`Lecture seule de ${c.nom}`, () => api("POST", `/clients/${c.nom}/lecture`, { oui: !rendre })));
 }
 
 function fenetrePause(c) {
@@ -1502,7 +1561,7 @@ function fenetreEffacer(a) {
 // Un groupe de cases par famille, dans l'ordre des fiches (fiches.json, fabriqué par l'appli). La
 // flèche ▸ d'une ligne ouvre ses réglages. Un module qui a besoin d'un autre est grisé quand l'autre
 // est éteint, sans perdre sa case. Les mêmes cases servent dans l'onglet Modules d'un client et dans
-// chaque offre de « Tarifs ».
+// chaque formule.
 
 /** Lectures par IA du mois comprises pour ce client (0 = aucune). */
 function lecturesDe(nom) {
@@ -1523,28 +1582,73 @@ function manque(modules, cle) {
   return m.unSuffit && !m.unSuffit.some(la) ? m.unSuffit.map((k) => ficheModule(k).nom).join(" ou ") : "";
 }
 
-/** Nouveaux modules qui ne sont ni dans une offre, ni chez un client. */
+/** Nouveaux modules qui ne sont ni dans une formule, ni chez un client. */
 function modulesARanger() {
   if (!DROITS || !VENTE || !CLIENTS.length) return [];
   const ranges = new Set([...VENTE.offres, ...Object.values(DROITS.clients)].flatMap((x) => x.modules));
   return DROITS.fiches.modules.filter((m) => !ranges.has(m.cle));
 }
 
+// ------------------------------------------------------------ formule d'un client et ses exceptions
+const formuleDe = (id) => VENTE?.offres.find((o) => o.id === id) ?? null;
+const optionsFormules = (choisie = null, carte = true) =>
+  `${carte ? `<option value=""${choisie === "" ? " selected" : ""}>À la carte (sans formule)</option>` : ""}${VENTE.offres.map((o) => `<option value="${e(o.id)}"${o.id === choisie ? " selected" : ""}>${e(o.nom)}${o.prix == null ? "" : ` (${e(euros(o.prix))})`}</option>`).join("")}`;
+
+const toutesLimites = () => [...DROITS.fiches.site, ...DROITS.fiches.modules.flatMap((m) => m.limites ?? [])];
+/** Une limite absente, en toutes lettres : « illimité », « par défaut, 30 ». */
+const sansValeur = (l) => (l.defaut ? `par défaut, ${DROITS.defauts[l.cle]}` : l.cle === "mercurialePages" ? "par défaut, 20" : "illimité");
+const valeurLimite = (l, v) => (l.type === "case" ? (v ? "oui" : "non") : v === undefined ? sansValeur(l) : v === 0 ? "aucun" : v.toLocaleString("fr-FR"));
+
+/** « plus Commandes, sans Cahiers, comptes au plus : 5 (formule : 3) » ; "" = exactement la formule. */
+function texteExceptions(f, { modules, limites }) {
+  const noms = (l) => l.map((k) => ficheModule(k)?.nom ?? k).join(", ");
+  const plus = modules.filter((k) => !f.modules.includes(k));
+  const moins = f.modules.filter((k) => !modules.includes(k));
+  const ajustes = toutesLimites().filter((l) => (limites[l.cle] ?? null) !== (f.limites[l.cle] ?? null));
+  return [
+    plus.length ? `plus ${noms(plus)}` : "",
+    moins.length ? `sans ${noms(moins)}` : "",
+    ...ajustes.map((l) => `${l.nom[0].toLowerCase()}${l.nom.slice(1)} : ${valeurLimite(l, limites[l.cle])} (formule : ${valeurLimite(l, f.limites[l.cle])})`),
+  ].filter(Boolean).join(", ");
+}
+function exceptionsDe(nom) {
+  const fiche = DROITS?.clients[nom];
+  const f = fiche?.formule && formuleDe(fiche.formule);
+  return f ? texteExceptions(f, fiche) : "";
+}
+
+/** Ce que comprend une formule, en une ligne. */
+function comprend(o) {
+  const actifs = DROITS.fiches.modules.filter((m) => o.modules.includes(m.cle) && !manque(o.modules, m.cle));
+  const absents = DROITS.fiches.modules.filter((m) => !actifs.includes(m));
+  const noms = (l) => l.map((m) => m.nom).join(", ");
+  const lectures = o.limites.lectures ?? DROITS.defauts.lectures;
+  const a = (k) => actifs.some((m) => m.cle === k);
+  return [
+    !absents.length ? "tous les modules" : absents.length <= 4 ? `tout sauf ${noms(absents)}` : noms(actifs) || "aucun module",
+    !a("utilisateurs") ? "un compte" : o.limites.comptes ? `${o.limites.comptes} compte${o.limites.comptes > 1 ? "s" : ""}` : "comptes illimités",
+    ...(a("ia") ? [lectures ? `${lectures} lecture${lectures > 1 ? "s" : ""} par mois` : "aucune lecture"] : []),
+    ...(a("recettes") && o.limites.recettes ? [`${o.limites.recettes} recettes au plus`] : []),
+  ].join(" · ");
+}
+
 /** Les cases et les réglages. etat = { modules: [], limites: {} } ; site = ce que la version du client connaît (ou null). */
 function arbreModules(px, etat, site = null) {
   const limite = (l) => {
     const v = etat.limites[l.cle];
-    const q = aide(`${px}-l-${l.cle}`, `${e(l.aide)}${l.defaut ? ` Vide = le nombre par défaut (${DROITS.defauts[l.cle]}).${l.cle === "facturesPages" ? "" : " 0 = aucun."}` : ""}`);
+    const q = aide(`${px}-l-${l.cle}`, `${e(l.aide)}${l.defaut ? ` « Par défaut » suit le nombre réglé pour tous dans <b>Factures par IA</b>.` : ""}`);
     return l.type === "case"
       ? `<div class="champ"><label class="case"><input type="checkbox" data-limite="${e(l.cle)}" ${v ? "checked" : ""}> ${e(l.nom)} ${q}</div>`
-      : `<div class="champ"><label for="${px}-v-${e(l.cle)}">${e(l.nom)} ${q}<div class="suffixe"><input id="${px}-v-${e(l.cle)}" type="number" min="0" max="${l.max}" data-limite="${e(l.cle)}" value="${v ?? ""}" placeholder="${l.defaut ? `par défaut : ${DROITS.defauts[l.cle]}` : l.cle === "mercurialePages" ? "20" : "sans limite"}"><span>${e(l.unite)}</span></div></div>`;
+      : `<div class="champ"><label for="${px}-v-${e(l.cle)}">${e(l.nom)} ${q}<div class="choix-nombre"><select id="${px}-v-${e(l.cle)}" data-limite="${e(l.cle)}">
+          <option value="">${e(sansValeur(l).replace(/^./, (x) => x.toUpperCase()))}</option>${l.defaut && l.cle !== "facturesPages" ? `<option value="0"${v === 0 ? " selected" : ""}>${l.cle === "lectures" ? "Aucune" : "Aucun"}</option>` : ""}<option value="n"${v ? " selected" : ""}>Un nombre…</option></select>
+          <div class="suffixe"${v ? "" : " hidden"}><input type="number" min="1" max="${l.max}" value="${v || ""}" aria-label="${e(l.nom)}"><span>${e(l.unite)}</span></div></div></div>`;
   };
   const ligne = (m) => {
     const reglages = (m.limites ?? []).map(limite).join("");
     const inconnu = site && !site.modules.includes(m.cle);
     return `<div class="module${inconnu ? " inconnu" : ""}" data-ligne="${e(m.cle)}"><div class="module-tete">
         ${reglages ? `<button class="fleche" type="button" data-fleche="${px}-r-${e(m.cle)}" aria-expanded="false" aria-label="Réglages de ${e(m.nom)}">▸</button>` : `<span class="fleche sans"></span>`}
-        <div class="champ"><label class="case"><input type="checkbox" data-module="${e(m.cle)}" ${etat.modules.includes(m.cle) ? "checked" : ""}> <b>${e(m.nom)}</b> <small class="module-note"${inconnu ? "" : " hidden"}>${inconnu ? "pas encore dans sa version" : ""}</small> ${aide(`${px}-a-${m.cle}`, e(m.aide))}</div></div>
+        <div class="champ"><label class="case"><input type="checkbox" data-module="${e(m.cle)}" ${etat.modules.includes(m.cle) ? "checked" : ""}> <b>${e(m.nom)}</b> <small class="module-note"${inconnu ? "" : " hidden"}>${inconnu ? "pas encore dans sa version" : ""}</small> <span class="etiquette petite exception" hidden></span> ${aide(`${px}-a-${m.cle}`, e(m.aide))}</div></div>
       ${reglages ? `<div class="module-reglages" id="${px}-r-${e(m.cle)}" hidden>${reglages}</div>` : ""}</div>`;
   };
   return `<div class="arbre-modules">
@@ -1553,31 +1657,50 @@ function arbreModules(px, etat, site = null) {
   </div>`;
 }
 
-/** Ce que disent les cases. limites : un champ vide ou décoché n'y est pas. */
+/** Ce que disent les cases. limites : ce qui est illimité, par défaut ou décoché n'y est pas. */
 function lireArbre(racine) {
   const limites = {};
   for (const i of racine.querySelectorAll("[data-limite]")) {
     if (i.type === "checkbox") {
       if (i.checked) limites[i.dataset.limite] = true;
-    } else if (i.value.trim() !== "") limites[i.dataset.limite] = Number(i.value);
+    } else if (i.value !== "") limites[i.dataset.limite] = i.value === "0" ? 0 : Number(i.parentElement.querySelector("input").value || NaN);
   }
   return { modules: [...racine.querySelectorAll("[data-module]")].filter((i) => i.checked).map((i) => i.dataset.module), limites };
 }
+/** « Un nombre… » choisi sans nombre : le nom de la limite, ou "". */
+const nombreOublie = ({ limites }) => toutesLimites().find((l) => l.type !== "case" && l.cle in limites && !(Number.isInteger(limites[l.cle]) && limites[l.cle] >= 0 && limites[l.cle] <= l.max && (limites[l.cle] || l.defaut)))?.nom ?? "";
 
-/** Branche les flèches et le grisé des modules à qui il manque quelque chose. Rend de quoi le refaire. */
-function brancherArbre(racine) {
-  const griser = () => {
-    const { modules } = lireArbre(racine);
-    for (const d of racine.querySelectorAll("[data-ligne]:not(.inconnu)")) {
-      const quoi = manque(modules, d.dataset.ligne);
-      const note = d.querySelector(".module-note");
-      d.classList.toggle("eteint", Boolean(quoi));
-      note.hidden = !quoi;
-      note.textContent = quoi ? `éteint : il a besoin de ${quoi}` : "";
+/**
+ * Branche les flèches, les nombres et le grisé des modules à qui il manque quelque chose. suite : appelé
+ * à chaque changement avec ce que disent les cases ; formule() : pour marquer les exceptions. Rend de quoi tout refaire.
+ */
+function brancherArbre(racine, suite = null, formule = () => null) {
+  const refaire = () => {
+    const lu = lireArbre(racine);
+    const f = formule();
+    for (const d of racine.querySelectorAll("[data-ligne]")) {
+      const cle = d.dataset.ligne;
+      if (!d.classList.contains("inconnu")) {
+        const quoi = manque(lu.modules, cle);
+        const note = d.querySelector(".module-note");
+        d.classList.toggle("eteint", Boolean(quoi));
+        note.hidden = !quoi;
+        note.textContent = quoi ? `éteint : il a besoin de ${quoi}` : "";
+      }
+      const x = d.querySelector(".exception");
+      const [la, prevu] = [lu.modules.includes(cle), f?.modules.includes(cle)];
+      x.hidden = !f || la === prevu;
+      x.textContent = la ? "en plus" : "retiré";
+      x.className = `etiquette petite exception ${la ? "acc" : "pause"}`;
     }
+    for (const i of racine.querySelectorAll("select[data-limite]")) i.nextElementSibling.hidden = i.value !== "n";
+    suite?.(lu);
   };
-  griser();
-  racine.addEventListener("change", griser);
+  refaire();
+  racine.addEventListener("change", (ev) => {
+    refaire();
+    if (ev.target.matches("select[data-limite]") && ev.target.value === "n") ev.target.nextElementSibling.querySelector("input").focus();
+  });
   racine.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-fleche]");
     const r = b && document.getElementById(b.dataset.fleche);
@@ -1586,16 +1709,19 @@ function brancherArbre(racine) {
     b.setAttribute("aria-expanded", String(!r.hidden));
     b.textContent = r.hidden ? "▸" : "▾";
   });
-  return griser;
+  return refaire;
 }
 
-/** Remplit les cases avec une offre. */
+/** Remplit les cases avec une formule. */
 function remplirArbre(racine, o) {
   for (const i of racine.querySelectorAll("[data-module]")) i.checked = o.modules.includes(i.dataset.module);
   for (const i of racine.querySelectorAll("[data-limite]")) {
     const v = o.limites[i.dataset.limite];
     if (i.type === "checkbox") i.checked = v === true;
-    else i.value = v ?? "";
+    else {
+      i.value = v === undefined ? "" : v === 0 ? "0" : "n";
+      i.nextElementSibling.querySelector("input").value = v || "";
+    }
   }
 }
 
@@ -1622,68 +1748,70 @@ function ongletModules(c, z) {
     return;
   }
   const site = DROITS.sites[c.nom] ?? (c.version ? { modules: DROITS.anciens } : null);
-  const offres = VENTE?.offres ?? [];
+  if (!VENTE) return void (z.innerHTML = `<p class="erreur">Formules illisibles (le moteur ne répond pas).</p>`);
   z.innerHTML = `${avertirVersion(c)}<form id="f-modules" class="formulaire" novalidate>
-      <div class="aide-ligne"><b>Offre</b> <button class="aide" type="button" data-aide="mo-a-offre" aria-label="Aide sur les offres">?</button>
-        <select id="mo-offre"><option value="">${f.offre ? `Offre actuelle : ${e(f.offre)}` : "Choisir une offre toute prête…"}</option>${offres.map((o, i) => `<option value="${i}">${e(o.nom)}</option>`).join("")}</select>
-        <button class="btn petit" type="button" id="mo-appliquer">Appliquer</button></div>
-      <p class="texte-aide" id="mo-a-offre">Remplit d'un coup les cases et les réglages ci-dessous avec ce que comprend l'offre (réglée une fois dans <a href="#vente">Tarifs</a>). Tu peux ensuite retoucher à la main ; rien ne change chez le client avant « Enregistrer ».</p>
+      <div class="aide-ligne"><b>Sa formule</b> <button class="aide" type="button" data-aide="mo-a-formule" aria-label="Aide sur sa formule">?</button>
+        <select id="mo-formule" aria-label="Sa formule">${optionsFormules(f.formule ?? "")}</select>
+        <button class="btn petit" type="button" id="mo-revenir" hidden>Retirer ses exceptions</button></div>
+      <p class="texte-aide" id="mo-a-formule">Il reçoit ce que comprend sa formule (composée dans la page <a href="#formules">Formules</a>) : si tu la changes, il suit. Ce que tu coches ou décoches ici en plus est une <b>exception</b>, pour lui seul ; elle reste quand la formule change. Choisir une autre formule remet les cases comme elle. <b>À la carte</b> : il ne suit aucune formule, tu règles tout ici. Rien ne change chez lui avant « Enregistrer ».</p>
+      <div class="formule-client" id="mo-resume" aria-live="polite"></div>
       <div class="aide-ligne"><b>Ce que ${e(c.nom)} peut utiliser</b> <button class="aide" type="button" data-aide="mo-a-tout" aria-label="Aide sur les modules">?</button>
         <span class="droite"><button class="btn petit" type="button" data-m-tout="1">Tout activer</button> <button class="btn petit" type="button" data-m-tout="0">Tout couper</button></span></div>
-      <p class="texte-aide" id="mo-a-tout">Coché = compris dans son RecipeLog. Un module décoché disparaît de ses menus, ses pages renvoient vers l'accueil et Claude ne s'en sert plus. <b>Ses données ne sont jamais effacées</b> : en le recochant, tout revient. Un module grisé a besoin d'un autre, qui est éteint ; il garde sa case et revient avec lui. La flèche ▸ ouvre les réglages d'une ligne (limites, comptes, lectures…). Tout est enregistré d'un coup et arrive sur son site en une minute environ, sans le redémarrer.</p>
+      <p class="texte-aide" id="mo-a-tout">Coché = compris dans son RecipeLog. Un module décoché disparaît de ses menus, une page « Mon offre » lui explique pourquoi s'il suit un vieux lien, et Claude ne s'en sert plus. <b>Ses données ne sont jamais effacées</b> : en le recochant, tout revient. Un module grisé a besoin d'un autre, qui est éteint ; il garde sa case et revient avec lui. La flèche ▸ ouvre les réglages d'une ligne (limites, comptes, lectures…). Tout est enregistré d'un coup et arrive sur son site en une minute environ, sans le redémarrer.</p>
       ${arbreModules("mo", f, site)}
       <p class="erreur" id="m-erreur"></p>
       <div class="pied"><button class="btn principal" type="submit">Enregistrer</button></div>
     </form>`;
   const form = $("#f-modules");
   const racine = form.querySelector(".arbre-modules");
-  const griser = brancherArbre(racine);
-  let offre = f.offre;
+  const choisie = () => formuleDe($("#mo-formule").value);
+  const noms = (l) => l.map((k) => ficheModule(k)?.nom ?? k).join(", ");
+  const refaire = brancherArbre(
+    racine,
+    (lu) => {
+      const o = choisie();
+      const x = o ? texteExceptions(o, lu) : "";
+      const gagne = lu.modules.filter((k) => !f.modules.includes(k));
+      const perd = f.modules.filter((k) => !lu.modules.includes(k));
+      $("#mo-revenir").hidden = !x;
+      $("#mo-resume").innerHTML = `<p>${o ? `<b>${e(o.nom)}</b>${x ? `, ${e(x)}` : ", sans exception"}` : "<b>À la carte</b> : il ne suit aucune formule"}</p>
+        ${gagne.length || perd.length ? `<p class="sub">En enregistrant, ${e(c.nom)}${gagne.length ? ` gagne ${e(noms(gagne))}` : ""}${gagne.length && perd.length ? " et" : ""}${perd.length ? ` perd ${e(noms(perd))} (rien n'est effacé)` : ""}.</p>` : ""}`;
+    },
+    choisie,
+  );
+  const suivre = () => {
+    if (choisie()) remplirArbre(racine, choisie());
+    refaire();
+  };
   form.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-m-tout]");
     if (!b) return;
     for (const i of racine.querySelectorAll("[data-module]")) i.checked = b.dataset.mTout === "1";
-    griser();
+    refaire();
   });
-  $("#mo-appliquer").addEventListener("click", () => {
-    const o = $("#mo-offre").value === "" ? null : offres[Number($("#mo-offre").value)];
-    if (!o) return ($("#m-erreur").textContent = "Choisis d'abord une offre.");
-    remplirArbre(racine, o);
-    offre = o.nom;
-    griser();
-    $("#m-erreur").textContent = `Offre « ${o.nom} » appliquée ci-dessous : vérifie puis Enregistrer.`;
-  });
+  $("#mo-formule").addEventListener("change", suivre);
+  $("#mo-revenir").addEventListener("click", suivre);
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const lu = lireArbre(racine);
+    const formule = $("#mo-formule").value || null;
+    if (nombreOublie(lu)) return ($("#m-erreur").textContent = `${nombreOublie(lu)} : écris un nombre, ou choisis autre chose.`);
     const pareil = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
-    if (offre === f.offre && lu.modules.join() === f.modules.join() && pareil(lu.limites, f.limites)) return ($("#m-erreur").textContent = "Rien n'a changé.");
+    if (formule === (f.formule ?? null) && lu.modules.join() === f.modules.join() && pareil(lu.limites, f.limites)) return ($("#m-erreur").textContent = "Rien n'a changé.");
     await executer(`Modules de ${c.nom}`, async () => {
-      const r = await api("POST", "/droits", { client: c.nom, ...lu, offre });
+      const r = await api("POST", "/droits", { client: c.nom, formule, ...lu });
       return r.fiches ? { ok: true, sortie: "Enregistré. Son site suit dans la minute." } : { ok: false, sortie: r.message ?? "Rien n'a été changé." };
     });
   });
 }
 
-// Essai (dans le Résumé) : jours restants, 0 = client normal.
+// Essai (dans le Résumé).
 function blocEssai(c) {
-  const jours = c.essaiFin ? Math.max(joursRestants(c.essaiFin), 0) : 0;
-  return `<form id="f-essai" class="ligne-zs" novalidate><div><b>Essai</b> ${aide("r-a-essai", "Change la fin de l'essai à partir d'aujourd'hui. 0 = ce n'est plus un essai (client normal, plus de pause automatique). Un client mis en pause par la fin d'essai se rouvre avec « Réactiver ».")}
-      <small>${c.essaiFin ? `jusqu'au ${e(dateFr(c.essaiFin))}` : "pas d'essai : client normal"}</small></div>
-      <div class="actions"><div class="suffixe"><input id="r-essai" type="number" min="0" max="3650" value="${jours}" aria-label="Jours d'essai restants"><span>jours</span></div>
-      <button class="btn" type="submit">Changer</button></div></form>`;
+  const quand = c.essaiFin ? `${c.essaiFini ? "terminé depuis le" : "jusqu'au"} ${dateFr(c.essaiFin)}` : "pas d'essai : client normal";
+  return `<div class="ligne-zs"><div><b>${c.essaiFin ? "En essai" : "Pas en essai"}</b><small>${e(quand)}</small></div>
+      <div class="actions"><button class="btn${c.essaiFini ? " principal" : ""}" type="button" id="r-essai">${c.essaiFini ? "Choisir la suite" : c.essaiFin ? "Prolonger ou en faire un client" : "Mettre en essai"}</button></div></div>`;
 }
-function brancherEssai(c) {
-  const f = $("#f-essai");
-  if (!f) return;
-  const jours = c.essaiFin ? Math.max(joursRestants(c.essaiFin), 0) : 0;
-  f.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const n = Number($("#r-essai").value || 0);
-    if (n === jours && !(c.essaiFin && n === 0)) return;
-    executer(`Essai de ${c.nom}`, () => api("POST", `/clients/${c.nom}/essai`, { jours: n }));
-  });
-}
+const brancherEssai = (c) => $("#r-essai")?.addEventListener("click", () => fenetreEssai(c));
 
 async function ongletEquipe(c, z) {
   const moi = vue();
@@ -1827,7 +1955,7 @@ function afficherVitrine() {
         await traiter();
         charger();
       } else {
-        fenetreNouveau({ nom: nomPropose(d), responsable: d.email, essai: 14 }, traiter);
+        fenetreNouveau({ nom: nomPropose(d), responsable: d.email, essai: VENTE?.essai || 14 }, traiter);
       }
     }),
   );
@@ -1942,7 +2070,7 @@ function ongletJournaux(c, z) {
 }
 
 // ------------------------------------------------------------ support (lot 5)
-const TYPES_TICKET = { bug: ["Problème", "ko"], question: ["Question", "acc"], idee: ["Idée", "prog"] };
+const TYPES_TICKET = { bug: ["Problème", "ko"], question: ["Question", "acc"], idee: ["Idée", "prog"], formule: ["Formule", "acc"] };
 const STATUTS = { ouvert: ["À répondre", "prog"], repondu: ["Répondu", "ok"], ferme: ["Fermé", "pause"] };
 let voirFermes = false;
 
@@ -2496,6 +2624,113 @@ function fenetreDefautsIA() {
 const PAGES_VENTE = { tarifs: "Tarifs", "mentions-legales": "Mentions légales", cgv: "CGV", confidentialite: "Confidentialité", "sous-traitance": "Sous-traitance (RGPD)" };
 const euros = (n) => (n == null ? "sur devis" : `${Number(n).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} € / mois`);
 
+// ------------------------------------------------------------ formules (vente.mjs et droits.mjs)
+const clientsDeFormule = (id) => CLIENTS.filter((c) => (DROITS.clients[c.nom]?.formule ?? null) === id).map((c) => c.nom);
+function afficherFormules() {
+  const zone = $("#formules");
+  if (!VENTE || !DROITS) {
+    zone.innerHTML = `<div class="vide">Indisponible (le moteur ne répond pas).</div>`;
+    return;
+  }
+  const suivie = (noms) => (noms.length ? `${noms.length} client${noms.length > 1 ? "s" : ""} : ${noms.map((n) => `<a href="#client/${e(n)}/modules">${e(n)}</a>`).join(", ")}` : "Aucun client");
+  const libres = clientsDeFormule(null);
+  zone.innerHTML = `${VENTE.offres
+    .map(
+      (o, i) => `<article class="formule"><div class="formule-t"><h3>${e(o.nom)}</h3><b class="prix">${o.prix == null && !o.visible ? "sans prix" : e(euros(o.prix))}</b>
+      <span class="etiquette ${o.visible ? "ok" : ""}">${o.visible ? "sur la page Tarifs" : "cachée"}</span>${VENTE.essaiFormule === o.id ? ` <span class="etiquette acc">pour les essais</span>` : ""}
+      <span class="droite">${i ? `<button class="ib" type="button" data-fo-monter="${e(o.id)}" aria-label="Monter ${e(o.nom)}">${ic("chevu", "s16")}</button>` : ""}<button class="btn petit" type="button" data-fo="${e(o.id)}">Modifier</button></span></div>
+      ${o.texte ? `<p>${e(o.texte)}</p>` : ""}<p class="sub">${e(comprend(o).replace(/^./, (x) => x.toUpperCase()))}.</p>
+      <p class="sub">${suivie(clientsDeFormule(o.id))}</p></article>`,
+    )
+    .join("")}${libres.length ? `<p class="sub">À la carte, sans formule : ${libres.map((n) => `<a href="#client/${e(n)}/modules">${e(n)}</a>`).join(", ")}.</p>` : ""}`;
+}
+$("#formule-nouvelle").addEventListener("click", () => VENTE && DROITS && fenetreFormule(null));
+$("#formules").addEventListener("click", async (ev) => {
+  const m = ev.target.closest("[data-fo-monter]");
+  const b = ev.target.closest("[data-fo]");
+  if (b) fenetreFormule(b.dataset.fo);
+  if (!m) return;
+  const r = await api("POST", "/formules/monter", { id: m.dataset.foMonter });
+  if (r.offres) VENTE = r;
+  afficherFormules();
+});
+
+function fenetreFormule(id) {
+  const o = formuleDe(id) ?? { nom: "", prix: null, texte: "", visible: true, modules: [], limites: {} };
+  const suivie = id ? clientsDeFormule(id) : [];
+  ouvrir(
+    id ? `Formule ${o.nom}` : "Nouvelle formule",
+    `<form id="f-formule" novalidate>
+      <div class="deux">
+        <div class="champ"><label for="fo-nom">Nom</label><input id="fo-nom" type="text" maxlength="40" value="${e(o.nom)}"></div>
+        <div class="champ"><label for="fo-prix">Prix par mois ${aide("fo-a-prix", "En euros. Vide = « Sur devis ». Écrit sur la page Tarifs et sur la vitrine ; tu le changes ici, il change partout.")}<div class="suffixe"><input id="fo-prix" type="number" min="0" step="0.01" value="${o.prix ?? ""}" placeholder="sur devis"><span>€</span></div></div>
+      </div>
+      <div class="champ"><label for="fo-texte">Description</label><input id="fo-texte" type="text" maxlength="200" value="${e(o.texte ?? "")}"></div>
+      <div class="champ"><label class="case"><input id="fo-visible" type="checkbox" ${o.visible ? "checked" : ""}> Montrer sur la page Tarifs et la vitrine ${aide("fo-a-visible", "Décoché : la formule reste utilisable pour tes clients, mais personne ne la voit. Pratique pour un essai, ou un arrangement avec un client.")}</div>
+      <div class="champ"><label class="case"><input id="fo-essai" type="checkbox" ${id && VENTE.essaiFormule === id ? "checked" : ""}> Proposer pour les essais ${aide("fo-a-essai", "C'est la formule choisie d'avance quand tu crées un client à l'essai : ce que tu veux lui montrer, avec peu de lectures par IA. Une seule formule peut l'être.")}</div>
+      <div class="aide-ligne"><b>Ce qu'elle comprend</b> <button class="aide" type="button" data-aide="fo-a-tout" aria-label="Aide sur ce qu'elle comprend">?</button></div>
+      <p class="texte-aide" id="fo-a-tout">Coche ce qui est compris. Un module grisé a besoin d'un autre, qui est éteint. La flèche ▸ ouvre les limites. Si des clients suivent déjà cette formule, tu verras qui gagne ou perd quoi avant de confirmer.</p>
+      ${arbreModules("fo", o)}
+      <p class="erreur" id="fo-erreur"></p>
+      <div class="pied">${id ? `<button class="btn danger" type="button" id="fo-retirer"${suivie.length ? " disabled" : ""}>Retirer</button>` : ""}<button class="btn principal" type="submit">${suivie.length ? "Continuer" : "Enregistrer"}</button></div>
+      ${suivie.length ? `<p class="sub">Suivie par ${e(suivie.join(", "))} : pour la retirer, change d'abord leur formule.</p>` : ""}
+    </form><div id="fo-apercu" hidden></div>`,
+    charger,
+  );
+  const form = $("#f-formule");
+  const racine = form.querySelector(".arbre-modules");
+  brancherArbre(racine);
+  const dire = (t) => ($("#fo-erreur").textContent = t);
+  const fini = (r, texte) => {
+    VENTE = r;
+    $("#fenetre-corps").innerHTML = `<p class="etiquette ok">Enregistré</p><p class="sub">${e(texte)}</p>`;
+  };
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const lu = lireArbre(racine);
+    if (nombreOublie(lu)) return dire(`${nombreOublie(lu)} : écris un nombre, ou choisis autre chose.`);
+    const corps = {
+      ...(id ? { id } : {}),
+      nom: $("#fo-nom").value.trim(),
+      prix: $("#fo-prix").value === "" ? null : Number($("#fo-prix").value),
+      texte: $("#fo-texte").value.trim(),
+      visible: $("#fo-visible").checked,
+      essai: $("#fo-essai").checked,
+      ...lu,
+    };
+    const enregistrer = async () => {
+      const r = await api("POST", "/formules", corps);
+      if (r.offres) return fini(r, r.touches.length ? `${r.touches.map((t) => t.client).join(", ")} : leur site suit dans la minute.` : "La page Tarifs et la vitrine sont à jour dans la minute.");
+      retour();
+      dire(r.message || "Échec.");
+    };
+    const apercu = $("#fo-apercu");
+    const retour = () => {
+      apercu.hidden = true;
+      form.hidden = false;
+    };
+    const p = await api("POST", "/formules/apercu", corps);
+    if (!p.touches) return dire(p.message || "Échec.");
+    dire("");
+    if (!p.touches.length) return enregistrer();
+    const n = p.touches.length;
+    const quoi = (d) => [d.offre ? `formule : ${d.offre}` : "", d.ajoutes ? `gagne ${d.ajoutes}` : "", d.retires ? `perd ${d.retires}` : "", d.limites ?? ""].filter(Boolean).join(" ; ");
+    apercu.innerHTML = `<p>${n > 1 ? `${n} clients suivent` : "Un client suit"} cette formule et ${n > 1 ? "changeront" : "changera"} tout de suite :</p>
+      <ul class="apercu-formule">${p.touches.map((t) => `<li><b>${e(t.client)}</b> ${e(quoi(t.differences))}</li>`).join("")}</ul>
+      <p class="sub">Leurs exceptions ne bougent pas. Rien n'est jamais effacé : un module perdu revient comme avant si tu le remets.</p>
+      <div class="pied"><button class="btn" type="button" id="fo-retour">Retour</button><button class="btn principal" type="button" id="fo-ok">Confirmer</button></div>`;
+    form.hidden = true;
+    apercu.hidden = false;
+    $("#fo-retour").addEventListener("click", retour);
+    $("#fo-ok").addEventListener("click", enregistrer);
+  });
+  $("#fo-retirer")?.addEventListener("click", async () => {
+    const r = await api("POST", "/formules/retirer", { id });
+    if (r.offres) fini(r, `« ${o.nom} » n'existe plus.`);
+    else dire(r.message || "Échec.");
+  });
+}
+
 function afficherVente() {
   const zone = $("#vente");
   if (!VENTE) {
@@ -2506,15 +2741,15 @@ function afficherVente() {
   const liens = Object.entries(PAGES_VENTE)
     .map(([k, t]) => `<a href="https://${e(DOMAINE)}/${k}" target="_blank" rel="noopener">${e(t)} ↗</a>`)
     .join("");
-  const offres = v.offres.map((o) => `<li><b>${e(o.nom)}</b> · ${e(euros(o.prix))}${o.limites.comptes ? ` · ${o.limites.comptes} comptes` : ""}${o.modules.includes("ia") ? ` · ${o.limites.lectures ?? DROITS?.defauts.lectures ?? 30} lectures IA` : ""}${o.modules.includes("mcp") ? " · Claude" : ""}</li>`).join("");
+  const visibles = v.offres.filter((o) => o.visible).map((o) => `${o.nom} (${euros(o.prix)})`);
   zone.innerHTML = `<div class="carte-vente">
     <div class="barre serree">
       <span class="etiquette ${v.publie ? "ok" : "pause"}">${v.publie ? "Publié" : "Brouillon (pages marquées « brouillon », non indexées)"}</span>
       <button class="btn principal" type="button" id="vente-modifier">Modifier</button>
       <button class="aide" type="button" data-aide="vente-a" aria-label="Aide">?</button></div>
-    <p class="texte-aide" id="vente-a">Ces réglages remplissent la page Tarifs et les textes légaux du site vitrine (mentions légales, CGV, confidentialité, sous-traitance). Tout est facultatif : un champ vide s'affiche « à compléter ». Les prix de départ sont des exemples. Le dossier juridique (ce que la loi demande, et pourquoi) est dans A-FAIRE.md, étape H. Fais relire les textes avant le premier client payant.</p>
+    <p class="texte-aide" id="vente-a">Ces réglages remplissent la page Tarifs et les textes légaux du site vitrine (mentions légales, CGV, confidentialité, sous-traitance). Tout est facultatif : un champ vide s'affiche « à compléter ». Les prix viennent de la page Formules ; ceux de départ sont des exemples. Le dossier juridique (ce que la loi demande, et pourquoi) est dans A-FAIRE.md, étape H. Fais relire les textes avant le premier client payant.</p>
     ${v.manques.length ? `<p class="sub">Il manque encore : ${e(v.manques.join(", "))}.</p>` : `<p class="sub">Toutes les informations obligatoires sont remplies.</p>`}
-    <ul class="liste-offres">${offres || "<li>Aucune offre.</li>"}</ul>
+    <p class="sub">${visibles.length ? `Formules montrées : ${e(visibles.join(", "))}.` : "Aucune formule montrée."} <a href="#formules">Changer les formules et les prix</a></p>
     <p class="liens-vente">${liens}</p></div>`;
   $("#vente-modifier").addEventListener("click", fenetreVente);
 }
@@ -2533,22 +2768,8 @@ const CHAMPS_VENTE = [
   ["sauvegardesExternes", "Sauvegardes externes (facultatif)", "Si tu copies les sauvegardes hors de chez toi : le nom et l'adresse du service (ex. OVH SAS, 2 rue Kellermann, 59100 Roubaix). Vide = pas de copie externe.", "text"],
 ];
 
-function ligneOffre(o, i) {
-  return `<fieldset class="offre-champ" data-offre="${i}"><legend>Offre ${i + 1}</legend>
-    <div class="deux">
-      <div class="champ"><label>Nom</label><input type="text" data-k="nom" maxlength="40" value="${e(o.nom)}"></div>
-      <div class="champ"><label>Prix par mois ${aide(`vo-p${i}`, "En euros. Vide = « Sur devis ».")}<div class="suffixe"><input type="number" data-k="prix" min="0" step="0.01" value="${o.prix ?? ""}" placeholder="sur devis"><span>€</span></div></div>
-    </div>
-    <div class="champ"><label>Description</label><input type="text" data-k="texte" maxlength="200" value="${e(o.texte ?? "")}"></div>
-    ${DROITS ? `<details class="offre-modules"><summary>Ce qu'elle comprend : modules, comptes, lectures IA, Claude</summary>
-      <p class="sub">Affiché sur la page Tarifs, et mis d'un coup dans la fiche d'un client par « Appliquer » (son onglet Modules).</p>
-      ${arbreModules(`vo${i}`, o)}</details>` : ""}
-    <button class="btn petit" type="button" data-retirer="${i}">Retirer cette offre</button></fieldset>`;
-}
-
 function fenetreVente() {
   const v = VENTE;
-  let offres = v.offres.map((o) => ({ ...o }));
   const champs = CHAMPS_VENTE.map(([k, t, a, type]) => `<div class="champ"><label for="ve-${k}">${e(t)} ${aide(`va-${k}`, e(a))}<input id="ve-${k}" type="${type}" value="${e(v.identite[k])}" autocomplete="off"></div>`).join("");
   ouvrir(
     "Tarifs et textes légaux",
@@ -2558,13 +2779,11 @@ function fenetreVente() {
       <div class="champ"><label for="ve-tva">TVA ${aide("va-tva", "Franchise en base : tu ne factures pas la TVA tant que ton chiffre d'affaires reste sous le seuil (37 500 € par an pour les services en 2026). Les pages affichent alors « TVA non applicable, article 293 B du CGI ».")}
         <select id="ve-tva"><option value="franchise" ${v.tva === "franchise" ? "selected" : ""}>Franchise en base (pas de TVA)</option><option value="assujetti" ${v.tva === "assujetti" ? "selected" : ""}>Je facture la TVA</option></select></div>
       <div class="champ" id="ve-numtva-champ"><label for="ve-numeroTva">Numéro de TVA ${aide("va-ntva", "Ton numéro de TVA intracommunautaire (FR + 11 chiffres).")}<input id="ve-numeroTva" type="text" value="${e(v.identite.numeroTva)}"></div>
-      <h4>Offres</h4>
+      <h4>Essai et paiement à l'année</h4>
       <div class="deux">
-        <div class="champ"><label for="ve-essai">Essai gratuit ${aide("va-essai", "Affiché sur la page Tarifs et dans les CGV. 0 = pas d'essai. Le vrai essai se règle quand tu crées un client.")}<div class="suffixe"><input id="ve-essai" type="number" min="0" max="365" value="${v.essai}"><span>jours</span></div></div>
-        <div class="champ"><label for="ve-annuel">Mois offerts à l'année ${aide("va-annuel", "Ex. 2 : payer à l'année revient à 10 mois. 0 = pas d'offre annuelle affichée.")}<input id="ve-annuel" type="number" min="0" max="6" value="${v.annuel}"></div>
+        <div class="champ"><label for="ve-essai">Essai gratuit ${aide("va-essai", "Affiché sur la page Tarifs, dans les CGV et sur la vitrine, et proposé quand une demande arrive par la vitrine. 0 = pas d'essai.")}<div class="suffixe"><input id="ve-essai" type="number" min="0" max="365" value="${v.essai}"><span>jours</span></div></div>
+        <div class="champ"><label for="ve-annuel">Mois offerts à l'année ${aide("va-annuel", "Ex. 2 : payer à l'année revient à 10 mois. 0 = pas de paiement à l'année affiché.")}<input id="ve-annuel" type="number" min="0" max="6" value="${v.annuel}"></div>
       </div>
-      <div id="ve-offres"></div>
-      <button class="btn" type="button" id="ve-ajouter">+ Ajouter une offre</button>
       <h4>Publication</h4>
       <div class="champ"><label for="ve-date">En vigueur au ${aide("va-date", "La date écrite en haut des CGV et de la politique de confidentialité. Change-la quand tu modifies les textes.")}<input id="ve-date" type="date" value="${e(v.enVigueur)}"></div>
       <div class="champ"><label class="case"><input id="ve-publie" type="checkbox" ${v.publie ? "checked" : ""}> Publier (retire le bandeau « brouillon ») ${aide("va-pub", "Coche quand tes informations sont complètes et que les textes ont été relus. Avant, les pages restent visibles mais marquées « brouillon » et cachées des moteurs de recherche.")}</div>
@@ -2573,36 +2792,9 @@ function fenetreVente() {
     </form>`,
     charger,
   );
-  const lireOffres = () =>
-    [...document.querySelectorAll("[data-offre]")].map((f) => {
-      const val = (k) => f.querySelector(`[data-k="${k}"]`);
-      const arbre = f.querySelector(".arbre-modules");
-      return { nom: val("nom").value.trim(), prix: val("prix").value === "" ? null : Number(val("prix").value), texte: val("texte").value.trim(), ...(arbre ? lireArbre(arbre) : f._droits) };
-    });
-  const dessiner = () => {
-    $("#ve-offres").innerHTML = offres.map(ligneOffre).join("");
-    // Sans la liste des modules, on garde ceux déjà réglés tels quels.
-    document.querySelectorAll("[data-offre]").forEach((f, i) => {
-      f._droits = { modules: offres[i].modules, limites: offres[i].limites };
-      const a = f.querySelector(".arbre-modules");
-      if (a) brancherArbre(a);
-    });
-    $("#ve-ajouter").disabled = offres.length >= 6;
-  };
-  dessiner();
   const tva = () => ($("#ve-numtva-champ").hidden = $("#ve-tva").value !== "assujetti");
   tva();
   $("#ve-tva").addEventListener("change", tva);
-  $("#ve-ajouter").addEventListener("click", () => {
-    offres = [...lireOffres(), { nom: "", prix: null, texte: "", modules: [], limites: {} }];
-    dessiner();
-  });
-  $("#ve-offres").addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-retirer]");
-    if (!b) return;
-    offres = lireOffres().filter((_, i) => i !== Number(b.dataset.retirer));
-    dessiner();
-  });
   $("#f-vente").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const corps = {
@@ -2610,7 +2802,6 @@ function fenetreVente() {
       tva: $("#ve-tva").value,
       essai: Number($("#ve-essai").value || 0),
       annuel: Number($("#ve-annuel").value || 0),
-      offres: lireOffres(),
       enVigueur: $("#ve-date").value,
       publie: $("#ve-publie").checked,
     };

@@ -5,7 +5,10 @@
 // (section « Vente »). Tout est facultatif : un champ vide s'affiche
 // « à compléter » ; tant que « publier » n'est pas coché, les pages portent un
 // bandeau « brouillon » et ne sont pas indexées par les moteurs de recherche.
-// Le moteur sert GET /vente et POST /vente ; le panel affiche les pages.
+// Les formules de paiement sont ici aussi (« offres » dans le fichier) : c'est la seule source, pour le
+// panel, la page Tarifs et la vitrine. Une formule = { id, nom, prix, texte, visible, modules, limites }.
+//
+// Le moteur sert GET et POST /vente (textes légaux) et /formules ; le panel affiche les pages.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { ANCIENS, CLES, FICHES, RefusDroits, anciensModules, controler, nettoyerLimites, suivre } from "./droits.mjs";
@@ -22,28 +25,69 @@ export const PAGES = {
 
 export const CHAMPS = ["nom", "statut", "siren", "rcs", "adresse", "email", "telephone", "directeur", "numeroTva", "ville", "emailsService", "sauvegardesExternes"];
 
-// Prix d'exemple, à changer dans le panel. modules et limites : comme la fiche d'un client (droits.mjs).
-export const OFFRES_EXEMPLE = [
-  { nom: "Essentiel", prix: 29, texte: "Pour une boutique ou un laboratoire qui démarre.", modules: CLES.filter((k) => k !== "mcp"), limites: { comptes: 3, lectures: 30 } },
-  { nom: "Équipe", prix: 59, texte: "Pour une équipe avec plusieurs postes et apprentis.", modules: CLES, limites: { comptes: 10, lectures: 100 } },
-  { nom: "Sur mesure", prix: null, texte: "Plusieurs boutiques, une école, des besoins à part : on en parle.", modules: CLES, limites: {} },
+// Les formules de départ, à changer dans le panel (page Formules). modules et limites : comme la fiche
+// d'un client (droits.mjs). visible : montrée sur la page Tarifs et la vitrine.
+const SANS = (...k) => CLES.filter((m) => !k.includes(m));
+const AJOUTEES = [
+  { id: "recettes", nom: "Recettes", prix: null, texte: "Toutes vos recettes au même endroit, sur ordinateur et en labo.", visible: false, modules: ["recettes", "variantes", "labo", "historique", "imports", "courses"], limites: { comptes: 1, lectures: 0 } },
+  { id: "achats", nom: "Achats", prix: null, texte: "Factures, prix et commandes de tous vos fournisseurs.", visible: false, modules: ["fournisseurs", "factures", "mercuriales", "commandes", "utilisateurs", "ia"], limites: { comptes: 3, lectures: 30 } },
+  // Les instances d'avant les formules : elles gardent tout.
+  { id: "complet", nom: "Complet", prix: null, texte: "Tout RecipeLog.", visible: false, modules: CLES, limites: {} },
+  { id: "essai", nom: "Essai", prix: null, texte: "Ce que voit un client pendant son essai gratuit.", visible: false, modules: SANS("mcp"), limites: { comptes: 3, lectures: 10 } },
 ];
+const ESSENTIEL = {
+  id: "essentiel",
+  nom: "Essentiel",
+  prix: 29,
+  texte: "Pour une boutique ou un laboratoire qui démarre.",
+  visible: true,
+  modules: ["recettes", "variantes", "labo", "historique", "imports", "cahiers", "courses", "production", "cout", "fournisseurs", "factures", "utilisateurs", "ia"],
+  limites: { comptes: 3, lectures: 30 },
+};
+export const FORMULES = [
+  ESSENTIEL,
+  { id: "equipe", nom: "Équipe", prix: 59, texte: "Pour une équipe avec plusieurs postes et apprentis.", visible: true, modules: CLES, limites: { comptes: 10, lectures: 100 } },
+  { id: "sur-mesure", nom: "Sur mesure", prix: null, texte: "Plusieurs boutiques, une école, des besoins à part : on en parle.", visible: true, modules: CLES, limites: {} },
+  ...AJOUTEES,
+];
+const MAX_FORMULES = 12;
+
+const identifiant = (nom) => nom.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "formule";
+/** Un identifiant qui n'est pas déjà pris : il ne change plus, même si la formule change de nom. */
+function idLibre(nom, pris) {
+  const base = identifiant(nom);
+  let id = base;
+  for (let n = 2; pris.includes(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+/** L'exemple « Essentiel » d'avant les formules, jamais retouché : tout, sauf Claude. */
+const exempleIntact = (o) => o.nom === "Essentiel" && o.prix === 29 && o.texte === ESSENTIEL.texte && o.modules.length === CLES.length - 1 && !o.modules.includes("mcp") && JSON.stringify(o.limites) === JSON.stringify(ESSENTIEL.limites);
 
 /**
- * Une offre enregistrée quand le panel connaissait les modules « connus » : elle reçoit les morceaux
- * détachés depuis (droits.mjs, suivre). Avant les fiches de droits, elle s'écrivait
- * { utilisateurs, lectures, mcp, modules: { coupes, limites } }, et « Sur devis » à 0 lecture voulait
- * dire « selon le besoin », pas « aucune ».
+ * Les formules enregistrées quand le panel connaissait les modules « connus » : elles reçoivent les
+ * morceaux détachés depuis (droits.mjs, suivre). Avant les formules, une offre n'avait pas d'id et
+ * s'affichait toujours ; celles qui manquent sont ajoutées, cachées. Avant les fiches de droits, elle
+ * s'écrivait { utilisateurs, lectures, mcp, modules: { coupes, limites } }, et « Sur devis » à
+ * 0 lecture voulait dire « selon le besoin », pas « aucune ».
  */
-function offreActuelle(o, connus) {
-  if (Array.isArray(o?.modules)) return { ...o, modules: suivre(o.modules, connus), limites: nettoyerLimites(o.limites) };
-  const { utilisateurs, lectures, mcp, modules, ...reste } = o ?? {};
-  const selonBesoin = reste.prix == null && !lectures;
-  return {
-    ...reste,
-    modules: suivre(anciensModules(Array.isArray(modules?.coupes) ? modules.coupes : [], lectures || selonBesoin ? "les-deux" : "mcp", Boolean(mcp)), ANCIENS),
-    limites: nettoyerLimites({ ...(modules?.limites ?? {}), comptes: utilisateurs, ...(lectures ? { lectures } : {}) }),
-  };
+function formulesActuelles(offres, connus) {
+  if (!Array.isArray(offres)) return FORMULES;
+  const liste = [];
+  for (const o of offres) {
+    const { utilisateurs, lectures, mcp, modules, ...reste } = o ?? {};
+    const selonBesoin = reste.prix == null && !lectures;
+    const f = Array.isArray(modules)
+      ? { ...reste, modules: suivre(modules, connus), limites: nettoyerLimites(o.limites) }
+      : {
+          ...reste,
+          modules: suivre(anciensModules(Array.isArray(modules?.coupes) ? modules.coupes : [], lectures || selonBesoin ? "les-deux" : "mcp", Boolean(mcp)), ANCIENS),
+          limites: nettoyerLimites({ ...(modules?.limites ?? {}), comptes: utilisateurs, ...(lectures ? { lectures } : {}) }),
+        };
+    liste.push(f.id ? f : exempleIntact(f) ? ESSENTIEL : { id: idLibre(f.nom, liste.map((x) => x.id)), visible: true, ...f });
+  }
+  if (offres.some((o) => !o?.id)) for (const f of AJOUTEES) if (!liste.some((x) => x.id === f.id || x.nom === f.nom)) liste.push(f);
+  return liste;
 }
 
 export const PAR_DEFAUT = {
@@ -52,21 +96,57 @@ export const PAR_DEFAUT = {
   tva: "franchise",
   essai: 30,
   annuel: 2,
-  offres: OFFRES_EXEMPLE,
+  offres: FORMULES,
+  // La formule proposée quand on crée un client à l'essai.
+  essaiFormule: "essai",
   enVigueur: "",
   majLe: null,
 };
 
-/** Ce que comprend une offre, en une phrase (les grands modules, et la limite de recettes si elle les a). */
-const PAS_CITES = ["recettes", "variantes", "labo", "historique", "imports", "themes", "utilisateurs", "roles", "ia", "mcp"];
-function compris(o) {
-  const actif = (m) => o.modules.includes(m.cle) && (m.besoins ?? []).every((b) => o.modules.includes(b));
-  const noms = FICHES.modules.filter((m) => !PAS_CITES.includes(m.cle) && actif(m)).map((m) => m.nom.toLowerCase());
-  const n = o.limites.recettes;
-  const tout = [...(o.modules.includes("recettes") ? [n ? `jusqu'à ${n.toLocaleString("fr-FR")} recettes` : "recettes sans limite"] : []), ...noms];
-  const phrase = tout.length > 1 ? `${tout.slice(0, -1).join(", ")} et ${tout.at(-1)}` : (tout[0] ?? "le site et votre compte");
-  return phrase[0].toUpperCase() + phrase.slice(1);
+const nombre = (n) => n.toLocaleString("fr-FR");
+const enPhrase = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} et ${l.at(-1)}` : (l[0] ?? ""));
+
+/** Les modules qui marchent vraiment dans cette formule (un module à qui il en manque un autre est éteint). */
+export function modulesActifs({ modules }) {
+  const la = (k) => {
+    const m = FICHES.modules.find((x) => x.cle === k);
+    return modules.includes(k) && (m.besoins ?? []).every(la) && (!m.unSuffit || m.unSuffit.some(la));
+  };
+  return CLES.filter(la);
 }
+
+/** Ce que comprend une formule, une ligne par famille, pour un client. Les petits modules sont dans le tableau. */
+const PAS_CITES = ["recettes", "variantes", "labo", "historique", "imports", "themes", "utilisateurs", "roles", "ia", "mcp"];
+export function pointsForts(o) {
+  const actifs = modulesActifs(o);
+  const a = (k) => actifs.includes(k);
+  const { recettes, comptes, lectures } = o.limites;
+  const surDevis = o.prix == null;
+  const famille = (g) => {
+    const phrase = enPhrase(FICHES.modules.filter((m) => m.groupe === g && a(m.cle) && !PAS_CITES.includes(m.cle)).map((m) => m.nom.toLowerCase()));
+    return phrase && phrase[0].toUpperCase() + phrase.slice(1);
+  };
+  return [
+    !a("utilisateurs") || comptes === 1 ? "Un compte" : comptes ? `Jusqu'à ${nombre(comptes)} utilisateurs` : surDevis ? "Utilisateurs selon le besoin" : "Utilisateurs sans limite",
+    a("recettes") && (recettes ? `Jusqu'à ${nombre(recettes)} recettes` : "Recettes sans limite"),
+    ...FICHES.groupes.map(famille),
+    a("ia") && lectures !== 0
+      ? lectures ? `${nombre(lectures)} lecture${lectures > 1 ? "s" : ""} de factures par IA par mois` : surDevis ? "Lectures de factures par IA selon le besoin" : "Lecture des factures par IA"
+      : a("factures") && "Saisie des factures à la main",
+    a("mcp") && "Claude branché sur votre RecipeLog, avec votre propre abonnement",
+    "Sauvegarde chaque nuit, mises à jour et support compris",
+  ].filter(Boolean);
+}
+
+/** Les formules montrées sur la page Tarifs, et ce que la vitrine en reprend (GET /_plateforme/offres.json). */
+const visibles = (v) => v.offres.filter((o) => o.visible);
+export const offresPubliques = (v) => ({
+  publie: v.publie,
+  essai: v.essai,
+  annuel: v.annuel,
+  tva: v.tva,
+  offres: v.publie ? visibles(v).map((o) => ({ nom: o.nom, prix: o.prix, texte: o.texte, points: pointsForts(o) })) : [],
+});
 
 const fichier = (donnees) => `${donnees}/vente/vente.json`;
 
@@ -78,11 +158,13 @@ export async function lire(donnees) {
     v = {};
   }
   const { connus = CLES, ...garde } = v;
+  const offres = formulesActuelles(v.offres, connus);
   return {
     ...PAR_DEFAUT,
     ...garde,
     identite: { ...PAR_DEFAUT.identite, ...(v.identite ?? {}) },
-    offres: (Array.isArray(v.offres) ? v.offres : PAR_DEFAUT.offres).map((o) => offreActuelle(o, connus)),
+    offres,
+    essaiFormule: [v.essaiFormule, "essai"].find((id) => offres.some((o) => o.id === id)) ?? null,
   };
 }
 
@@ -98,32 +180,25 @@ const entier = (v, min, max, nom) => {
   return n;
 };
 
-/** Contrôle et range ce que le panel envoie. */
+/** Contrôle une formule envoyée par le panel. */
+function nettoyerFormule(o) {
+  const nom = texte(o?.nom, 40, "Nom");
+  if (!nom) throw new RefusVente("Donne un nom à cette formule.");
+  const prix = entier(o.prix, 0, 100000, `${nom}, prix`);
+  try {
+    return { nom, prix: prix == null ? null : Math.round(prix * 100) / 100, texte: texte(o.texte, 200, `${nom}, description`), visible: o.visible === true, ...controler(o) };
+  } catch (e) {
+    throw e instanceof RefusDroits ? new RefusVente(`${nom} : ${e.message}`) : e;
+  }
+}
+
+/** Contrôle et range ce que le panel envoie (textes légaux, essai, mois offerts). */
 export function nettoyer(c) {
   if (!c || typeof c !== "object") throw new RefusVente("Réglages manquants.");
   const identite = {};
   for (const k of CHAMPS) identite[k] = texte(c.identite?.[k], k === "adresse" ? 300 : 160, k);
   if (identite.email && !/^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/.test(identite.email)) throw new RefusVente("Adresse e-mail invalide.");
   if (identite.siren && !/^[0-9 ]{9,17}$/.test(identite.siren)) throw new RefusVente("SIREN : 9 chiffres (ou SIRET : 14 chiffres).");
-  if (!Array.isArray(c.offres) || c.offres.length > 6) throw new RefusVente("De 0 à 6 offres.");
-  const offres = c.offres.map((o, i) => {
-    const nom = texte(o?.nom, 40, `Offre ${i + 1}, nom`);
-    if (!nom) throw new RefusVente(`Offre ${i + 1} : donne-lui un nom.`);
-    const prix = entier(o.prix, 0, 100000, `${nom}, prix`);
-    let droits;
-    try {
-      droits = controler(o);
-    } catch (e) {
-      throw e instanceof RefusDroits ? new RefusVente(`${nom} : ${e.message}`) : e;
-    }
-    return {
-      nom,
-      prix: prix == null ? null : Math.round(prix * 100) / 100,
-      texte: texte(o.texte, 200, `${nom}, description`),
-      // Mis d'un coup dans la fiche d'un client (onglet Modules → « Appliquer »).
-      ...droits,
-    };
-  });
   if (!["franchise", "assujetti"].includes(c.tva)) throw new RefusVente("TVA : franchise ou assujetti.");
   const date = texte(c.enVigueur, 10, "Date");
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new RefusVente("Date : AAAA-MM-JJ.");
@@ -133,7 +208,6 @@ export function nettoyer(c) {
     tva: c.tva,
     essai: entier(c.essai, 0, 365, "Essai") ?? 0,
     annuel: entier(c.annuel, 0, 6, "Mois offerts à l'année") ?? 0,
-    offres,
     enVigueur: date,
   };
 }
@@ -153,13 +227,50 @@ export function manques(v) {
   return m;
 }
 
-export async function regler(donnees, corps) {
-  const v = { ...nettoyer(corps), majLe: new Date().toISOString(), connus: CLES };
+async function ecrire(donnees, v) {
   await mkdir(`${donnees}/vente`, { recursive: true });
   const tmp = `${fichier(donnees)}.${randomBytes(4).toString("hex")}`;
-  await writeFile(tmp, `${JSON.stringify(v, null, 2)}\n`);
+  await writeFile(tmp, `${JSON.stringify({ ...v, majLe: new Date().toISOString(), connus: CLES }, null, 2)}\n`);
   await rename(tmp, fichier(donnees));
-  return { ...(await lire(donnees)), manques: manques(v) };
+  return resume(donnees);
+}
+
+export async function resume(donnees) {
+  const v = await lire(donnees);
+  return { ...v, manques: manques(v) };
+}
+
+export async function regler(donnees, corps) {
+  const { offres, essaiFormule } = await lire(donnees);
+  return ecrire(donnees, { ...nettoyer(corps), offres, essaiFormule });
+}
+
+// ------------------------------------------------------------ formules
+/** Ce que deviendrait la liste avec cette formule, sans rien enregistrer. id absent = nouvelle formule. */
+export async function avecFormule(donnees, corps) {
+  const v = await lire(donnees);
+  const f = nettoyerFormule(corps);
+  const id = corps.id ?? idLibre(f.nom, v.offres.map((x) => x.id));
+  if (corps.id && !v.offres.some((x) => x.id === id)) throw new RefusVente("Cette formule n'existe plus : recharge la page.");
+  if (v.offres.some((x) => x.id !== id && x.nom === f.nom)) throw new RefusVente(`« ${f.nom} » existe déjà.`);
+  if (!corps.id && v.offres.length >= MAX_FORMULES) throw new RefusVente(`${MAX_FORMULES} formules au plus.`);
+  const offres = corps.id ? v.offres.map((x) => (x.id === id ? { id, ...f } : x)) : [...v.offres, { id, ...f }];
+  return { ...v, offres, essaiFormule: corps.essai === true ? id : v.essaiFormule === id && corps.essai === false ? null : v.essaiFormule };
+}
+export const enregistrerFormules = ecrire;
+
+export async function retirerFormule(donnees, id) {
+  const v = await lire(donnees);
+  if (!v.offres.some((x) => x.id === id)) throw new RefusVente("Cette formule n'existe plus : recharge la page.");
+  return ecrire(donnees, { ...v, offres: v.offres.filter((x) => x.id !== id), essaiFormule: v.essaiFormule === id ? null : v.essaiFormule });
+}
+
+/** Met une formule avant celle qui la précède (l'ordre de la page Tarifs). */
+export async function monterFormule(donnees, id) {
+  const v = await lire(donnees);
+  const i = v.offres.findIndex((x) => x.id === id);
+  if (i > 0) v.offres = v.offres.toSpliced(i - 1, 2, v.offres[i], v.offres[i - 1]);
+  return ecrire(donnees, v);
 }
 
 // ------------------------------------------------------------ pages publiques
@@ -167,6 +278,27 @@ export async function regler(donnees, corps) {
 const echapper = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const prixFr = (n) => `${Number(n).toLocaleString("fr-FR", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })} €`;
 const dateFr = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+
+/** Le tableau « Comparer » : les nombres, puis une ligne par module (ceux qu'aucune formule n'a ne sont pas montrés). */
+const EN_NOMBRE = ["recettes", "utilisateurs", "ia"];
+function comparer(offres) {
+  const actifs = offres.map(modulesActifs);
+  const cellules = (f) => offres.map((o, i) => `<td>${f(o, actifs[i])}</td>`).join("");
+  const oui = `<span class="oui" role="img" aria-label="Compris">✓</span>`;
+  const non = `<span class="non" role="img" aria-label="Pas compris">–</span>`;
+  const limite = (cle, module, vide, devis = "selon le besoin") => (o, a) => (!a.includes(module) ? (cle === "comptes" ? "1" : non) : o.limites[cle] ? nombre(o.limites[cle]) : o.limites[cle] === 0 ? non : o.prix == null ? devis : vide);
+  const groupes = FICHES.groupes
+    .map((g) => [g, FICHES.modules.filter((m) => m.groupe === g && !EN_NOMBRE.includes(m.cle) && actifs.some((a) => a.includes(m.cle)))])
+    .filter(([, l]) => l.length)
+    .map(([g, l]) => `<tr class="groupe"><th colspan="${offres.length + 1}" scope="colgroup">${echapper(g)}</th></tr>${l.map((m) => `<tr><th scope="row">${echapper(m.nom)}</th>${cellules((_, a) => (a.includes(m.cle) ? oui : non))}</tr>`).join("")}`)
+    .join("");
+  return `<h2>Comparer</h2><div class="comparer"><table><thead><tr><td></td>${offres.map((o) => `<th scope="col">${echapper(o.nom)}</th>`).join("")}</tr></thead><tbody>
+      <tr><th scope="row">Utilisateurs</th>${cellules(limite("comptes", "utilisateurs", "sans limite"))}</tr>
+      ${actifs.some((a) => a.includes("recettes")) ? `<tr><th scope="row">Recettes</th>${cellules(limite("recettes", "recettes", "sans limite", "sans limite"))}</tr>` : ""}
+      ${actifs.some((a) => a.includes("ia")) ? `<tr><th scope="row">Factures lues par IA, par mois</th>${cellules(limite("lectures", "ia", "comprises"))}</tr>` : ""}
+      ${groupes}</tbody></table></div>
+      <p class="petit">Vos données restent à vous : l'export de vos recettes est possible avec toutes les formules.</p>`;
+}
 
 /** Rend une page. nom = clé de PAGES. */
 export function page(nom, v, { domaine, cssUrl }) {
@@ -191,26 +323,18 @@ export function page(nom, v, { domaine, cssUrl }) {
 
   const corps = {
     tarifs: () => {
-      const cartes = v.offres
+      const offres = visibles(v);
+      const cartes = offres
         .map(
-          (o) => {
-            const { comptes, lectures } = o.limites;
-            const ia = o.modules.includes("ia") && lectures !== 0;
-            return `<article class="offre"><h2>${echapper(o.nom)}</h2>
+          (o) => `<article class="offre"><h2>${echapper(o.nom)}</h2>
       <p class="prix">${o.prix == null ? "Sur devis" : `${prixFr(o.prix)}<small> / mois</small>`}</p>
       ${o.texte ? `<p>${echapper(o.texte)}</p>` : ""}
-      <ul>
-        <li>${!o.modules.includes("utilisateurs") ? "Un compte" : comptes ? `Jusqu'à ${comptes} utilisateur${comptes > 1 ? "s" : ""}` : "Utilisateurs selon le besoin"}</li>
-        <li>${echapper(compris(o))}</li>
-        <li>${!ia ? "Saisie des factures à la main" : lectures ? `${lectures} lecture${lectures > 1 ? "s" : ""} de factures par IA par mois` : o.prix == null ? "Lectures de factures par IA selon le besoin" : "Lecture des factures par IA"}</li>
-        ${o.modules.includes("mcp") ? "<li>Accès pour Claude (MCP)</li>" : ""}
-        <li>Sauvegarde chaque nuit, mises à jour et support compris</li>
-      </ul></article>`;
-          },
+      <ul>${pointsForts(o).map((t) => `<li>${echapper(t)}</li>`).join("")}</ul></article>`,
         )
         .join("");
       return `<p class="chapo">${v.essai ? `Essai gratuit de ${v.essai} jours, sans carte bancaire. ` : ""}Sans engagement : vous arrêtez quand vous voulez, à la fin du mois payé.${v.annuel ? ` À l'année, ${v.annuel} mois offert${v.annuel > 1 ? "s" : ""}.` : ""}</p>
       <div class="offres">${cartes || "<p>Les offres arrivent bientôt.</p>"}</div>
+      ${offres.length > 1 ? comparer(offres) : ""}
       <p class="petit">Prix en euros par mois, ${ht}. Réservé aux professionnels. Voir les <a href="/cgv">conditions générales de vente</a>.</p>`;
     },
     "mentions-legales": () => `
@@ -226,9 +350,9 @@ export function page(nom, v, { domaine, cssUrl }) {
       <p class="petit">En vigueur au ${enVigueur}.</p>
       <h2>1. Objet</h2><p>Ces conditions encadrent l'abonnement au service en ligne RecipeLog (recettes, coûts de revient, fournisseurs et factures), fourni par ${editeur} (« RecipeLog », voir les <a href="/mentions-legales">mentions légales</a>) à un client professionnel (« le Client »). Elles priment sur tout autre document du Client.</p>
       <h2>2. Clients concernés</h2><p>Le service est réservé aux professionnels (artisans, restaurants, pâtisseries, traiteurs, écoles…) agissant pour leur activité. Le Client déclare avoir cette qualité ; le droit de rétractation du Code de la consommation ne s'applique donc pas.</p>
-      <h2>3. Commande et essai</h2><p>L'abonnement démarre à la création de l'espace du Client (son adresse &lt;nom&gt;.${echapper(domaine)}).${v.essai ? ` Un essai gratuit de ${v.essai} jours est proposé ; à son terme, l'espace est mis en pause tant que le Client n'a pas choisi d'offre. Les données de l'essai sont gardées 30 jours.` : ""}</p>
+      <h2>3. Commande et essai</h2><p>L'abonnement démarre à la création de l'espace du Client (son adresse &lt;nom&gt;.${echapper(domaine)}).${v.essai ? ` Un essai gratuit de ${v.essai} jours est proposé ; à son terme, l'espace passe en lecture seule : le Client peut consulter et exporter ses données, mais plus les modifier, tant qu'il n'a pas choisi d'offre. Les données de l'essai sont gardées 30 jours.` : ""}</p>
       <h2>4. Offres et prix</h2><p>Les offres, ce qu'elles comprennent (utilisateurs, lectures de factures par IA, accès MCP) et leurs prix sont ceux de la page <a href="/tarifs">Tarifs</a> au jour de la commande, en euros, ${ht}. RecipeLog peut changer ses prix pour l'avenir en prévenant le Client par e-mail au moins 30 jours avant ; le Client peut alors résilier sans frais.</p>
-      <h2>5. Paiement</h2><p>L'abonnement est payable d'avance, chaque mois ou chaque année, par virement ou par le moyen indiqué sur la facture. Une facture est émise à chaque échéance. En cas de retard, sont dues des pénalités au taux de trois fois le taux d'intérêt légal et l'indemnité forfaitaire de 40 € pour frais de recouvrement (articles L441-10 et D441-5 du Code de commerce). Après une relance restée sans réponse 15 jours, l'espace peut être mis en pause, sans perte de données.</p>
+      <h2>5. Paiement</h2><p>L'abonnement est payable d'avance, chaque mois ou chaque année, par virement ou par le moyen indiqué sur la facture. Une facture est émise à chaque échéance. En cas de retard, sont dues des pénalités au taux de trois fois le taux d'intérêt légal et l'indemnité forfaitaire de 40 € pour frais de recouvrement (articles L441-10 et D441-5 du Code de commerce). Après une relance restée sans réponse 15 jours, l'espace peut passer en lecture seule (consultation et export), puis être mis en pause, sans perte de données.</p>
       <h2>6. Durée et résiliation</h2><p>L'abonnement se renouvelle tout seul pour la même période. Le Client peut le résilier à tout moment par e-mail ou depuis « Signaler un problème » ; la résiliation prend effet à la fin de la période déjà payée, sans remboursement de la période en cours. RecipeLog peut résilier en cas de manquement grave du Client (usage illégal, impayé persistant, atteinte à la sécurité) après une mise en demeure restée sans effet 15 jours, ou avec un préavis de 3 mois s'il arrête le service.</p>
       <h2>7. Fin de contrat et données</h2><p>Pendant 30 jours après la fin, le Client peut demander l'export de ses données (recettes, photos et factures). Ensuite son espace, sa base et ses fichiers sont supprimés ; les sauvegardes disparaissent au plus tard 6 mois après, au fil de leur rotation.</p>
       <h2>8. Ce que fournit RecipeLog</h2><p>L'accès au service, ses mises à jour, une sauvegarde chaque nuit (gardée 7 jours, 4 semaines et 6 mois), la surveillance et le support en français par « Signaler un problème » ou par e-mail, les jours ouvrés. RecipeLog vise une disponibilité de 99 % par mois hors maintenances annoncées ; c'est un objectif, pas une garantie. L'état du service est affiché sur status.${echapper(domaine)}. Les maintenances sont annoncées par bandeau et par e-mail au moins 24 heures avant, sauf urgence de sécurité.</p>

@@ -86,11 +86,16 @@ describe("archives des clients supprimés", () => {
   it("garde la fiche de droits du client et la lui rend", async () => {
     const c = "maison-du-pain";
     await droits.preparer(d, []);
-    await droits.regler(d, { client: c, modules: ["cahiers", "ia", "fournisseurs", "factures"], limites: { recettes: 200, comptes: 5, lectures: 0 }, offre: "Pro" });
+    const pro = { id: "pro", nom: "Pro", modules: ["cahiers", "ia"], limites: { recettes: 200 } };
+    await droits.regler(d, { client: c, formule: "pro", modules: ["cahiers", "ia", "fournisseurs", "factures"], limites: { recettes: 200, comptes: 5, lectures: 0 } }, [pro]);
     await noterDroits(d, c, { fiche: await droits.oublier(d, c) });
     expect(await droits.ficheDe(d, c)).toBeNull();
-    await droits.remettre(d, c, await lireDroits(d, ID));
-    expect(await droits.ficheDe(d, c)).toMatchObject({ modules: ["cahiers", "fournisseurs", "factures", "ia"], limites: { recettes: 200, comptes: 5, lectures: 0 }, offre: "Pro" });
+    await droits.remettre(d, c, await lireDroits(d, ID), [pro]);
+    const eu = { modules: ["cahiers", "fournisseurs", "factures", "ia"], limites: { recettes: 200, comptes: 5, lectures: 0 } };
+    expect(await droits.ficheDe(d, c)).toMatchObject({ ...eu, offre: "Pro", plus: ["fournisseurs", "factures"], ajustes: { comptes: 5, lectures: 0 } });
+    // Sa formule n'existe plus : il garde ce qu'il avait, à la carte.
+    await droits.remettre(d, c, await lireDroits(d, ID), []);
+    expect(await droits.ficheDe(d, c)).toMatchObject({ ...eu, formule: null, offre: null });
   });
 
   it("client supprimé avant que les recettes soient une option : il revient avec", async () => {
@@ -109,7 +114,7 @@ describe("archives des clients supprimés", () => {
       mcpCle: false,
     });
     const f = (await droits.ficheDe(d, "avant"))!;
-    expect(f).toMatchObject({ limites: { recettes: 200, comptes: 5, lectures: 12, facturesAttente: 5 }, offre: "Pro" });
+    expect(f).toMatchObject({ limites: { recettes: 200, comptes: 5, lectures: 12, facturesAttente: 5 } });
     expect(f.limites).not.toHaveProperty("mcpCle");
     expect(droits.CLES.filter((k: string) => !f.modules.includes(k))).toEqual(["cahiers", "mcp"]);
     // Encore plus vieille, sans rien de noté : tout est compris, comme avant.

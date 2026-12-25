@@ -488,11 +488,8 @@ body.pause { min-height: 100vh; display: flex; align-items: center; justify-cont
 
 /* ---------------------------------------------------------------- vente (lot 8) */
 .carte-vente { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; }
-.liste-offres { margin: 0 0 10px; padding-left: 18px; }
 .liens-vente { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; font-size: 14px; }
 .fenetre h4 { font-family: var(--f-mono); font-weight: 500; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 20px 0 10px; }
-.offre-champ { border: 1px solid var(--line2); border-radius: var(--r-md); padding: 10px 12px 12px; margin: 0 0 12px; }
-.offre-champ legend { font-weight: 600; padding: 0 6px; }
 .champ input[type=date] { width: 100%; background: var(--creux); border: 1px solid var(--line2); border-radius: var(--r-md); padding: 10px 12px; }
 
 /* pages publiques : tarifs et textes légaux */
@@ -641,7 +638,7 @@ pre.pf-log { margin: 0; padding: 12px; border-top: 1px solid var(--line); backgr
 .nt-avance summary { cursor: pointer; font-weight: 600; margin-bottom: 10px; }
 .nt-avance .champ { margin-bottom: 10px; }
 
-/* Fiche de droits (onglet Modules d'un client, offres de Tarifs) : une famille par titre, flèche ▸
+/* Fiche de droits (onglet Modules d'un client, formules) : une famille par titre, flèche ▸
    qui ouvre les réglages d'une ligne, ligne grisée quand il lui manque un autre module. */
 .arbre-modules { display: flex; flex-direction: column; gap: 2px; }
 .arbre-modules h4 { margin: 14px 0 2px; }
@@ -664,7 +661,32 @@ pre.pf-log { margin: 0; padding: 12px; border-top: 1px solid var(--line); backgr
 .etiquette.petite { font-size: 11px; padding: 1px 6px; }
 #f-modules .aide-ligne { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #f-modules .aide-ligne .droite { margin-left: auto; display: flex; gap: 6px; }
-#f-modules .aide-ligne select { flex: 1; min-width: 180px; max-width: 320px; }
+#f-modules .aide-ligne select { flex: 1; min-width: 180px; max-width: 320px; background: var(--creux); border: 1px solid var(--line2); border-radius: var(--r-md); padding: 9px 12px; }
 #f-essai .suffixe { max-width: 140px; }
-.offre-modules { margin-top: 8px; }
-.offre-modules > summary { cursor: pointer; font-weight: 600; }
+.choix-nombre { display: flex; gap: 8px; }
+.choix-nombre select, .choix-nombre .suffixe { flex: 1; min-width: 0; }
+.choix-nombre .suffixe[hidden] { display: none; }
+.exception[hidden] { display: none; }
+.sous-champ { margin: 6px 0 0; }
+
+/* Formules : une carte par formule, et le résumé « Essentiel, plus Commandes » dans la fiche d'un client. */
+.formules { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.formule { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; }
+.formule-t { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.formule-t h3 { margin: 0; font-family: var(--f-title); font-weight: 400; font-size: 21px; }
+.formule-t .prix { font-weight: 600; color: var(--soft); }
+.formule-t .droite { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.formule p { margin: 6px 0 0; }
+.formule-client { background: var(--creux); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 14px; margin: 0 0 16px; }
+.formule-client p { margin: 0; }
+.formule-client p + p { margin-top: 4px; }
+.apercu-formule { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.apercu-formule li { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; }
+
+/* Page Tarifs : le tableau « Comparer ». */
+.comparer { overflow-x: auto; margin: 8px 0; }
+.comparer th[scope=col] { font-family: var(--f-title); font-weight: 400; font-size: 17px; }
+.comparer tbody th[scope=row] { font-weight: 400; color: var(--soft); }
+.comparer .groupe th { padding-top: 18px; font-family: var(--f-mono); font-weight: 500; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.comparer .oui { color: var(--ok); font-weight: 600; }
+.comparer .non { color: var(--muted); }
