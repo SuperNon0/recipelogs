@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { besoinCoupe, moduleDeLaPage, modulesCoupes, permissionsSansModules } from "@/lib/modules";
+import { modulesCoupes } from "@/lib/droits";
+import { besoinCoupe, moduleDeLaPage, permissionsSansModules } from "@/lib/modules";
 import { AppSidebar, AppTabBar, AppTopBar, type NavCounts } from "@/components/AppNav";
 import { CommandPalette } from "@/components/ui/CommandPalette";
 import { ZoomReset } from "@/components/ZoomReset";
@@ -182,7 +183,7 @@ export default async function RootLayout({
   return (
     <EncreHtml>
       {fonts}
-      <body data-no={missing.length ? missing.join(" ") : undefined} data-off={off.size ? [...off].join(" ") : undefined}>
+      <body data-no={missing.length ? missing.join(" ") : undefined}>
         {isDemo() && <DemoBanner />}
         <PlatformBanners bandeaux={annonces.bandeaux} maintenanceEnCours={annonces.maintenance ? annonces.maintenance.message : null} />
         {viewingAs && <ViewAsBanner email={viewingAs.email} role={viewingAs.role?.name ?? "sans rôle"} />}

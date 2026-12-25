@@ -40,3 +40,15 @@ Le bouton « Mettre à jour le site » (`deploy/proxmox/deploy.sh`) télécharge
 GitHub Actions (`.github/workflows/server-build.yml`, release `server-builds`) au lieu de le construire
 sur le serveur, très lent. Ce workflow doit donc rester vert sur `main` : s'il échoue, le serveur
 reconstruit tout lui-même (15 min et plus).
+
+## Modules (options d'un site)
+
+Tout ce qui concerne un module est écrit une seule fois, dans sa fiche (`src/lib/fiches.ts`) : nom, aide,
+pages, droits, outils de Claude, limites, et de quoi il a besoin. Les menus, les serrures et le panel en
+découlent.
+
+- nouvelle page, action, fichier ou outil Claude d'un module : l'ajouter à sa fiche, et donner le module à la
+  garde (`requireAccess("…", "module")`, `apiDenied`, `requireModule`) ;
+- après un changement des fiches : `pnpm fiches` (écrit `plateforme/panel/fiches.json`, la copie lue par le panel) ;
+- `pnpm build` puis `pnpm robot` éteint chaque module à son tour, ouvre toutes les pages et essaie ce qui est
+  interdit (base jetable sur la machine). GitHub le fait à chaque PR : si quelque chose fuit, l'image n'est pas publiée.

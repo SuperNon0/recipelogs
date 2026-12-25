@@ -13,7 +13,7 @@ export function OrderReminder({ jour, rappels, peutCommander }: { jour: number; 
   if (!rappels.length) return null;
   const reste = rappels.filter((r) => !r.commandee).length;
   return (
-    <section className="order-reminder" data-module="commandes">
+    <section className="order-reminder">
       <div className="sect-title" style={{ marginTop: 6 }}>
         <h2 style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <BellRing size={17} /> À commander aujourd&apos;hui ({JOURS[jour - 1].nom})

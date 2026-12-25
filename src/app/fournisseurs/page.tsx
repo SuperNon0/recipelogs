@@ -1,3 +1,4 @@
+import { SiModule } from "@/components/auth/Permissions";
 import Link from "next/link";
 import { Receipt, ShoppingCart, Store, Users } from "lucide-react";
 import { requirePage } from "@/lib/auth/guard";
@@ -21,15 +22,19 @@ export default async function SuppliersPage() {
       <div className="page-head">
         <h1>Comparer les prix</h1>
         <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Link href="/fournisseurs/commandes" className="fl-btn fl-btn-primary" data-module="commandes">
-            <ShoppingCart size={15} /> Commandes
-          </Link>
+          <SiModule module="commandes">
+            <Link href="/fournisseurs/commandes" className="fl-btn fl-btn-primary">
+              <ShoppingCart size={15} /> Commandes
+            </Link>
+          </SiModule>
           <Link href="/fournisseurs/liste" className="fl-btn fl-btn-secondary">
             <Users size={15} /> Mes fournisseurs
           </Link>
-          <Link href="/factures" className="fl-btn fl-btn-secondary" data-module="factures">
-            <Receipt size={15} /> Factures
-          </Link>
+          <SiModule module="factures">
+            <Link href="/factures" className="fl-btn fl-btn-secondary">
+              <Receipt size={15} /> Factures
+            </Link>
+          </SiModule>
         </span>
         <p className="sub">
           Prix payés à la dernière facture, ramenés au kg, au litre ou à la pièce. Coche jusqu&apos;à 3 fournisseurs.

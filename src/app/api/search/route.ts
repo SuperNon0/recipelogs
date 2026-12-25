@@ -5,7 +5,7 @@ import { normalizeForSearch } from "@/lib/recipes";
 import { searchByIngredient, searchInText } from "@/lib/fullSearch";
 import { foldText } from "@/lib/textSearch";
 import { apiDenied } from "@/lib/auth/guard";
-import { modulesCoupes } from "@/lib/modules";
+import { modulesCoupes } from "@/lib/droits";
 import { hiddenCookbookIds, visibleRecipeIds } from "@/lib/auth/visibility";
 
 /**

@@ -8,6 +8,7 @@ import { SupplierDetail } from "@/components/suppliers/SupplierDetail";
 import { listPendingInvoices } from "@/lib/pendingInvoices";
 import { viewerCan } from "@/lib/auth/viewer";
 import { modesAnalyse } from "@/lib/ia/analyse";
+import { moduleActif } from "@/lib/droits";
 
 export const dynamic = "force-dynamic";
 
@@ -15,11 +16,12 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
   const viewer = await requirePage("costs.view");
   const { id } = await params;
   const peutModifier = viewerCan(viewer, "costs.edit");
-  const [supplier, bases, aTraiter, modes] = await Promise.all([
+  const [supplier, bases, aTraiter, modes, factures] = await Promise.all([
     loadSupplier(Number(id) || 0),
     prisma.ingredientBase.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     peutModifier ? listPendingInvoices({ kind: "mercuriale", supplierId: Number(id) || -1 }) : Promise.resolve([]),
     modesAnalyse(),
+    moduleActif("factures"),
   ]);
   if (!supplier) notFound();
   return (
@@ -28,7 +30,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
         <ChevronLeft size={14} /> Comparer les prix
       </Link>
       <SupplierDetail
-        supplier={supplier}
+        supplier={factures ? supplier : { ...supplier, orders: [] }}
         bases={bases}
         aTraiter={aTraiter}
         modes={modes}

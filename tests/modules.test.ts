@@ -1,18 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { besoinCoupe, lireLimites, moduleDeLaPage, moduleDeLOutil, modulesEffectifs, permissionsSansModules } from "@/lib/modules";
+import { readFileSync } from "node:fs";
+import { FICHES, GROUPES, type Fiche } from "@/lib/fiches";
+import { fichesPourLePanel } from "@/lib/fichesPanel";
+import { MODULE_CLES, besoinCoupe, lireLimites, moduleDeLaPage, moduleDeLOutil, modulesEffectifs, modulesHorsOffre, permissionsSansModules } from "@/lib/modules";
+import { ALL_PERMISSIONS } from "@/lib/auth/permissions";
 import { MEMBRE_PERMISSIONS } from "@/lib/auth/roleMembre";
 
 describe("modules en option", () => {
   it("couper un parent coupe ses sous-modules", () => {
     const off = modulesEffectifs(["fournisseurs"]);
-    expect([...off].sort()).toEqual(["commandes", "factures", "fournisseurs", "mercuriales", "ventes"]);
+    expect([...off].sort()).toEqual(["commandes", "factures", "fournisseurs", "ia", "mercuriales", "ventes"]);
   });
   it("un sous-module seul ne coupe pas son parent", () => {
     expect([...modulesEffectifs(["mercuriales"])]).toEqual(["mercuriales"]);
   });
-  it("les trois imports coupés coupent « Imports »", () => {
-    expect(modulesEffectifs(["import-json", "import-video", "import-recipekeeper"]).has("imports")).toBe(true);
-    expect(modulesEffectifs(["import-json"]).has("imports")).toBe(false);
+  it("la lecture par IA reste tant qu'il y a des factures ou des mercuriales à lire", () => {
+    expect(modulesEffectifs(["factures"]).has("ia")).toBe(false);
+    expect(modulesEffectifs(["factures", "mercuriales"]).has("ia")).toBe(true);
+  });
+  it("un module absent de l'offre est éteint", () => {
+    const off = modulesHorsOffre(["fournisseurs", "factures"], MODULE_CLES);
+    expect(off.has("factures")).toBe(false);
+    expect(off.has("cahiers")).toBe(true);
+    expect(modulesHorsOffre([], MODULE_CLES).size).toBe(MODULE_CLES.length);
   });
   it("une liste de modules : un seul suffit", () => {
     expect(besoinCoupe([["factures", "mercuriales"]], modulesEffectifs(["factures"]))).toBe(false);
@@ -29,7 +39,7 @@ describe("modules en option", () => {
     expect(moduleDeLaPage("/fournisseurs/12")).toBe("fournisseurs");
     expect(moduleDeLaPage("/factures/4")).toBe("factures");
     expect(moduleDeLaPage("/cookbooks")).toBe("cahiers");
-    expect(moduleDeLaPage("/settings/export")).toBe("import-json");
+    expect(moduleDeLaPage("/settings/export")).toBe("imports");
     expect(moduleDeLaPage("/settings/ia")).toEqual(["factures", "mercuriales"]);
     expect(moduleDeLaPage("/api/factures/a-traiter/3/1")).toEqual(["factures", "mercuriales"]);
     expect(moduleDeLaPage("/settings/ingredients")).toBeNull();
@@ -45,13 +55,23 @@ describe("modules en option", () => {
 });
 
 import { MCP_TOOLS } from "@/lib/mcp/tools";
-describe("outils MCP des modules", () => {
-  it("chaque outil rangé dans un module existe", async () => {
-    const src = (await import("node:fs")).readFileSync("src/lib/modules.ts", "utf8");
-    const noms = [...src.slice(src.indexOf("const OUTILS")).matchAll(/^  ([a-z_]+): (?:"[a-z-]+"|DOCUMENTS),$/gm)].map((m) => m[1]);
-    const existants = new Set(MCP_TOOLS.map((t) => t.name));
-    expect(noms.length).toBeGreaterThan(40);
-    expect(noms.filter((n) => !existants.has(n))).toEqual([]);
+describe("les fiches", () => {
+  const fiches: readonly Fiche[] = FICHES;
+  it("ne parlent que de modules, de groupes, de permissions et d'outils qui existent", () => {
+    const outils = new Set(MCP_TOOLS.map((t) => t.name));
+    for (const f of fiches) {
+      expect(GROUPES, f.cle).toContain(f.groupe);
+      for (const m of [...(f.besoins ?? []), ...(f.unSuffit ?? []), ...(f.avant && f.avant !== "*" ? [f.avant] : [])]) expect(MODULE_CLES, f.cle).toContain(m);
+      for (const p of f.permissions ?? []) expect(ALL_PERMISSIONS, f.cle).toContain(p);
+      expect((f.outils ?? []).filter((o) => !outils.has(o)), f.cle).toEqual([]);
+    }
+  });
+  it("chaque limite a sa propre clé", () => {
+    const cles = fiches.flatMap((f) => (f.limites ?? []).map((l) => l.cle));
+    expect(new Set(cles).size).toBe(cles.length);
+  });
+  it("la liste du panel est à jour (sinon : pnpm fiches)", () => {
+    expect(readFileSync("plateforme/panel/fiches.json", "utf8")).toBe(fichesPourLePanel());
   });
 });
 

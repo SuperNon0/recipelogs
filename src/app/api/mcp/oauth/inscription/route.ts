@@ -1,6 +1,6 @@
-import { mcpPermis } from "@/lib/mcp/allowed";
 import { oauthSetup, registerClient } from "@/lib/mcp/oauth";
 import { oauthJson, oauthNotFound, oauthPreflight } from "@/lib/mcp/oauthHttp";
+import { moduleActif } from "@/lib/droits";
 
 /**
  * Inscription automatique d'une application (RFC 7591, « DCR »). Ouverte à tous,
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   const setup = oauthSetup();
-  if (!setup || !(await mcpPermis())) return oauthNotFound();
+  if (!setup || !(await moduleActif("mcp"))) return oauthNotFound();
   let body: unknown;
   try {
     body = JSON.parse((await req.text()).slice(0, 20000));

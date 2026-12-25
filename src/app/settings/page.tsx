@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { DOCUMENTS, besoinCoupe, modulesCoupes, type Besoin } from "@/lib/modules";
+import { modulesCoupes, droits, moduleActif } from "@/lib/droits";
+import { DOCUMENTS, besoinCoupe, type Besoin } from "@/lib/modules";
 import { ChevronRight, Clapperboard, Download, KeyRound, LifeBuoy, LogOut, Scale, Users, Euro, Receipt, ShoppingCart, BadgeEuro, Sparkles, Store, FileArchive, FileJson, FolderOpen, Palette, Plug, Tag, Wheat } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { listPdfThemes } from "@/lib/pdfThemes";
 import { getSiteUrl } from "@/app/actions/settings";
 import { getMcpToken } from "@/lib/mcp/token";
-import { mcpPermis, mcpKeyAllowed } from "@/lib/mcp/allowed";
 import { oauthSetup } from "@/lib/mcp/oauth";
 import { SiteSettings } from "@/components/settings/SiteSettings";
 import { AppearanceSettings } from "@/components/settings/AppearanceSettings";
@@ -24,7 +24,8 @@ export default async function SettingsPage() {
   // Module coupé dans le panel : sa ligne n'est pas envoyée du tout.
   const off = await modulesCoupes();
   const mod = (b: Besoin) => !besoinCoupe([b], off);
-  const [folderCount, categoryCount, ingredientBaseCount, pricedCount, themes, siteUrl, mcpToken, supplierCount, invoiceCount, mcpOk] = await Promise.all([
+  const parClaude = can("recipes.edit") && mod("imports") && mod("mcp");
+  const [folderCount, categoryCount, ingredientBaseCount, pricedCount, themes, siteUrl, mcpToken, supplierCount, invoiceCount, { cleMcp }] = await Promise.all([
     prisma.folder.count(),
     prisma.category.count(),
     prisma.ingredientBase.count(),
@@ -34,7 +35,7 @@ export default async function SettingsPage() {
     getMcpToken(),
     prisma.supplier.count(),
     prisma.purchaseOrder.count({ where: { manual: false } }),
-    mcpPermis(),
+    droits(),
   ]);
   const auth = can("accounts.manage") ? await getAuthSettings() : null;
   const accountsWaiting = auth?.enabled ? await prisma.account.count({ where: { status: "pending" } }) : 0;
@@ -197,55 +198,49 @@ export default async function SettingsPage() {
         </>
       )}
 
-      {can("import.run") && (mod("import-json") || mod("import-recipekeeper")) && (
+      {can("import.run") && mod("imports") && (
         <>
           <div className="sect-title">
             <h2>Importer et exporter</h2>
           </div>
           <div className="fl-list">
-            {mod("import-json") && (
-              <Row
-                href="/settings/import-json"
-                icon={FileJson}
-                title="Import JSON"
-                sub="Recettes depuis un fichier JSON, ou un livre converti par une IA"
-              />
-            )}
-            {mod("import-json") && (
-              <Row
-                href="/settings/export"
-                icon={Download}
-                title="Exporter des recettes"
-                sub="Cocher les recettes voulues et les mettre dans un autre RecipeLog"
-              />
-            )}
-            {mod("import-recipekeeper") && (
-              <Row
-                href="/settings/import-recipekeeper"
-                icon={FileArchive}
-                title="Import Recipe Keeper"
-                sub="Sauvegarde ZIP / HTML ou export CSV de l'application Recipe Keeper"
-              />
-            )}
+            <Row
+              href="/settings/import-json"
+              icon={FileJson}
+              title="Import JSON"
+              sub="Recettes depuis un fichier JSON, ou un livre converti par une IA"
+            />
+            <Row
+              href="/settings/export"
+              icon={Download}
+              title="Exporter des recettes"
+              sub="Cocher les recettes voulues et les mettre dans un autre RecipeLog"
+            />
+            <Row
+              href="/settings/import-recipekeeper"
+              icon={FileArchive}
+              title="Import Recipe Keeper"
+              sub="Sauvegarde ZIP / HTML ou export CSV de l'application Recipe Keeper"
+            />
           </div>
         </>
       )}
 
-      {((can("mcp.manage") && mcpOk) || (can("recipes.edit") && mod("import-video"))) && (
+      {((can("mcp.manage") && mod("mcp")) || parClaude) && (
         <>
           <div className="sect-title">
             <h2>Claude</h2>
           </div>
           <div className="fl-list">
-            {can("mcp.manage") && mcpOk && (
+            {can("mcp.manage") && mod("mcp") && (
               <Row
                 href="/settings/mcp"
                 icon={Plug}
                 title="Accès MCP"
-                sub={(mcpToken && mcpKeyAllowed()) || oauthSetup() ? "Activé · Claude peut se connecter à RecipeLog" : "Coupé · permet à Claude de consulter et gérer RecipeLog"}
+                sub={(mcpToken && cleMcp) || oauthSetup() ? "Activé · Claude peut se connecter à RecipeLog" : "Coupé · permet à Claude de consulter et gérer RecipeLog"}
               />
             )}
-            {can("recipes.edit") && mod("import-video") && (
+            {parClaude && (
               <Row
                 href="/settings/import-video"
                 icon={Clapperboard}

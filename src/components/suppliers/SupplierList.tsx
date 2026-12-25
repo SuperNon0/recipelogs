@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Plus, ShoppingCart, Store } from "lucide-react";
-import { useCan } from "@/components/auth/Permissions";
+import { SiModule, useCan } from "@/components/auth/Permissions";
 import { Help } from "@/components/ui/Help";
 import { SupplierFormModal } from "./ManageForms";
 import { joursEnTexte } from "@/lib/orderDays";
@@ -22,9 +22,11 @@ export function SupplierList({ suppliers }: { suppliers: Row[] }) {
       <div className="page-head">
         <h1>Mes fournisseurs</h1>
         <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Link href="/fournisseurs/commandes" className="fl-btn fl-btn-primary" data-module="commandes">
-            <ShoppingCart size={15} /> Passer une commande
-          </Link>
+          <SiModule module="commandes">
+            <Link href="/fournisseurs/commandes" className="fl-btn fl-btn-primary">
+              <ShoppingCart size={15} /> Passer une commande
+            </Link>
+          </SiModule>
           {can("costs.edit") && (
             <button type="button" className="fl-btn fl-btn-secondary" onClick={() => setCreating(true)}>
               <Plus size={15} /> Nouveau fournisseur

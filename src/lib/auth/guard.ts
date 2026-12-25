@@ -5,7 +5,8 @@ import { authMode } from "./config";
 import { isMaintenanceEmail } from "./maintenance";
 import { getAnnonces } from "./passerelle";
 import { PATH_HEADER } from "./path";
-import { besoinCoupe, moduleDeLaPage, modulesCoupes, permissionsCoupees, type Besoin } from "@/lib/modules";
+import { modulesCoupes } from "@/lib/droits";
+import { besoinCoupe, moduleDeLaPage, permissionsCoupees, type Besoin } from "@/lib/modules";
 
 /**
  * Gardes des droits. Chaque Server Action, page et route d'API commence par

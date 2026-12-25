@@ -23,6 +23,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { useAdresseOuverte } from "@/components/auth/Permissions";
 import { fullVersion } from "@/lib/version";
 import { openSearch } from "@/components/ui/CommandPalette";
 import { useEscape } from "@/components/ui/useMedia";
@@ -42,8 +43,6 @@ type NavItem = {
   href: string;
   /** Permission nécessaire (lien masqué sinon, voir styles/auth.css). */
   needs?: string;
-  /** Module en option (plateforme) : lien masqué quand il est coupé dans le panel (data-module). */
-  module?: string;
   label: string;
   icon: LucideIcon;
   match: (p: string, folder: string | null) => boolean;
@@ -60,14 +59,14 @@ const NAV: NavItem[] = [
   },
   { href: "/favorites", label: "Favoris", icon: Star, match: (p) => p.startsWith("/favorites"), count: (c) => c.favorites },
   { href: "/history", label: "Historique", icon: History, match: (p) => p.startsWith("/history") },
-  { href: "/cookbooks", module: "cahiers", label: "Cahiers", icon: Library, match: (p) => p.startsWith("/cookbooks"), count: (c) => c.cookbooks },
-  { href: "/shopping", module: "courses", label: "Courses", icon: ShoppingBasket, match: (p) => p.startsWith("/shopping"), count: (c) => c.lists },
-  { href: "/production", module: "production", label: "Production", icon: ClipboardList, match: (p) => p.startsWith("/production"), count: (c) => c.production },
+  { href: "/cookbooks", label: "Cahiers", icon: Library, match: (p) => p.startsWith("/cookbooks"), count: (c) => c.cookbooks },
+  { href: "/shopping", label: "Courses", icon: ShoppingBasket, match: (p) => p.startsWith("/shopping"), count: (c) => c.lists },
+  { href: "/production", label: "Production", icon: ClipboardList, match: (p) => p.startsWith("/production"), count: (c) => c.production },
   { href: "/settings/ingredients", needs: "organize.edit", label: "Ingrédients", icon: Wheat, match: (p) => p.startsWith("/settings/ingredients") },
   {
     href: "/fournisseurs",
     needs: "costs.view",
-    module: "fournisseurs",
+   
     label: "Prix fournisseurs",
     icon: Store,
     match: (p) => p.startsWith("/fournisseurs") || p.startsWith("/factures"),
@@ -87,7 +86,7 @@ const SETTINGS: NavItem = {
 const THEMES: NavItem = {
   href: "/settings/themes",
   needs: "organize.edit",
-  module: "themes",
+ 
   label: "Thèmes PDF",
   icon: Palette,
   match: (p) => p.startsWith("/settings/themes"),
@@ -95,6 +94,12 @@ const THEMES: NavItem = {
 
 /** Ce que montre « Plus » : de grandes tuiles (les pages sans onglet). */
 const PLUS: NavItem[] = [NAV[5], NAV[2], NAV[6], NAV[7], THEMES, SETTINGS];
+
+/** Une page d'un module éteint dans le panel n'est pas dans les menus. */
+function useOuvert(): (item: NavItem) => boolean {
+  const adresse = useAdresseOuverte();
+  return (item) => adresse(item.href);
+}
 
 const currentVersion = fullVersion();
 
@@ -145,6 +150,7 @@ function SidebarInner({
   pathname: string;
 }) {
   const isHome = pathname === "/";
+  const ouvert = useOuvert();
   const external = Boolean(isHome && siteUrl);
   return (
     <aside className="side" aria-label="Navigation">
@@ -156,7 +162,7 @@ function SidebarInner({
         <span className="kbd">Ctrl K</span>
       </button>
 
-      {NAV.map((item) => (
+      {NAV.filter(ouvert).map((item) => (
         <SideLink key={item.href} item={item} counts={counts} active={item.match(pathname, folder)} />
       ))}
 
@@ -191,8 +197,9 @@ function SidebarInner({
       </div>
 
       <div className="side-foot">
-        <SideLink item={THEMES} counts={counts} active={THEMES.match(pathname, folder)} />
-        <SideLink item={SETTINGS} counts={counts} active={SETTINGS.match(pathname, folder)} />
+        {[THEMES, SETTINGS].filter(ouvert).map((item) => (
+          <SideLink key={item.href} item={item} counts={counts} active={item.match(pathname, folder)} />
+        ))}
       </div>
     </aside>
   );
@@ -201,7 +208,7 @@ function SidebarInner({
 function SideLink({ item, counts, active }: { item: NavItem; counts: NavCounts; active: boolean }) {
   const Icon = item.icon;
   return (
-    <Link href={item.href} data-needs={item.needs} data-module={item.module} className={active ? "side-it on" : "side-it"} aria-current={active ? "page" : undefined}>
+    <Link href={item.href} data-needs={item.needs} className={active ? "side-it on" : "side-it"} aria-current={active ? "page" : undefined}>
       <Icon size={18} />
       <span className="nom">{item.label}</span>
       {item.count && <span className="n">{item.count(counts)}</span>}
@@ -221,9 +228,11 @@ export function AppTopBar() {
       <Link href="/history" className="ib" aria-label="Historique">
         <History size={19} />
       </Link>
-      <Link href="/settings/themes" data-needs="organize.edit" data-module="themes" className="ib" aria-label="Thèmes PDF">
-        <Palette size={19} />
-      </Link>
+      {useOuvert()(THEMES) && (
+        <Link href={THEMES.href} data-needs={THEMES.needs} className="ib" aria-label={THEMES.label}>
+          <Palette size={19} />
+        </Link>
+      )}
     </header>
   );
 }
@@ -241,15 +250,16 @@ function TabBarInner() {
   const pathname = usePathname();
   const folder = useSearchParams().get("folder");
   const [plus, setPlus] = useState(false);
+  const ouvert = useOuvert();
   const plusActive = !TABS.some((t) => t.match(pathname, folder) || (t.href === "/" && pathname === "/"));
   return (
     <>
       <nav className="tabbar" aria-label="Navigation principale">
-        {TABS.map((t) => {
+        {TABS.filter(ouvert).map((t) => {
           const Icon = t.icon;
           const active = t.match(pathname, folder) || (t.href === "/" && pathname === "/");
           return (
-            <Link key={t.href} href={t.href} data-module={t.module} className={active ? "tab on" : "tab"} aria-current={active ? "page" : undefined}>
+            <Link key={t.href} href={t.href} className={active ? "tab on" : "tab"} aria-current={active ? "page" : undefined}>
               <span className="ti">
                 <Icon size={22} />
               </span>
@@ -283,6 +293,7 @@ function TabBarInner() {
 function PlusSheet({ pathname, folder, onClose }: { pathname: string; folder: string | null; onClose: () => void }) {
   useEscape(true, onClose);
   useOverlayOpen(true);
+  const ouvert = useOuvert();
   if (typeof document === "undefined") return null;
   return createPortal(
     <>
@@ -297,11 +308,11 @@ function PlusSheet({ pathname, folder, onClose }: { pathname: string; folder: st
           </button>
         </div>
         <div className="q-tuiles plus-t">
-          {PLUS.map((item) => {
+          {PLUS.filter(ouvert).map((item) => {
             const Icon = item.icon;
             const on = item.match(pathname, folder);
             return (
-              <Link key={item.href} href={item.href} data-needs={item.needs} data-module={item.module} className={on ? "qt on" : "qt"} onClick={onClose}>
+              <Link key={item.href} href={item.href} data-needs={item.needs} className={on ? "qt on" : "qt"} onClick={onClose}>
                 <Icon size={22} />
                 {item.label}
               </Link>

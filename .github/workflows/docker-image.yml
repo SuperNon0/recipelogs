@@ -51,8 +51,40 @@ jobs:
       - name: Service PDF de la plateforme (l'image se construit)
         run: docker build -q -t recipelog-pdf:verif plateforme/pdf
 
+  # Le robot éteint chaque module à son tour, ouvre toutes les pages et essaie ce qui est
+  # interdit (scripts/robot-modules.ts). Si quelque chose fuit ou plante, rien n'est publié.
+  modules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: robot
+          POSTGRES_PASSWORD: robot
+          POSTGRES_DB: robot
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U robot" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://robot:robot@127.0.0.1:5432/robot?schema=public
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma generate
+      - run: pnpm exec prisma migrate deploy
+      - run: pnpm build
+      - run: pnpm robot
+
   image:
-    needs: verifier
+    needs: [verifier, modules]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

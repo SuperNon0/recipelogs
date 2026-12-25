@@ -11,7 +11,8 @@ import { duplicateKey } from "../duplicates";
 import { ALLERGENS, cleanAllergens } from "@/lib/allergens";
 import { PRICE_UNITS } from "@/lib/cost";
 import { requireAccess } from "@/lib/auth/guard";
-import { modulesCoupes, permissionsCoupees } from "@/lib/modules";
+import { modulesCoupes } from "@/lib/droits";
+import { permissionsCoupees } from "@/lib/modules";
 import { DELETE, READ, WRITE, formData, id, ids, js, parseArgs, runAction, text, type McpTool } from "./helpers";
 
 /** Catégories d'ingrédients telles qu'affichées (« fruit » s'affiche « Arôme »). */

@@ -10,7 +10,7 @@ import { RecipeView } from "@/components/recipe/RecipeView";
 import { RecipeMenuProvider } from "@/components/recipe/RecipeMenu";
 import { requirePage } from "@/lib/auth/guard";
 import { viewerCan } from "@/lib/auth/viewer";
-import { moduleActif } from "@/lib/modules";
+import { moduleActif } from "@/lib/droits";
 import { stripTreeCosts } from "@/lib/recipeTree";
 import { requireVisibleRecipe, visibleRecipeIds } from "@/lib/auth/visibility";
 import { RecordRecipeView } from "@/components/recipe/RecordRecipeView";
