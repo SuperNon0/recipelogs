@@ -286,7 +286,7 @@ Règles du site : vouvoiement, ton professionnel, ne présenter que des fonction
 les fenêtres d'aide ne se ferment qu'avec leur croix.
 
 **Formules et prix : rien à écrire ici.** Sur la plateforme, la section « Offre » affiche les formules
-publiées dans le panel (onglet Tarifs), lues à chaque visite sur `/_plateforme/offres.json` : un prix
+publiées dans le panel (page Formules) et leurs options, lues à chaque visite sur `/_plateforme/offres.json` : un prix
 se change une seule fois, dans le panel. Tant que les tarifs ne sont pas publiés, ou si le panel ne
 répond pas, la page garde le bloc « Sur devis » écrit dans `index.html`. Le bouton d'une formule ouvre
 « Nous écrire » avec son nom déjà dans le message.

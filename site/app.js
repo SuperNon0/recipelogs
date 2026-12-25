@@ -119,6 +119,16 @@
       carte.appendChild(bouton);
       liste.appendChild(carte);
     });
+    var options = Array.isArray(v.options) ? v.options : [];
+    var enPlus = document.getElementById("formules-options");
+    options.forEach(function (o) {
+      var ligne = noeud("li");
+      ligne.appendChild(noeud("b", "", String(o.nom)));
+      ligne.appendChild(noeud("span", "", prixFr(o.prix) + " / mois"));
+      if (o.texte) ligne.appendChild(noeud("small", "", String(o.texte)));
+      enPlus.querySelector("ul").appendChild(ligne);
+    });
+    enPlus.hidden = !options.length;
     document.getElementById("formules-conditions").textContent = [
       v.essai > 0 ? "Essai gratuit de " + v.essai + " jours, sans carte bancaire." : "",
       "Sans engagement : vous arrêtez quand vous voulez, à la fin du mois payé.",
