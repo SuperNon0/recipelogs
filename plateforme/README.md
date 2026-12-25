@@ -103,12 +103,13 @@ Google ne crée jamais de compte : il ne sert qu'aux personnes déjà invitées 
 
 **https://admin.recipelog.cc**, avec ton compte super-admin. Tout ce qui suit se fait en un clic :
 
-- tableau des clients : état, places utilisées, version, essai, MCP ;
-- **Nouveau client** : nom, responsable (il reçoit son invitation), nombre de comptes,
-  jours d'essai, version, accès MCP ;
+- tableau des clients : état, places utilisées, version, formule, essai ;
+- **Nouveau client** : nom, responsable (il reçoit son invitation), jours d'essai, formule,
+  nombre de comptes, pack de départ (vide, dossiers et catégories, recettes d'exemple), version ;
 - par client : **Ouvrir** (tu entres comme administrateur caché), **Équipe** (inviter,
-  renvoyer, retirer), **Réglages** (places, essai, MCP), **Mettre à jour**, **Pause** /
-  **Réactiver**, **Supprimer** (en tapant son nom ; une archive est gardée) ;
+  renvoyer, retirer), **Modules** (sa formule et ses exceptions), **Essai**, **Mettre à jour**,
+  **Lecture seule**, **Pause** / **Réactiver**, **Supprimer** (en tapant son nom ; une archive est gardée) ;
+- **Formules** : ce que comprend chacune, son prix, et les clients qui la suivent ;
 - **Clients supprimés** (en bas de la page Clients) : les archives, la date où chacune
   s'efface, **Restaurer** (le client revient avec ses données et ses droits), **Garder 30
   jours de plus**, **Effacer**, et la durée de garde (6 mois au départ) ;
@@ -117,8 +118,12 @@ Google ne crée jamais de compte : il ne sert qu'aux personnes déjà invitées 
 - **Tout mettre à jour**, client par client, avec retour en arrière en cas de problème ;
 - **Journal de tes actions**, avec le détail de chaque opération.
 
-Un essai terminé met le client en pause tout seul (vérifié toutes les heures). Un client en
-pause affiche « Ce RecipeLog est en pause » ; ses données restent là.
+Un essai terminé passe tout seul en **lecture seule** (vérifié toutes les heures) : le client
+consulte et exporte, un bandeau lui explique, et rien ne se modifie, ni dans l'appli, ni par
+Claude, ni par la lecture IA. « Choisir la suite » en fait un client avec sa formule, ou prolonge
+l'essai. Le même mode se met à la main pour un client qui ne paie plus. Un site d'avant la V3.2 ne
+connaît pas ce mode : son essai fini le met en pause, comme avant. Un client en pause affiche
+« Ce RecipeLog est en pause » ; ses données restent là.
 
 ## Les sauvegardes (lot 3)
 
@@ -152,7 +157,7 @@ pause affiche « Ce RecipeLog est en pause » ; ses données restent là.
   conteneurs `recipelog-vitrine` (nginx) et `recipelog-vitrine-contact` (formulaire). Dans
   le panel, partie **Site vitrine** : mise à jour en 1 clic, bandeau en haut du site, et les
   **demandes reçues** par le formulaire, avec « Créer le client » (prérempli : son email en
-  responsable, 14 jours d'essai). Le formulaire envoie ses emails par le même compte Brevo
+  responsable, la durée d'essai de tes tarifs). Le formulaire envoie ses emails par le même compte Brevo
   que la plateforme, vers ton adresse.
 
 Le panel n'a aucun accès à Docker : il passe par le **moteur**, joignable seulement sur le
@@ -237,15 +242,20 @@ lectures par IA et l'accès de Claude. Son site suit en une minute, sans redéma
 
 - La fiche note ce qui est **compris**. Un module ajouté plus tard à l'appli reste donc éteint chez
   tout le monde ; l'accueil du panel prévient qu'il « attend d'être rangé » tant qu'il n'est ni dans
-  une offre, ni chez un client. Exception : un morceau détaché d'un module existant est donné à ceux
+  une formule, ni chez un client. Exception : un morceau détaché d'un module existant est donné à ceux
   qui avaient ce module.
-- Les recettes sont un module comme un autre : une offre peut ne comprendre que les achats. Exporter ses
+- Les recettes sont un module comme un autre : une formule peut ne comprendre que les achats. Exporter ses
   recettes n'est pas une option, c'est toujours possible.
 - Un module qui a besoin d'un autre est grisé quand l'autre est éteint, et revient avec lui. Aucune
   donnée n'est jamais effacée.
 - Chaque site annonce sa version et les modules qu'elle connaît : le panel grise les autres. Un site
   d'avant la V3.1 n'annonce rien : le panel compte qu'il connaît les modules d'origine.
-- Une offre de **Tarifs** se remplit avec les mêmes cases ; « Appliquer » les recopie chez un client.
+- Chaque client suit une **formule** (page Formules), avec ses exceptions : « Essentiel, plus Commandes ».
+  Changer une formule change tous ses clients ; le panel montre d'abord qui gagne ou perd quoi. Leurs
+  exceptions ne bougent pas. « À la carte » : le client ne suit aucune formule.
+- Les formules marquées « sur la page Tarifs » sont celles de **recipelog.cc/tarifs** et de la vitrine
+  (`/_plateforme/offres.json`) : un prix se change à un seul endroit. Les autres servent en interne :
+  « Complet » pour les clients d'avant les formules, « Essai » pour les essais gratuits.
 
 Fichiers, dans `/srv/recipelog/ia/` : `droits.json` (les fiches, écrites par le moteur, lues par la
 passerelle), `sites/<client>.json` (ce que chaque site annonce), `reglages.json` (nombres par
@@ -260,10 +270,11 @@ touché) : **recipelog.cc/tarifs**, **/mentions-legales**, **/cgv**, **/confiden
 partie **Vente : tarifs et textes légaux** → **Modifier** :
 
 - ton entreprise (nom, statut, SIREN, adresse, e-mail, téléphone, ville du tribunal, TVA) ;
-- les offres (nom, prix par mois ou « sur devis », modules et limites), l'essai
-  gratuit et les mois offerts à l'année. Au départ : **prix d'exemple** (29 €, 59 €, sur
-  devis), à changer quand tu auras décidé ;
+- l'essai gratuit et les mois offerts à l'année ;
 - la date d'entrée en vigueur et la case **Publier**.
+
+Les prix viennent de la page **Formules** (nom, prix par mois ou « sur devis », modules et limites).
+Au départ : **prix d'exemple** (29 €, 59 €, sur devis), à changer quand tu auras décidé.
 
 Tout est facultatif : un champ vide s'affiche « à compléter ». Tant que « Publier » n'est pas
 coché, les pages portent un bandeau « Brouillon » et les moteurs de recherche ne les
@@ -356,6 +367,7 @@ prix, vente).
 
 | Date | Lot | Ce qui a été fait | Ce qu'il te reste à faire |
 |---|---|---|---|
+| 2026-12-25 | Modules, les formules | Quatrième lot de « RecipeLog en modules », côté plateforme. Nouvelle page **Formules** : ce que comprend chacune, son prix, si elle est montrée sur la page Tarifs, et quels clients la suivent. **Chaque client suit une formule**, avec ses exceptions (« Essentiel, plus Commandes, comptes : 5 ») ; changer la formule change tous ses clients, après un aperçu de qui gagne ou perd quoi. Tes clients d'aujourd'hui gardent tout : ils suivent la formule du même nom que leur offre, sinon « Complet », cachée des tarifs. La formule se choisit à la création, avec un **pack de départ** (dossiers et catégories, recettes d'exemple) ; les essais ont la leur (« Essai »). **Fin d'essai en douceur** : lecture et export au lieu du site fermé, et le même mode à la main pour un client qui ne paie plus. « Illimité », « Par défaut » et « Aucun » sont écrits en toutes lettres. La page Tarifs est écrite à partir des modules, avec un tableau pour comparer, et la vitrine peut lire les mêmes formules. L'exemple « Essentiel », s'il n'avait jamais été retouché, ne comprend plus Mercuriales, Commandes, Produits vendus, Thèmes PDF ni Rôles. Essayé avec le vrai panel et le vrai moteur (Docker et Authentik imités), pas sur ta machine. | Mettre la plateforme à jour, puis tes clients (la lecture seule demande la V3.2). Regarder la page **Formules** : contenu et prix sont des exemples à changer avant de publier tes tarifs. |
 | 2026-12-25 | Modules, les recettes en option | Troisième lot de « RecipeLog en modules », côté plateforme. L'onglet Modules et les offres de Tarifs passent à **19 modules** : Recettes, Variantes, Mode labo, Historique et Coût de revient s'ajoutent. Sans Recettes, tout ce qui en part se grise avec la raison, et il reste une offre « achats » qui tient debout (Fournisseurs, Factures, Mercuriales, Commandes). Chaque client et chaque offre gardent ce qu'ils avaient : Recettes, Variantes, Labo et Historique sont cochés partout, Coût de revient chez ceux qui avaient Fournisseurs, client revenu d'une archive compris. Tant qu'un client n'est pas à jour, les modules que sa version ne connaît pas sont marqués « pas encore dans sa version ». La page Tarifs ne parle de recettes que si l'offre les comprend. Essayé avec le vrai panel et le vrai moteur (Docker et Authentik imités), pas sur ta machine. | Mettre la plateforme à jour, puis tes clients. Rien à régler : tout est coché comme avant. |
 | 2026-12-25 | Modules, une fiche par client | Deuxième lot de « RecipeLog en modules », côté plateforme. **Une seule fiche de droits par client** : modules, limites, nombre de comptes, lectures par IA et accès de Claude étaient réglés à quatre endroits, ils sont maintenant dans l'onglet Modules et enregistrés d'un seul coup (tout passe, ou rien ne change). « Lecture par IA » et « Claude » deviennent des modules comme les autres : le réglage « Analyse des documents » disparaît, et changer l'accès de Claude ne redémarre plus le site. La fiche note ce qui est **compris** : un nouveau module reste éteint tant qu'il n'est dans aucune offre, et l'accueil prévient. Un module à qui il en manque un autre est grisé avec la raison. Chaque site annonce sa version et ses modules : le panel grise ce qu'il ne connaît pas encore. Les offres de Tarifs se remplissent avec les mêmes cases. Le journal dit ce qui a changé (« + Cahiers, − Claude »). Au premier démarrage, les réglages de chaque client sont repris tels quels ; les anciens fichiers restent sur le disque. Essayé avec le vrai panel, la vraie passerelle et un vrai site branchés ensemble (Docker et Authentik imités), pas sur ta machine. | Rien de spécial : mettre la plateforme à jour, puis chaque client quand tu veux (dans l'ordre que tu veux). Ensuite, regarder l'onglet Modules de tes deux clients : tout doit y être coché comme avant. |
 | 2026-12-24 | Modules, corrections | Premier paquet des choix de « RecipeLog en modules », côté plateforme. **Clients supprimés** (en bas de la page Clients) : chaque archive, sa taille, la date où elle s'efface ; **Restaurer** remet le client à la même adresse avec ses données, ses sauvegardes, ses modules, ses limites et ses places ; **Garder 30 jours de plus** ; **Effacer**. Durée de garde réglable (30 jours, 3 ou 6 mois, 6 mois au départ, comme tes conditions de vente ; avant : 1 an, et seulement après un « Tout mettre à jour »). Le nettoyage passe chaque nuit et rien ne s'efface sans une notification 7 jours avant. Un essai fini depuis plus de 30 jours est rappelé dans « À faire », jamais supprimé tout seul. **Coût de l'IA** : une lecture ratée reste gratuite pour le client mais son coût apparaît chez toi ; un prix peut changer à une date (Gemini 3.8 Flash double le 1er janvier 2027 d'après les annonces : rempli d'avance si tu es resté au prix conseillé). La passerelle ne paie plus l'IA pour un client dont l'offre ne comprend ni factures ni mercuriales. Un client supprimé ne laisse plus ses réglages IA à un futur client du même nom. Connexion : une vingtaine de personnes du même labo peuvent se connecter d'un coup. Journal du panel : 12 mois gardés. Aide de « Tout mettre à jour » corrigée. La page Tarifs dit « vous », comme la vitrine. Essayé avec Docker (vraie base PostgreSQL, fausse connexion Authentik) et dans un navigateur, ordinateur et téléphone. | Mettre la plateforme à jour. Créer `recipelog_archive` dans BotPanel ([A-FAIRE.md](A-FAIRE.md), étape F1). Vérifier le prix de Gemini chez Google si tu l'utilises. |

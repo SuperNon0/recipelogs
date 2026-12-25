@@ -11,7 +11,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { PAGES as PAGES_VENTE, PAR_DEFAUT as VENTE_DEFAUT, page as pageVente } from "./vente.mjs";
+import { PAGES as PAGES_VENTE, PAR_DEFAUT as VENTE_DEFAUT, offresPubliques, page as pageVente } from "./vente.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const DOMAINE = process.env.DOMAINE || "recipelog.cc";
@@ -244,14 +244,24 @@ ${maintenances}${corps}<p class="petit">Mis à jour ${new Date().toLocaleString(
 }
 
 // Tarifs et textes légaux (lot 8), sur <domaine>/tarifs, /cgv… (routeur Traefik « vente »).
-async function pageLegale(res, nom) {
-  let v = VENTE_DEFAUT;
+async function lireVente() {
   try {
     const r = await moteur("GET", "/vente", "page-vente");
-    if (r.statut === 200) v = JSON.parse(r.corps);
+    if (r.statut === 200) return JSON.parse(r.corps);
   } catch {
-    v = VENTE_DEFAUT;
+    /* le moteur ne répond pas : les valeurs de départ */
   }
+  return VENTE_DEFAUT;
+}
+
+/** Les formules pour le site vitrine, qui les affiche sur sa page d'accueil (même domaine). */
+async function offresVitrine(res) {
+  res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=60" });
+  res.end(JSON.stringify(offresPubliques(await lireVente())));
+}
+
+async function pageLegale(res, nom) {
+  const v = await lireVente();
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60" });
   // Feuille de style servie sur le domaine lui-même (routeur Traefik « vente ») : le panel
   // peut ainsi être fermé par Cloudflare Access sans casser ces pages publiques.
@@ -400,6 +410,7 @@ createServer(async (req, res) => {
       return res.end(contenu);
     }
     if (url.pathname === "/sante") return res.end("ok");
+    if (req.method === "GET" && (hote === DOMAINE || hote === `www.${DOMAINE}`) && url.pathname === `${PREFIXE_PUBLIC}/offres.json`) return offresVitrine(res);
 
     if (hote === `status.${DOMAINE}`) {
       if (req.method === "GET" && url.pathname === "/") return pageStatut(res);
@@ -517,7 +528,7 @@ createServer(async (req, res) => {
         return res.end();
       }
       const chemin = url.pathname.slice(4);
-      const permis = /^\/(clients(\/[a-z0-9-]+\/[a-z-]+)?|taches\/[0-9a-f]{16}|journal|tous\/mettre-a-jour|vitrine(\/(maj|bandeau|traitee))?|mesures|annonces(\/[a-z-]+(\/[0-9a-f]{8})?)?|support(\/[a-z0-9-]+\/[0-9]{8}-[0-9]{6}-[0-9a-f]{4}\/[a-z]+)?|ia(\/(defauts|cle))?|droits|archives(\/(reglages|[a-z0-9-]+\/(restaurer|effacer|garder)))?|vente|alertes\/essai|notifications(\/(essai|reglages|lu|vider))?|plateforme(\/maj)?|nouveautes(\/(verifier|reglages))?)$/;
+      const permis = /^\/(clients(\/[a-z0-9-]+\/[a-z-]+)?|taches\/[0-9a-f]{16}|journal|tous\/mettre-a-jour|vitrine(\/(maj|bandeau|traitee))?|mesures|annonces(\/[a-z-]+(\/[0-9a-f]{8})?)?|support(\/[a-z0-9-]+\/[0-9]{8}-[0-9]{6}-[0-9a-f]{4}\/[a-z]+)?|ia(\/(defauts|cle))?|droits|formules(\/(apercu|monter|retirer))?|archives(\/(reglages|[a-z0-9-]+\/(restaurer|effacer|garder)))?|vente|alertes\/essai|notifications(\/(essai|reglages|lu|vider))?|plateforme(\/maj)?|nouveautes(\/(verifier|reglages))?)$/;
       if (!permis.test(chemin)) {
         res.writeHead(404);
         return res.end();

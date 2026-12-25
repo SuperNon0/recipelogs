@@ -171,7 +171,8 @@ export async function quota(client) {
   const m = mois();
   // « Claude (MCP) seulement » ou « Aucun » : pas d'IA de la plateforme pour ce client (aucune lecture relayée).
   // Pareil quand son offre ne comprend ni les factures ni les mercuriales : l'IA n'a rien à lire.
-  const l = mode === "mcp" || mode === "aucun" || !lectureOuverte(m0.coupes) ? 0 : lim;
+  // Pareil en lecture seule (essai fini).
+  const l = mode === "mcp" || mode === "aucun" || m0.lecture || !lectureOuverte(m0.coupes) ? 0 : lim;
   // fournisseur et modele : l'appli s'en sert pour savoir quelle IA appeler (par la passerelle).
   return { disponible: !!c && l > 0, limite: l, utilise: u[m]?.lectures ?? 0, mois: m, factures, analyse: mode, fournisseur: c?.fournisseur ?? null, modele: c?.modele ?? null };
 }
@@ -207,8 +208,13 @@ function compter(client, entree, sortie, prix, ratee = false) {
 /** Vérifie le quota du mois et réserve une lecture en cours (à rendre dans un finally). false = refus déjà envoyé. */
 async function reserver(client, req, res) {
   const document = String(req.headers["x-recipelog-document"] ?? "");
-  if (!lectureOuverte((await modulesPour(client)).coupes, document)) {
-    refuser(res, 403, "module", `${document === "mercuriale" ? "Les mercuriales ne sont pas comprises" : "Les factures ne sont pas comprises"} dans ton offre RecipeLog.`);
+  const droits = await modulesPour(client);
+  if (droits.lecture) {
+    refuser(res, 403, "lecture_seule", "Ton RecipeLog est en lecture seule : la lecture par IA est arrêtée pour l'instant.");
+    return false;
+  }
+  if (!lectureOuverte(droits.coupes, document)) {
+    refuser(res, 403, "module", `${document === "mercuriale" ? "Les mercuriales ne sont pas comprises" : "Les factures ne sont pas comprises"} dans ta formule RecipeLog.`);
     return false;
   }
   const q = await quota(client);
@@ -216,7 +222,7 @@ async function reserver(client, req, res) {
   if (q.utilise + occupees >= q.limite) {
     refuser(res, 429, "quota_ia", q.limite > 0
       ? `Les ${q.limite} lectures par IA du mois sont utilisées. Elles reviennent le 1er du mois.`
-      : "La lecture par IA n'est pas ouverte sur ton offre. Demande-la à RecipeLog.");
+      : "La lecture par IA n'est pas ouverte sur ta formule. Demande-la à RecipeLog.");
     return false;
   }
   enCours.set(client, occupees + 1);

@@ -43,7 +43,9 @@ async function traiter(req, res) {
   if (chemin === "/v1/equipe" && req.method === "GET") return repondre(res, 200, await equipe(nom));
   if (chemin === "/v1/equipe" && req.method === "POST") {
     // Module « Utilisateurs » coupé dans le panel : le responsable ne peut inviter personne.
-    if ((await modulesPour(nom)).coupes.includes("utilisateurs")) return repondre(res, 403, { error: "module", message: "Les utilisateurs ne sont pas compris dans ton offre RecipeLog." });
+    const droits = await modulesPour(nom);
+    if (droits.coupes.includes("utilisateurs")) return repondre(res, 403, { error: "module", message: "Les utilisateurs ne sont pas compris dans ta formule RecipeLog." });
+    if (droits.lecture) return repondre(res, 403, { error: "lecture_seule", message: "Ton RecipeLog est en lecture seule : tu ne peux pas inviter pour l'instant." });
     const { email, nom: nomAffiche } = await lireJson(req);
     return repondre(res, 201, await inviter(nom, email, nomAffiche));
   }

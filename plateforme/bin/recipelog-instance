@@ -12,7 +12,6 @@
 #   recipelog-instance options <nom> [--mcp oui|non] [--mcp-cle oui|non]
 #     (--mcp-cle : clé secrète MCP ; sans elle, Claude se connecte seulement avec un compte)
 #   recipelog-instance essai <nom> <jours|0>     (0 = plus d'essai : client normal)
-#   recipelog-instance verifier-essais           (met en pause les essais terminés)
 #   recipelog-instance equipe <nom>
 #   recipelog-instance inviter <nom> <email> [nom affiché]
 #   recipelog-instance quota <nom> <N|0>          (0 = pas de plafond)
@@ -435,8 +434,8 @@ cmd_suspendre() {
 }
 
 # reactiver <nom> [--essai jours] : rouvre un client en pause. Si son essai est terminé,
-# il devient un client normal (ou l'essai est prolongé avec --essai), sinon il
-# repasserait en pause dans l'heure.
+# il devient un client normal (ou l'essai est prolongé avec --essai), sinon le
+# moteur du panel le refermerait dans l'heure (lecture seule, ou pause).
 cmd_reactiver() {
   local nom="${1:-}" essai="" fin image
   [ -n "${nom}" ] && existe "${nom}" || die "Usage : recipelog-instance reactiver <nom existant> [--essai jours]"
@@ -457,7 +456,7 @@ cmd_reactiver() {
     info "${nom} : essai prolongé jusqu'au $(conf_lire "${nom}" ESSAI_FIN) inclus."
   elif [ -n "${fin}" ] && { [ "${essai}" = 0 ] || [[ "${fin}" < "$(date -u +%Y-%m-%d)" ]]; }; then
     conf_ecrire "${nom}" ESSAI_FIN
-    info "${nom} : l'essai est terminé, il devient un client normal (plus de pause automatique)."
+    info "${nom} : l'essai est terminé, il devient un client normal (plus de fin automatique)."
   fi
   image="$(image_de "${nom}")"
   [[ "${image}" == sha256:* ]] || tirer "${image}"
@@ -515,23 +514,6 @@ cmd_essai() {
     conf_ecrire "$1" ESSAI_FIN "$(date -u -d "+$2 days" +%Y-%m-%d)"
     info "✅ $1 : essai jusqu'au $(conf_lire "$1" ESSAI_FIN) inclus."
   fi
-}
-
-# Met en pause les clients dont l'essai est fini (lancé toutes les heures par le moteur).
-cmd_verifier_essais() {
-  local d nom fin aujourdhui
-  aujourdhui="$(date -u +%Y-%m-%d)"
-  for d in "${INSTANCES}"/*/; do
-    [ -d "${d}" ] || continue
-    nom="$(basename "${d}")"
-    fin="$(conf_lire "${nom}" ESSAI_FIN)"
-    [ -n "${fin}" ] || continue
-    suspendu "${nom}" && continue
-    if [[ "${fin}" < "${aujourdhui}" ]]; then
-      info "Essai de ${nom} terminé le ${fin} : mise en pause."
-      cmd_suspendre "${nom}"
-    fi
-  done
 }
 
 # Met à jour un client. Dans l'ordre : nouvelle image, sauvegarde « avant-maj »,
@@ -1480,7 +1462,6 @@ case "${action}" in
   reactiver) cmd_reactiver "$@" ;;
   options) cmd_options "$@" ;;
   essai) cmd_essai "$@" ;;
-  verifier-essais) cmd_verifier_essais ;;
   equipe) cmd_equipe "$@" ;;
   inviter) cmd_inviter "$@" ;;
   quota) cmd_quota "$@" ;;

@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { ErreurPasserelle } from "./authentik.mjs";
 
 const RACINE = process.env.SUPPORT_DIR || "/support";
-const TYPES = new Set(["bug", "question", "idee"]);
+const TYPES = new Set(["bug", "question", "idee", "formule"]);
 const EMAIL_RE = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
 const ID_RE = /^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/;
 const MAX_PAR_JOUR = 30; // par client : protège la boîte de Noë d'un robot ou d'une boucle

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as droits from "../plateforme/panel/droits.mjs";
+import { FORMULES } from "../plateforme/panel/vente.mjs";
 
 // La fiche de droits de chaque client : écrite par le panel (droits.mjs), lue par la passerelle (modules.mjs).
 let d = "";
@@ -47,12 +48,15 @@ describe("reprise des réglages d'avant", () => {
     const quotas = await Promise.all(["noe", "maison", "petit"].map((c) => p.ia.quota(c)));
 
     expect(await droits.aPreparer(d, clients)).toBe(true);
-    expect(await droits.preparer(d, clients, { noe: null, maison: 8, petit: 1 })).toEqual({ nouveaux: ["noe", "maison", "petit"] });
+    expect(await droits.preparer(d, clients, { noe: null, maison: 8, petit: 1 }, FORMULES)).toEqual({ nouveaux: ["noe", "maison", "petit"] });
     expect(await droits.aPreparer(d, clients)).toBe(false);
 
     const { clients: f } = await droits.resume(d);
     expect(sans(f.noe.modules)).toEqual([]);
-    expect(f.noe).toMatchObject({ limites: { mcpCle: true }, offre: null });
+    expect(f.noe).toMatchObject({ limites: { mcpCle: true } });
+    // Chacun suit la formule du même nom que son offre, sinon « Complet » ; le reste devient des exceptions.
+    expect(f.noe).toMatchObject({ formule: "complet", offre: "Complet", plus: [], moins: [], ajustes: { mcpCle: true } });
+    expect(f.maison).toMatchObject({ formule: "equipe", moins: ["cahiers", "ia"], ajustes: { recettes: 200, comptes: 8, lectures: 0 } });
     expect(sans(f.maison.modules)).toEqual(["cahiers", "ia"]);
     expect(f.maison).toMatchObject({ limites: { recettes: 200, marquePdf: true, comptes: 8, lectures: 0, facturesAttente: 5 }, offre: "Équipe" });
     expect(sans(f.petit.modules)).toEqual(["imports", "mcp"]);
@@ -96,19 +100,74 @@ describe("nouveaux modules", () => {
   });
 });
 
+describe("formules et exceptions", () => {
+  const essentiel = { id: "essentiel", nom: "Essentiel", modules: ["recettes", "cahiers", "fournisseurs"], limites: { comptes: 3, recettes: 200 } };
+  const poser = (client: string, modules: string[], limites: object) => droits.regler(d, { client, formule: "essentiel", modules, limites }, [essentiel]);
+
+  it("note ce que le client a de différent", async () => {
+    const { apres } = await poser("maison", ["recettes", "fournisseurs", "commandes"], { comptes: 5 });
+    expect(apres).toMatchObject({ formule: "essentiel", offre: "Essentiel", plus: ["commandes"], moins: ["cahiers"], ajustes: { comptes: 5, recettes: null } });
+    await expect(droits.regler(d, { client: "maison", formule: "partie", modules: [], limites: {} }, [essentiel])).rejects.toThrow(/n'existe plus/);
+  });
+
+  it("une formule changée est suivie, sans toucher aux exceptions", async () => {
+    await poser("maison", ["recettes", "fournisseurs", "commandes"], { comptes: 5 });
+    await poser("petit", essentiel.modules, essentiel.limites);
+    await droits.regler(d, { client: "libre", formule: null, modules: ["recettes"], limites: {} }, [essentiel]);
+    const neuve = { ...essentiel, modules: ["recettes", "cahiers", "factures", "fournisseurs"], limites: { comptes: 4, recettes: 300 } };
+    const avant = lire("droits.json");
+    const vus = await droits.suivreFormules(d, [neuve], { apercu: true });
+    expect(lire("droits.json")).toEqual(avant);
+    expect(vus).toEqual([
+      { client: "maison", formule: "Essentiel", differences: { ajoutes: "Factures" } },
+      { client: "petit", formule: "Essentiel", differences: { ajoutes: "Factures", limites: "Comptes au plus : 4, Recettes au plus : 300" } },
+    ]);
+    expect(await droits.suivreFormules(d, [neuve])).toEqual(vus);
+    const { clients: f } = await droits.resume(d);
+    expect(f.maison).toMatchObject({ modules: ["recettes", "fournisseurs", "factures", "commandes"], limites: { comptes: 5 } });
+    expect(f.maison.limites).not.toHaveProperty("recettes");
+    expect(f.petit).toMatchObject({ modules: neuve.modules.sort((a, b) => droits.CLES.indexOf(a) - droits.CLES.indexOf(b)), limites: neuve.limites });
+    expect(f.libre.modules).toEqual(["recettes"]);
+    expect(await droits.clientsDe(d, "essentiel")).toEqual(["maison", "petit"]);
+    expect(await droits.suivreFormules(d, [neuve])).toEqual([]);
+  });
+});
+
+describe("fin d'essai et lecture seule", () => {
+  it("se note une fois, survit à un changement de formule, et la passerelle le dit", async () => {
+    await droits.preparer(d, []);
+    const f = { client: "maison", formule: null, modules: droits.CLES, limites: { lectures: 10 }, depart: "exemples" };
+    await droits.regler(d, f);
+    ecrire("cle.json", { fournisseur: "gemini", modele: "g", cle: "AIza" });
+    const { m, ia } = await passerelle();
+    expect(await m.modulesPour("maison")).toMatchObject({ lecture: null, essaiFin: null, depart: "exemples" });
+    const fini = { maison: { essaiFin: "2026-12-20", lecture: "essai" }, inconnu: { essaiFin: "2026-12-20", lecture: "essai" } };
+    expect(await droits.noterEssais(d, fini)).toEqual(["maison"]);
+    const avant = lire("droits.json");
+    expect(await droits.noterEssais(d, fini)).toEqual([]);
+    expect(lire("droits.json")).toEqual(avant);
+    await droits.regler(d, { ...f, depart: undefined, modules: ["cahiers", "ia", "fournisseurs", "factures"] });
+    expect(await m.modulesPour("maison")).toMatchObject({ lecture: "essai", essaiFin: "2026-12-20", depart: "exemples" });
+    // Plus de lecture par IA.
+    expect(await ia.quota("maison")).toMatchObject({ disponible: false, limite: 0 });
+    await droits.noterEssais(d, { maison: { essaiFin: null, lecture: null } });
+    expect(await m.modulesPour("maison")).toMatchObject({ lecture: null, essaiFin: null });
+    expect(await ia.quota("maison")).toMatchObject({ disponible: true, limite: 10 });
+  });
+});
+
 describe("enregistrer une fiche", () => {
-  const f = { client: "maison", modules: ["mcp", "cahiers"], limites: { cahiers: 3, marquePdf: false, lectures: 0, recettes: 0, mcpCle: true, comptes: null }, offre: " Pro " };
+  const f = { client: "maison", modules: ["mcp", "cahiers"], limites: { cahiers: 3, marquePdf: false, lectures: 0, recettes: 0, mcpCle: true, comptes: null } };
 
   it("tout passe, dans l'ordre et sans ce qui ne limite rien", async () => {
     const { avant, apres } = await droits.regler(d, f);
     expect(avant).toBeNull();
-    expect(apres).toMatchObject({ modules: ["cahiers", "mcp"], limites: { cahiers: 3, lectures: 0, mcpCle: true }, offre: "Pro" });
-    const suite = await droits.regler(d, { client: "maison", modules: ["cahiers", "courses"], limites: { lectures: 5 }, offre: null });
+    expect(apres).toMatchObject({ modules: ["cahiers", "mcp"], limites: { cahiers: 3, lectures: 0, mcpCle: true }, formule: null, offre: null, plus: [], moins: [], ajustes: {} });
+    const suite = await droits.regler(d, { client: "maison", modules: ["cahiers", "courses"], limites: { lectures: 5 } });
     expect(droits.differences(suite.avant, suite.apres)).toEqual({
       ajoutes: "Listes de courses",
       retires: "Claude",
       limites: "Cahiers au plus : sans limite, Lectures par mois : 5, Clé secrète : non",
-      offre: "aucune",
     });
   });
 
@@ -121,7 +180,7 @@ describe("enregistrer une fiche", () => {
       [{ limites: { facturesPages: 21 } }, /Pages par facture/],
       [{ limites: { autre: 1 } }, /Limite inconnue/],
       [{ client: "../maison" }, /Client inconnu/],
-      [{ offre: 12 }, /Offre/],
+      [{ formule: 12 }, /formule/],
     ] as [object, RegExp][]) await expect(droits.regler(d, { ...f, ...faux })).rejects.toThrow(message);
     expect(lire("droits.json")).toEqual(avant);
   });
@@ -135,7 +194,7 @@ describe("enregistrer une fiche", () => {
 describe("la passerelle lit la fiche", () => {
   it("donne ce qui est compris, et ce qui est coupé pour les applis d'avant", async () => {
     await droits.preparer(d, []);
-    await droits.regler(d, { client: "maison", modules: ["fournisseurs", "factures", "ia"], limites: { comptes: 2, lectures: 7, facturesPages: 3 }, offre: null });
+    await droits.regler(d, { client: "maison", modules: ["fournisseurs", "factures", "ia"], limites: { comptes: 2, lectures: 7, facturesPages: 3 } });
     ecrire("reglages.json", { defaut: 30, factures: { defaut: { attente: 9, pages: 10 } }, clients: { maison: 1 }, analyse: { defaut: "aucun" } });
     ecrire("cle.json", { fournisseur: "gemini", modele: "g", cle: "AIza" });
     const { m, ia } = await passerelle();
@@ -145,24 +204,28 @@ describe("la passerelle lit la fiche", () => {
     expect(r.coupes).not.toContain("factures");
     expect(await ia.quota("maison")).toMatchObject({ disponible: true, limite: 7, analyse: "ia", factures: { attente: 9, pages: 3 } });
     // Sans lecture par IA dans sa fiche : rien n'est relayé.
-    await droits.regler(d, { client: "maison", modules: ["fournisseurs", "factures", "mcp"], limites: { lectures: 7 }, offre: null });
+    await droits.regler(d, { client: "maison", modules: ["fournisseurs", "factures", "mcp"], limites: { lectures: 7 } });
     expect(await ia.quota("maison")).toMatchObject({ disponible: false, limite: 0, analyse: "mcp" });
   });
 
   it("change la fiche depuis la ligne de commande", async () => {
-    await droits.regler(d, { client: "maison", modules: ["cahiers", "mcp"], limites: { comptes: 2 }, offre: "Pro" });
+    const pro = { id: "pro", nom: "Pro", modules: ["cahiers", "mcp"], limites: { comptes: 2 } };
+    await droits.regler(d, { client: "maison", formule: "pro", ...pro }, [pro]);
     const { m } = await passerelle();
     expect(await m.changerFiche("maison", { modules: { mcp: false }, limites: { comptes: null, mcpCle: true } })).toBe(true);
-    expect(await droits.ficheDe(d, "maison")).toMatchObject({ modules: ["cahiers"], limites: { mcpCle: true }, offre: "Pro" });
+    expect(await droits.ficheDe(d, "maison")).toMatchObject({ modules: ["cahiers"], limites: { mcpCle: true }, offre: "Pro", moins: ["mcp"], ajustes: { comptes: null, mcpCle: true } });
+    // Remis comme dans sa formule : ce n'est plus une exception.
+    await m.changerFiche("maison", { modules: { mcp: true } });
+    expect(await droits.ficheDe(d, "maison")).toMatchObject({ plus: [], moins: [] });
     expect(await m.changerFiche("inconnu", { limites: { comptes: 2 } })).toBe(false);
   });
 
   it("garde ce que chaque site annonce, pour le panel", async () => {
     const { m } = await passerelle();
-    await m.noterAnnonce("maison", { "x-recipelog-modules": "cahiers,ia,<b>", "x-recipelog-version": "V3.0.227" });
+    await m.noterAnnonce("maison", { "x-recipelog-modules": "cahiers,ia,<b>", "x-recipelog-version": "V3.0.227", "x-recipelog-sait": "lecture" });
     // Un site d'avant n'annonce rien : pas de fichier.
     await m.noterAnnonce("vieux", {});
     expect(existsSync(join(d, "ia", "sites", "vieux.json"))).toBe(false);
-    expect((await droits.resume(d)).sites).toMatchObject({ maison: { version: "V3.0.227", modules: ["cahiers", "ia"] } });
+    expect((await droits.resume(d)).sites).toMatchObject({ maison: { version: "V3.0.227", modules: ["cahiers", "ia"], sait: ["lecture"] } });
   });
 });

@@ -11,45 +11,54 @@ describe("vente : réglages", () => {
   it("part de prix d'exemple, tout à compléter, en brouillon", async () => {
     const v = await vente.lire(mkdtempSync(join(tmpdir(), "vente-")));
     expect(v.publie).toBe(false);
-    expect(v.offres.map((o: { nom: string }) => o.nom)).toEqual(["Essentiel", "Équipe", "Sur mesure"]);
+    expect(v.offres.filter((o: { visible: boolean }) => o.visible).map((o: { nom: string }) => o.nom)).toEqual(["Essentiel", "Équipe", "Sur mesure"]);
+    expect(v.essaiFormule).toBe("essai");
     expect(vente.manques(v)).toContain("le SIREN");
   });
 
-  it("enregistre et contrôle ce que le panel envoie", async () => {
+  it("enregistre et contrôle les textes légaux, sans toucher aux formules", async () => {
     const d = mkdtempSync(join(tmpdir(), "vente-"));
     const v = await vente.regler(d, {
       identite: { nom: " Noé Martin ", statut: "EI", siren: "123456789", adresse: "1 rue des Fleurs, 30000 Nîmes", email: "contact@recipelog.cc", telephone: "06", ville: "Nîmes" },
       tva: "franchise",
       essai: "14",
       annuel: 2,
-      offres: [
-        {
-          nom: "Solo",
-          prix: "19.5",
-          texte: "",
-          modules: ["mcp", "cahiers", "cahiers"],
-          limites: { recettes: 200, comptes: 1, cahiers: null, marquePdf: true },
-        },
-      ],
+      offres: [],
       enVigueur: "2026-12-01",
       publie: true,
     });
     expect(v.identite.nom).toBe("Noé Martin");
-    expect(v.offres[0]).toEqual({
-      nom: "Solo",
-      prix: 19.5,
-      texte: "",
-      modules: ["cahiers", "mcp"],
-      limites: { recettes: 200, comptes: 1, marquePdf: true },
-    });
+    expect(v.offres).toEqual(vente.FORMULES);
     expect(v.manques).toEqual([]);
     expect(JSON.parse(readFileSync(join(d, "vente", "vente.json"), "utf8")).essai).toBe(14);
     expect(() => vente.nettoyer({ ...v, identite: { email: "pas-un-mail" } })).toThrow(/e-mail/);
     expect(() => vente.nettoyer({ ...v, identite: { siren: "abc" } })).toThrow(/SIREN/);
-    expect(() => vente.nettoyer({ ...v, offres: [{ nom: "" }] })).toThrow(/nom/);
     expect(() => vente.nettoyer({ ...v, tva: "x" })).toThrow(/TVA/);
-    expect(() => vente.nettoyer({ ...v, offres: [{ nom: "Solo", modules: ["inconnu"] }] })).toThrow(/Solo : Module inconnu/);
-    expect(() => vente.nettoyer({ ...v, offres: [{ nom: "Solo", modules: [], limites: { cahiers: -1 } }] })).toThrow(/Cahiers au plus/);
+  });
+
+  it("ajoute, change, déplace et retire une formule", async () => {
+    const d = mkdtempSync(join(tmpdir(), "vente-"));
+    const solo = { nom: "Été solo", prix: "19.5", texte: "", modules: ["mcp", "cahiers", "cahiers"], limites: { recettes: 200, comptes: 1, cahiers: null, marquePdf: true }, essai: true };
+    const voulu = await vente.avecFormule(d, solo);
+    expect((await vente.lire(d)).offres).toHaveLength(vente.FORMULES.length); // rien d'enregistré
+    await vente.enregistrerFormules(d, voulu);
+    let v = await vente.lire(d);
+    expect(v.offres.at(-1)).toEqual({ id: "ete-solo", nom: "Été solo", prix: 19.5, texte: "", visible: false, modules: ["cahiers", "mcp"], limites: { recettes: 200, comptes: 1, marquePdf: true } });
+    expect(v.essaiFormule).toBe("ete-solo");
+    // Un autre nom : même formule, ses clients la suivent toujours.
+    v = await vente.enregistrerFormules(d, await vente.avecFormule(d, { ...solo, id: "ete-solo", nom: "Solo", visible: true, essai: false }));
+    expect(v.offres.at(-1)).toMatchObject({ id: "ete-solo", nom: "Solo", visible: true });
+    expect(v.essaiFormule).toBe("essai");
+    v = await vente.monterFormule(d, "ete-solo");
+    expect(v.offres.at(-2)!.id).toBe("ete-solo");
+    for (const [faux, message] of [
+      [{ nom: "" }, /nom/],
+      [{ nom: "Équipe" }, /existe déjà/],
+      [{ id: "partie" }, /n'existe plus/],
+      [{ modules: ["inconnu"] }, /Module inconnu/],
+      [{ limites: { cahiers: -1 } }, /Cahiers au plus/],
+    ] as [object, RegExp][]) await expect(vente.avecFormule(d, { ...solo, ...faux })).rejects.toThrow(message);
+    expect((await vente.retirerFormule(d, "ete-solo")).offres).toEqual(vente.FORMULES);
   });
 
   it("comprend les offres d'avant les fiches de droits", async () => {
@@ -63,15 +72,37 @@ describe("vente : réglages", () => {
     writeFileSync(join(d, "vente", "vente.json"), JSON.stringify({ offres }));
     const v = await vente.lire(d);
     const sans = (o: { modules: string[] }) => CLES.filter((k: string) => !o.modules.includes(k));
-    expect(v.offres.map(sans)).toEqual([["imports", "cahiers", "mcp"], ["ia"], []]);
-    expect(v.offres.map((o: { limites: object }) => o.limites)).toEqual([{ recettes: 200, comptes: 3, lectures: 30 }, { comptes: 1 }, {}]);
+    // Celles d'avant restent montrées ; les nouvelles formules arrivent cachées.
+    expect(v.offres.map((o: { id: string; visible: boolean }) => [o.id, o.visible])).toEqual([["essentiel", true], ["main", true], ["sur-mesure", true], ["recettes", false], ["achats", false], ["complet", false], ["essai", false]]);
+    expect(v.offres.slice(0, 3).map(sans)).toEqual([["imports", "cahiers", "mcp"], ["ia"], []]);
+    expect(v.offres.slice(0, 3).map((o: { limites: object }) => o.limites)).toEqual([{ recettes: 200, comptes: 3, lectures: 30 }, { comptes: 1 }, {}]);
     expect(v.offres[0]).not.toHaveProperty("utilisateurs");
     const h = vente.page("tarifs", v, opts);
-    for (const t of ["Jusqu'à 3 utilisateurs", "30 lectures de factures par IA par mois", "Saisie des factures à la main", "Lectures de factures par IA selon le besoin", "Accès pour Claude"]) expect(h).toContain(t);
+    for (const t of ["Jusqu&#39;à 3 utilisateurs", "30 lectures de factures par IA par mois", "Saisie des factures à la main", "Lectures de factures par IA selon le besoin", "Claude branché sur votre RecipeLog"]) expect(h).toContain(t);
   });
 });
 
 describe("vente : pages publiques", () => {
+  const recettes = { id: "r", nom: "Solo", prix: 9, texte: "", visible: true, modules: ["recettes", "production", "ventes", "themes"], limites: { recettes: 1500 } };
+  const achats = { id: "a", nom: "Achats", prix: 19, texte: "", visible: true, modules: ["fournisseurs", "factures", "commandes", "ia", "utilisateurs"], limites: { comptes: 3, lectures: 30 } };
+
+  it("écrit chaque formule à partir de ses modules, avec ou sans recettes", () => {
+    // « Produits vendus » a besoin du coût de revient, qui n'y est pas : pas annoncé.
+    expect(vente.pointsForts(recettes)).toEqual(["Un compte", expect.stringMatching(/^Jusqu'à 1.500 recettes$/), "Production", "Sauvegarde chaque nuit, mises à jour et support compris"]);
+    expect(vente.pointsForts(achats).slice(0, 3)).toEqual(["Jusqu'à 3 utilisateurs", "Fournisseurs, factures et commandes fournisseurs", "30 lectures de factures par IA par mois"]);
+    const h = vente.page("tarifs", { ...vente.PAR_DEFAUT, offres: [recettes, achats, { ...achats, id: "c", nom: "Cachée", visible: false }] }, opts)!;
+    expect(h).not.toContain("Cachée");
+    expect(h).toContain("Thèmes PDF personnalisés");
+    expect(h).not.toContain("Mercuriales");
+    expect(vente.page("tarifs", { ...vente.PAR_DEFAUT, offres: [achats] }, opts)).not.toContain("Comparer");
+  });
+
+  it("donne à la vitrine les formules montrées, une fois publié", () => {
+    const v = { ...vente.PAR_DEFAUT, offres: [recettes, { ...achats, visible: false }] };
+    expect(vente.offresPubliques(v)).toEqual({ publie: false, essai: 30, annuel: 2, tva: "franchise", offres: [] });
+    expect(vente.offresPubliques({ ...v, publie: true }).offres).toEqual([{ nom: "Solo", prix: 9, texte: "", points: vente.pointsForts(recettes) }]);
+  });
+
   it("affiche « à compléter » et le bandeau brouillon tant que rien n'est rempli", () => {
     const h = vente.page("mentions-legales", vente.PAR_DEFAUT, opts);
     expect(h).toContain("<mark>à compléter</mark>");

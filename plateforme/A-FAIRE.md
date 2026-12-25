@@ -432,8 +432,8 @@ marche si tu ne veux pas montrer la tienne), un **e-mail** de contact, un **tél
 et ta situation **TVA** (franchise ou pas).
 
 ### ☐ H2. Les mettre dans le panel et choisir tes prix (10 min)
-Panel → **Vente : tarifs et textes légaux** → **Modifier**. Remplace les prix d'exemple
-(29 €, 59 €, sur devis). Ouvre chaque page avec les liens sous la liste des offres.
+Panel → **Tarifs et textes légaux** → **Modifier**, puis panel → **Formules** : ce que comprend
+chacune et son prix (29 €, 59 € et sur devis sont des exemples). Ouvre chaque page avec les liens au bas de cette partie.
 
 ### ☐ H3. Faire relire, puis publier
 1. Fais relire les CGV, la politique de confidentialité et l'accord de sous-traitance
