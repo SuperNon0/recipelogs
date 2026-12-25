@@ -7,7 +7,7 @@
 // continue même quand Docker recrée le moteur et le panel. Le script écrit où il en est dans
 // ${DONNEES}/maj-plateforme/ (etat.json, journal.txt) ; install.sh y écrit version.json à la fin.
 import { readFile } from "node:fs/promises";
-import { PREFIXES, historique, numero } from "./nouveautes.mjs";
+import { PREFIXES, demanderGithub, historique, numero } from "./nouveautes.mjs";
 
 const DONNEES = process.env.DONNEES || "/srv/recipelog";
 const DOSSIER = `${DONNEES}/maj-plateforme`;
@@ -33,10 +33,8 @@ async function chercherNouveautes(v) {
   if (nouveautes.cle === cle && nouveautes.jusqua > Date.now()) return nouveautes.valeur;
   let valeur = null;
   try {
-    const r = await fetch(`https://api.github.com/repos/${m[1]}/${m[2]}/compare/${v.commit}...${encodeURIComponent(v.branche)}`, {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "recipelog-plateforme" },
-      signal: AbortSignal.timeout(8000),
-    });
+    // Mêmes nouveaux essais que les autres vérifications (coupure réseau passagère).
+    const r = await demanderGithub(`https://api.github.com/repos/${m[1]}/${m[2]}/compare/${v.commit}...${encodeURIComponent(v.branche)}`);
     if (r.ok) {
       const j = await r.json();
       valeur = {
@@ -52,13 +50,15 @@ async function chercherNouveautes(v) {
   } catch {
     valeur = null;
   }
-  nouveautes = { cle, jusqua: Date.now() + (valeur ? 10 : 2) * 60 * 1000, valeur };
+  // GitHub injoignable : on garde ce qu'on savait (marqué « ancien », donc jamais « À jour »).
+  if (!valeur && nouveautes.cle === cle && nouveautes.valeur) valeur = { ...nouveautes.valeur, ancien: true };
+  nouveautes = { cle, jusqua: Date.now() + (valeur && !valeur.ancien ? 10 : 2) * 60 * 1000, valeur };
   return valeur;
 }
 
 // « Vérifier maintenant » dans le panel : redemander à GitHub sans attendre les 10 minutes.
 export function oublierNouveautes() {
-  nouveautes = { cle: "", jusqua: 0, valeur: null };
+  nouveautes = { ...nouveautes, jusqua: 0 };
 }
 
 export async function etat() {

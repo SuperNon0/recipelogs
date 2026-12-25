@@ -577,7 +577,7 @@ function afficherPlateforme() {
   let quoi;
   if (m?.etat === "en-cours") quoi = `<span class="etiquette prog">Mise à jour en cours</span>`;
   else if (n && n.enRetard > 0) quoi = `<span class="etiquette acc">${n.enRetard} nouveauté${n.enRetard > 1 ? "s" : ""}</span>`;
-  else if (n) quoi = `<span class="etiquette ok">À jour</span>`;
+  else if (n && !n.ancien) quoi = `<span class="etiquette ok">À jour</span>`;
   else quoi = `<span class="etiquette pause">Inconnu</span>`;
   const echec = m?.etat === "fini" && !m.ok ? `<p class="discret">La dernière mise à jour de la plateforme a échoué${m.fin ? ` (${e(heureFr(m.fin))})` : ""}.</p>` : "";
   const [bAide, tAide] = aideB(
@@ -611,7 +611,7 @@ function afficherPlateforme() {
   }
   const [vAide, vTexte] = aideB(
     "maj-a",
-    `Toutes les heures, le panel demande à GitHub s'il y a une nouvelle version : pour les clients (<b>Standard</b> = branche instance, <b>Bêta</b> = branche beta-instance, seulement une fois son image Docker prête), pour la plateforme (branche plateforme) et pour la vitrine (branche site-vitrine). <b>Rien n'est jamais installé tout seul</b> : c'est toi qui cliques. Tes clients ne voient rien de tout ça. « Inconnu » : GitHub n'a pas répondu, ou la version installée n'est pas lisible (une mise à jour la rend lisible).`,
+    `Toutes les heures, le panel demande à GitHub s'il y a une nouvelle version : pour les clients (<b>Standard</b> = branche instance, <b>Bêta</b> = branche beta-instance, seulement une fois son image Docker prête), pour la plateforme (branche plateforme) et pour la vitrine (branche site-vitrine). <b>Rien n'est jamais installé tout seul</b> : c'est toi qui cliques. Tes clients ne voient rien de tout ça. « Inconnu » : GitHub n'a pas répondu (le panel réessaie tout seul, puis à la prochaine vérification), ou la version installée n'est pas lisible (une mise à jour la rend lisible). Tu peux quand même mettre à jour : la mise à jour prend toujours la dernière version.`,
   );
   const [aAide, aTexte] = aideB(
     "maj-a-alerte",
