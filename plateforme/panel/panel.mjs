@@ -410,7 +410,7 @@ createServer(async (req, res) => {
       return res.end(contenu);
     }
     if (url.pathname === "/sante") return res.end("ok");
-    if (req.method === "GET" && hote === DOMAINE && url.pathname === `${PREFIXE_PUBLIC}/offres.json`) return offresVitrine(res);
+    if (req.method === "GET" && (hote === DOMAINE || hote === `www.${DOMAINE}`) && url.pathname === `${PREFIXE_PUBLIC}/offres.json`) return offresVitrine(res);
 
     if (hote === `status.${DOMAINE}`) {
       if (req.method === "GET" && url.pathname === "/") return pageStatut(res);
