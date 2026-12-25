@@ -356,7 +356,15 @@
 
 <!-- ───────────── Offre ───────────── -->
 <section class="section alt" id="offre">
-  <div class="wrap offer-in">
+  <!-- Formules publiées dans le panel (app.js, plateforme) : remplacent le bloc « Sur devis » ci-dessous. -->
+  <div class="wrap" id="formules" hidden>
+    <p class="eyebrow center">Formules</p>
+    <h2 class="center">Choisissez votre formule.</h2>
+    <p class="lead center formules-lead">Chaque abonnement mensuel couvre l'hébergement, les sauvegardes, les mises à jour et l'assistance. <span id="formules-conditions"></span></p>
+    <div class="formules" id="formules-liste"></div>
+    <p class="muted small center"><span id="formules-tva"></span> <a href="/tarifs">Comparer les formules en détail</a></p>
+  </div>
+  <div class="wrap offer-in" id="sur-devis">
     <div>
       <p class="eyebrow">Offre</p>
       <h2>Une location mensuelle, tout compris.</h2>
@@ -388,7 +396,7 @@
     <div class="faq">
       <details><summary>Faut-il installer quelque chose ?</summary><p>Non. RecipeLog s'ouvre dans le navigateur, sur ordinateur, tablette ou téléphone. Il peut aussi s'ajouter à l'écran d'accueil comme une application.</p></details>
       <details><summary>Comment reprendre mes recettes actuelles ?</summary><p>La reprise est comprise dans la mise en service. Les recettes peuvent être importées depuis Recipe Keeper ou un fichier JSON, ou saisies à partir de vos fiches, photos et documents.</p></details>
-      <details><summary>Combien de personnes peuvent l'utiliser ?</summary><p>Toute votre équipe. Chaque personne a son accès et un rôle qui définit ce qu'elle peut voir et modifier, prix compris.</p></details>
+      <details><summary>Combien de personnes peuvent l'utiliser ?</summary><p><span id="faq-equipe">Toute votre équipe.</span> Chaque personne a son accès et un rôle qui définit ce qu'elle peut voir et modifier, prix compris.</p></details>
       <details><summary>Le coût de revient est-il fiable si un prix manque ?</summary><p>Un ingrédient sans prix est signalé dans le détail du coût. Un clic suffit pour lui associer un produit de vos fournisseurs.</p></details>
       <details><summary>Que se passe-t-il quand un fournisseur augmente ses prix ?</summary><p>Dès que la facture est enregistrée, le nouveau prix s'applique aux recettes qui utilisent ce produit : coût de revient et marge sont recalculés. L'historique garde les anciens prix, pour suivre l'évolution et comparer avec vos autres fournisseurs.</p></details>
       <details><summary>Que deviennent mes données si j'arrête ?</summary><p>Elles vous appartiennent. Vous pouvez exporter toutes vos recettes à tout moment, y compris avant la fin de l'abonnement.</p></details>
