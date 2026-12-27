@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { loadRecipeTree } from "./recipes";
+import { loadRecipeTrees } from "./recipes";
 import { buildProduction, productionCoef, type ProductionInput } from "./production";
 import { visibleRecipeWhere } from "./auth/visibility";
 
@@ -32,14 +32,15 @@ export type ProductionItemRow = Awaited<ReturnType<typeof listProductionItems>>[
 
 /** Fiche complète (blocs de pesées + total par ingrédient) pour des recettes et leurs quantités. */
 export async function buildProductionSheet(entries: { recipeId: number; amount: number; yieldCount?: number | null }[]) {
-  const recipes = await prisma.recipe.findMany({
-    where: { id: { in: entries.map((e) => e.recipeId) } },
-    select: { id: true, yieldCount: true, yieldLabel: true },
-  });
+  const ids = entries.map((e) => e.recipeId);
+  const [recipes, trees] = await Promise.all([
+    prisma.recipe.findMany({ where: { id: { in: ids } }, select: { id: true, yieldCount: true, yieldLabel: true } }),
+    loadRecipeTrees(ids),
+  ]);
   const inputs: ProductionInput[] = [];
   for (const e of entries) {
     const r = recipes.find((x) => x.id === e.recipeId);
-    const tree = r ? await loadRecipeTree(e.recipeId) : null;
+    const tree = trees.get(e.recipeId);
     if (!r || !tree) continue;
     // Quantité en pièces (rendement noté à l'ajout) : on divise par le rendement
     // actuel de la recette, ou par celui de l'ajout s'il a été effacé depuis.

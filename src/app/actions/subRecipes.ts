@@ -116,7 +116,7 @@ export async function updateSubRecipe(
 export async function removeSubRecipe(id: number, parentId: number) {
   await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(parentId);
-  await prisma.subRecipe.delete({ where: { id, parentId } });
+  await prisma.subRecipe.deleteMany({ where: { id, parentId } });
   revalidatePath(`/recipes/${parentId}`);
 }
 

@@ -33,6 +33,7 @@ import { IngredientNameInput } from "./IngredientNameInput";
 import { htmlToPlainText } from "@/lib/stepsText";
 import { AddSubRecipeDialog, type PickedSubRecipe } from "./AddSubRecipeModal";
 import { demander } from "@/components/ui/demander";
+import { useEnvoi } from "@/components/ui/Formulaire";
 import { useQuitterSansPerdre } from "@/components/ui/quitterSansPerdre";
 
 /** Une sous-recette déjà liée (modification d'une recette), affichée pour mémoire. */
@@ -100,7 +101,7 @@ export function RecipeForm({
   folders: { id: number; name: string; color: string }[];
   /** Poids d'une pièce par ingrédient (nom en minuscules), pour la masse totale. */
   pieceWeights?: Record<string, number>;
-  action: (formData: FormData) => Promise<void>;
+  action: (formData: FormData) => Promise<void | { ok: boolean; error?: string }>;
   submitLabel?: string;
 }) {
   const [ingredients, setIngredients] = useState<IngredientRow[]>(() =>
@@ -121,8 +122,7 @@ export function RecipeForm({
   const [folderId, setFolderId] = useState<number | "">(initial?.folderId ?? "");
   const [favorite, setFavorite] = useState(initial?.favorite ?? false);
   const [rating, setRating] = useState<number | null>(initial?.rating ?? null);
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const { envoyer, envoi: submitting, erreur: error, setErreur: setError } = useEnvoi(action);
   const [dirty, setDirty] = useState(false);
   const [ingredientMode, setIngredientMode] = useState<IngredientMode>("list");
   const [freeText, setFreeText] = useState("");
@@ -260,7 +260,7 @@ export function RecipeForm({
     setDirty(true);
   };
 
-  const onSubmit = async (formData: FormData) => {
+  const onSubmit = (formData: FormData) => {
     setError(null);
     if (!formData.get("name")?.toString().trim()) {
       setError("Le nom de la recette est obligatoire.");
@@ -280,13 +280,7 @@ export function RecipeForm({
       setError(`Ligne ${badRange + 1} : la quantité max doit être plus grande que la quantité min.`);
       return;
     }
-    setSubmitting(true);
-    try {
-      await action(formData);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Erreur inconnue");
-      setSubmitting(false);
-    }
+    envoyer(formData);
   };
 
   const rowMenu = (idx: number, row: IngredientRow): MenuSpec => ({
@@ -319,7 +313,15 @@ export function RecipeForm({
   const cancelHref = initial?.id ? `/recipes/${initial.id}` : "/recipes";
 
   return (
-    <form ref={formRef} action={onSubmit} onInput={markDirty} className="rf-form">
+    <form
+      ref={formRef}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!submitting) onSubmit(new FormData(e.currentTarget));
+      }}
+      onInput={markDirty}
+      className="rf-form"
+    >
       {/* ─── Informations ─────────────────────────────────────────── */}
       <Section icon={FileText} title="Informations">
         <Field label="Nom de la recette">

@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Check, Search } from "lucide-react";
 import { formatEuro } from "@/lib/cost";
-import { bestPrice, buildComparison, type ComparisonRow } from "@/lib/suppliers";
-import type { ProductDetail } from "@/lib/purchaseOrders";
+import { bestPrice, type ComparisonRow } from "@/lib/suppliers";
+import type { LigneComparee } from "@/lib/purchaseOrders";
 import { ProductHistoryModal } from "./ProductHistoryModal";
 
 type Supplier = { id: number; name: string; products: number; orders: number };
@@ -29,13 +29,10 @@ export function Change({ pct }: { pct: number | null }) {
 /** Tableau comparatif : un article par ligne, un fournisseur par colonne (3 au plus). */
 export function PriceComparison({
   suppliers,
-  products,
-  bases,
+  rows: allRows,
 }: {
   suppliers: Supplier[];
-  products: ProductDetail[];
-  /** Ingrédients des recettes ; null sans le module « Coût de revient ». */
-  bases: { id: number; name: string }[] | null;
+  rows: LigneComparee[];
 }) {
   const defaults = useMemo(
     () => suppliers.slice().sort((a, b) => b.products - a.products).slice(0, MAX).map((s) => s.id),
@@ -44,7 +41,7 @@ export function PriceComparison({
   const [selected, setSelected] = useState<number[]>(defaults);
   const [often, setOften] = useState(false);
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<{ productIds: number[]; supplier: string } | null>(null);
+  const [open, setOpen] = useState<{ productIds: number[]; titre: string; supplier: string } | null>(null);
 
   // Le choix des fournisseurs est retenu sur cet appareil.
   useEffect(() => {
@@ -67,10 +64,7 @@ export function PriceComparison({
     });
   };
 
-  const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const openProducts = (open?.productIds ?? []).map((id) => byId.get(id)).filter((p): p is ProductDetail => !!p);
   const names = useMemo(() => new Map(suppliers.map((s) => [s.id, s.name])), [suppliers]);
-  const allRows = useMemo(() => buildComparison(products), [products]);
   const hasOften = allRows.some((r) => r.orders >= 2);
 
   const rows = useMemo(() => {
@@ -79,11 +73,9 @@ export function PriceComparison({
       (r) =>
         selected.some((id) => r.cells[id]) &&
         (!often || r.orders >= 2) &&
-        (!q ||
-          r.article.toLowerCase().includes(q) ||
-          Object.values(r.cells).some((c) => c.productIds.some((id) => byId.get(id)?.name.toLowerCase().includes(q)))),
+        (!q || r.article.toLowerCase().includes(q) || r.noms.toLowerCase().includes(q)),
     );
-  }, [allRows, selected, often, query, byId]);
+  }, [allRows, selected, often, query]);
 
   // Une mercuriale peut ajouter des centaines d'articles : le tableau s'affiche par paquets.
   const [shown, setShown] = useState(250);
@@ -165,7 +157,7 @@ export function PriceComparison({
                   family={g.family}
                   rows={g.rows}
                   cols={cols.map((c) => c.id)}
-                  onOpen={(productIds, supplierId) => setOpen({ productIds, supplier: names.get(supplierId) ?? "" })}
+                  onOpen={(productIds, supplierId, titre) => setOpen({ productIds, titre, supplier: names.get(supplierId) ?? "" })}
                 />
               ))}
             </tbody>
@@ -189,8 +181,8 @@ export function PriceComparison({
         <span>Touche un prix pour voir tout son historique</span>
       </div>
 
-      {openProducts.length > 0 && (
-        <ProductHistoryModal products={openProducts} supplier={open?.supplier ?? ""} bases={bases} onClose={() => setOpen(null)} />
+      {open && (
+        <ProductHistoryModal key={open.productIds.join()} productIds={open.productIds} titre={open.titre} supplier={open.supplier} version={allRows} onClose={() => setOpen(null)} />
       )}
     </>
   );
@@ -205,7 +197,7 @@ function FamilyRows({
   family: string;
   rows: ComparisonRow[];
   cols: number[];
-  onOpen: (productIds: number[], supplierId: number) => void;
+  onOpen: (productIds: number[], supplierId: number, titre: string) => void;
 }) {
   return (
     <>
@@ -237,7 +229,7 @@ function FamilyRows({
                   <button
                     type="button"
                     className={`sup-cell${best != null && c.price === best ? " best" : ""}`}
-                    onClick={() => onOpen(c.productIds, id)}
+                    onClick={() => onOpen(c.productIds, id, c.productIds.length > 1 ? r.article : c.name)}
                     title={`${c.productIds.length > 1 ? `${c.productIds.length} variantes, dernière : ` : ""}${c.name} · facture du ${new Date(c.date).toLocaleDateString("fr-FR")}`}
                   >
                     <span>

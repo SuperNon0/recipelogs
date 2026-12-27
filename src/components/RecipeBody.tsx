@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { memo, useEffect, useMemo, useState, useTransition } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -117,7 +117,8 @@ const fmtNum = (n: number, max = 2) => n.toLocaleString("fr-FR", { maximumFracti
  * ingrédients avec les sous-recettes dépliables (menu « ⋯ » / clic droit sur
  * chaque sous-recette).
  */
-export function RecipeBody({
+/** `memo` : un minuteur du mode labo qui tourne ne redessine pas toute la fiche chaque seconde. */
+export const RecipeBody = memo(function RecipeBody({
   recipeId,
   ingredients,
   subRecipes,
@@ -459,7 +460,7 @@ export function RecipeBody({
       {adding && <AddSubRecipeDialog parentId={recipeId} onClose={() => setAdding(false)} />}
     </div>
   );
-}
+});
 
 // ─────────────────────────────────────────────
 // Ligne d'ingrédient

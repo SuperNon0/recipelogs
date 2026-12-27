@@ -6,23 +6,29 @@ import { formatClock } from "@/lib/durations";
 
 /**
  * Minuteurs du mode labo, tenus par la fiche (et non par le mode labo) : ils
- * continuent et sonnent même quand le mode labo est fermé. Gardés sur le
- * téléphone jusqu'à la fermeture de l'onglet.
+ * continuent et sonnent même quand le mode labo est fermé. Gardés une journée
+ * sur le téléphone : iPhone ferme souvent une appli laissée en arrière-plan.
  */
 
 export type TimerState = { id: string; label: string; total: number; endsAt: number | null; left: number };
 
+const JOURNEE = 24 * 3600 * 1000;
+
 export function loadStored<T>(key: string, fallback: T): T {
   try {
-    const v = sessionStorage.getItem(key);
-    return v ? (JSON.parse(v) as T) : fallback;
+    // Un jour de travail fini : on nettoie, pour toutes les recettes.
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith("labo:") && !(Date.now() - (JSON.parse(localStorage.getItem(k)!) as { le: number }).le < JOURNEE)) localStorage.removeItem(k);
+    }
+    const v = localStorage.getItem(key);
+    return v ? (JSON.parse(v) as { v: T }).v : fallback;
   } catch {
     return fallback;
   }
 }
 export function saveStored(key: string, v: unknown) {
   try {
-    sessionStorage.setItem(key, JSON.stringify(v));
+    localStorage.setItem(key, JSON.stringify({ le: Date.now(), v }));
   } catch {
     /* navigation privée : rien n'est gardé */
   }
@@ -69,7 +75,8 @@ export function useLabTimers(recipeId: number) {
   const rang = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    const stored = loadStored<TimerState[]>(key, []);
+    // Un minuteur fini depuis plus d'une heure n'a plus rien à dire.
+    const stored = loadStored<TimerState[]>(key, []).filter((t) => !t.endsAt || Date.now() - t.endsAt < 3600 * 1000);
     rang.current = new Set(stored.filter((t) => t.endsAt && t.endsAt <= Date.now()).map((t) => t.id));
     setTimers(stored);
     loaded.current = true;
@@ -82,9 +89,18 @@ export function useLabTimers(recipeId: number) {
   const running = timers.some((t) => t.endsAt);
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => setNow(Date.now()), 250);
+    // On regarde souvent (la sonnerie tombe juste), mais l'écran n'est redessiné qu'une fois par seconde.
+    const id = setInterval(
+      () =>
+        setNow((avant) => {
+          const d = Date.now();
+          const fini = timers.some((t) => t.endsAt && t.endsAt <= d && t.endsAt > avant);
+          return fini || Math.floor(d / 1000) !== Math.floor(avant / 1000) ? d : avant;
+        }),
+      250,
+    );
     return () => clearInterval(id);
-  }, [running]);
+  }, [running, timers]);
   useEffect(() => {
     for (const t of timers) {
       if (t.endsAt && t.endsAt <= now && !rang.current.has(t.id)) {

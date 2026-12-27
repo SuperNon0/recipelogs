@@ -188,15 +188,8 @@ export async function getRecipeDetail(id: number) {
       parentLinks: {
         orderBy: { position: "asc" },
         include: {
-          child: {
-            include: {
-              ingredients: {
-                orderBy: { position: "asc" },
-                include: { ingredientBase: true },
-              },
-              stepsBlock: true,
-            },
-          },
+          // Ses ingrédients et étapes viennent de l'arbre (loadRecipeTree) : inutile de les relire ici.
+          child: { select: { id: true, name: true } },
         },
       },
     },
@@ -205,13 +198,33 @@ export async function getRecipeDetail(id: number) {
 
 /**
  * Charge l'arbre complet d'une recette : ses ingrédients et, récursivement, ses
- * sous-recettes à tous les niveaux. `visited` casse les cycles éventuels
- * (une recette qui se contiendrait indirectement elle-même).
+ * sous-recettes à tous les niveaux.
  */
 export async function loadRecipeTree(recipeId: number): Promise<TreeNode | null> {
-  const tree = await loadTreeNode(recipeId, new Set());
-  if (tree) await attachIngredientInfo(tree);
-  return tree;
+  return (await loadRecipeTrees([recipeId])).get(recipeId) ?? null;
+}
+
+/**
+ * Les arbres de plusieurs recettes d'un coup (production, courses, cahiers, produits
+ * vendus…). Les recettes sont lues niveau par niveau, chacune une seule fois, puis les
+ * fiches des ingrédients en une requête : le nombre de requêtes dépend de la profondeur
+ * des sous-recettes, plus du nombre de recettes.
+ */
+export async function loadRecipeTrees(ids: readonly number[]): Promise<Map<number, TreeNode>> {
+  const lues = new Map<number, RecetteLue>();
+  let aLire = [...new Set(ids)];
+  while (aLire.length) {
+    const rows = await lireRecettes(aLire);
+    for (const r of rows) lues.set(r.id, r);
+    aLire = [...new Set(rows.flatMap((r) => r.parentLinks.map((l) => l.childId)))].filter((id) => !lues.has(id));
+  }
+  const trees = new Map<number, TreeNode>();
+  for (const id of new Set(ids)) {
+    const tree = construireArbre(id, lues, new Set());
+    if (tree) trees.set(id, tree);
+  }
+  await attachIngredientInfo([...trees.values()]);
+  return trees;
 }
 
 /** Tous les nœuds d'un arbre (la racine puis ses sous-recettes, à tous les niveaux). */
@@ -219,9 +232,9 @@ export function treeNodes(node: TreeNode): TreeNode[] {
   return [node, ...node.subLinks.flatMap((l) => treeNodes(l.child))];
 }
 
-/** Complète les ingrédients de l'arbre avec leur fiche (poids par pièce, allergènes, prix). 1 requête. */
-async function attachIngredientInfo(tree: TreeNode) {
-  const nodes = treeNodes(tree);
+/** Complète les ingrédients des arbres avec leur fiche (poids par pièce, allergènes, prix). 1 requête. */
+async function attachIngredientInfo(trees: TreeNode[]) {
+  const nodes = trees.flatMap(treeNodes);
   const info = await loadIngredientInfo(nodes.flatMap((n) => n.ingredients.map((i) => i.name)));
   for (const n of nodes) {
     for (const ing of n.ingredients) {
@@ -233,39 +246,28 @@ async function attachIngredientInfo(tree: TreeNode) {
   }
 }
 
-async function loadTreeNode(recipeId: number, visited: Set<number>): Promise<TreeNode | null> {
-  if (visited.has(recipeId)) return null;
-  const next = new Set(visited);
-  next.add(recipeId);
-
-  const r = await prisma.recipe.findUnique({
-    where: { id: recipeId },
-    include: {
-      ingredients: { orderBy: { position: "asc" }, include: { ingredientBase: true } },
-      stepsBlock: true,
+function lireRecettes(ids: number[]) {
+  return prisma.recipe.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      name: true,
+      ingredients: {
+        orderBy: { position: "asc" },
+        select: { id: true, name: true, quantityG: true, quantityGMax: true, unit: true, ingredientBase: { select: { name: true } } },
+      },
+      stepsBlock: { select: { content: true } },
       parentLinks: { orderBy: { position: "asc" } },
     },
   });
-  if (!r) return null;
+}
+type RecetteLue = Awaited<ReturnType<typeof lireRecettes>>[number];
 
-  const subLinks = [];
-  for (const link of r.parentLinks) {
-    const child = await loadTreeNode(link.childId, next);
-    if (!child) continue; // cycle ou enfant introuvable → ignoré
-    subLinks.push({
-      id: link.id,
-      label: link.label,
-      childId: link.childId,
-      childName: child.name,
-      calcMode: link.calcMode,
-      calcValue: Number(link.calcValue),
-      pivotIngredientId: link.pivotIngredientId,
-      isLocked: link.isLocked,
-      isExact: link.isExact,
-      child,
-    });
-  }
-
+/** `chemin` casse les cycles éventuels (une recette qui se contiendrait indirectement elle-même). */
+function construireArbre(recipeId: number, lues: ReadonlyMap<number, RecetteLue>, chemin: ReadonlySet<number>): TreeNode | null {
+  const r = lues.get(recipeId);
+  if (!r || chemin.has(recipeId)) return null;
+  const suite = new Set(chemin).add(recipeId);
   return {
     id: r.id,
     name: r.name,
@@ -277,7 +279,24 @@ async function loadTreeNode(recipeId: number, visited: Set<number>): Promise<Tre
       quantityGMax: i.quantityGMax != null ? Number(i.quantityGMax) : null,
       unit: i.unit ?? "g",
     })),
-    subLinks,
+    subLinks: r.parentLinks.flatMap((link) => {
+      const child = construireArbre(link.childId, lues, suite);
+      if (!child) return []; // cycle ou enfant introuvable → ignoré
+      return [
+        {
+          id: link.id,
+          label: link.label,
+          childId: link.childId,
+          childName: child.name,
+          calcMode: link.calcMode,
+          calcValue: Number(link.calcValue),
+          pivotIngredientId: link.pivotIngredientId,
+          isLocked: link.isLocked,
+          isExact: link.isExact,
+          child,
+        },
+      ];
+    }),
   };
 }
 
@@ -287,14 +306,16 @@ export async function listAllIngredientBases() {
     select: { id: true, name: true, category: true, createdAt: true, updatedAt: true },
   });
 
-  // Compte les recettes distinctes par base : lien direct OU correspondance de nom (insensible à la casse)
+  // Compte les recettes distinctes par base : lien direct OU même nom (sans majuscules).
+  // Deux lectures réunies plutôt qu'un « OU » : la base comparait sinon chaque ingrédient à chaque fiche.
   const rows: { id: number; recipe_count: bigint }[] = await prisma.$queryRaw`
-    SELECT ib.id, COUNT(DISTINCT i.recipe_id) AS recipe_count
-    FROM ingredients_base ib
-    LEFT JOIN ingredients i
-      ON i.ingredient_base_id = ib.id
-      OR LOWER(i.name) = LOWER(ib.name)
-    GROUP BY ib.id
+    SELECT u.id, COUNT(*) AS recipe_count
+    FROM (
+      SELECT ingredient_base_id AS id, recipe_id FROM ingredients WHERE ingredient_base_id IS NOT NULL
+      UNION
+      SELECT ib.id, i.recipe_id FROM ingredients_base ib JOIN ingredients i ON LOWER(i.name) = LOWER(ib.name)
+    ) u
+    GROUP BY u.id
   `;
   const countMap = new Map(rows.map((r) => [r.id, Number(r.recipe_count)]));
 

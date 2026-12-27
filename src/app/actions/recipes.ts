@@ -20,6 +20,8 @@ import { rescaleStepText } from "@/lib/stepQty";
 import { parseMold } from "@/lib/mold";
 import { copyRecipe } from "@/lib/recipeCopy";
 import { verifierRecettes } from "@/lib/limites";
+import { enClair, ErreurAffichable } from "@/lib/actionResult";
+import { retirerDesListes } from "@/lib/shoppingRegen";
 import { hasCycle } from "@/lib/subRecipes";
 import { matchPivotIngredient } from "@/lib/pivotIdentity";
 import { deletionImpactText, linkedEntriesWhere, recipeDeletionImpact } from "@/lib/recipeDeletion";
@@ -109,7 +111,7 @@ function parseFormOrThrow(formData: FormData): ReturnType<typeof parseForm> {
     return parseForm(formData);
   } catch (err) {
     if (err instanceof z.ZodError) {
-      throw new Error(
+      throw new ErreurAffichable(
         "Formulaire invalide : " + err.issues.map((i) => i.message).join(", "),
       );
     }
@@ -136,7 +138,7 @@ async function parsePendingSubRecipes(formData: FormData, parentId: number | nul
   try {
     list = JSON.parse(raw);
   } catch {
-    throw new Error("Sous-recettes illisibles : recharge la page et réessaie.");
+    throw new ErreurAffichable("Sous-recettes illisibles : recharge la page et réessaie.");
   }
   if (!Array.isArray(list)) return [];
   const out: PendingSubRecipe[] = [];
@@ -147,14 +149,14 @@ async function parsePendingSubRecipes(formData: FormData, parentId: number | nul
     const calcMode = String(it.calcMode) as PendingSubRecipe["calcMode"];
     const calcValue = Number(it.calcValue);
     const pivot = it.pivotIngredientId != null ? Number(it.pivotIngredientId) : null;
-    if (!Number.isInteger(childId) || childId <= 0) throw new Error("Sous-recette invalide.");
-    if (!label) throw new Error("Chaque sous-recette doit avoir un nom.");
-    if (!["coefficient", "mass_target", "pivot_ingredient"].includes(calcMode)) throw new Error("Mode de calcul invalide.");
-    if (!Number.isFinite(calcValue) || calcValue <= 0) throw new Error(`« ${label} » : la quantité doit être un nombre positif.`);
-    if (calcMode === "pivot_ingredient" && !(pivot && Number.isInteger(pivot))) throw new Error(`« ${label} » : choisis l'ingrédient pivot.`);
+    if (!Number.isInteger(childId) || childId <= 0) throw new ErreurAffichable("Sous-recette invalide.");
+    if (!label) throw new ErreurAffichable("Chaque sous-recette doit avoir un nom.");
+    if (!["coefficient", "mass_target", "pivot_ingredient"].includes(calcMode)) throw new ErreurAffichable("Mode de calcul invalide.");
+    if (!Number.isFinite(calcValue) || calcValue <= 0) throw new ErreurAffichable(`« ${label} » : la quantité doit être un nombre positif.`);
+    if (calcMode === "pivot_ingredient" && !(pivot && Number.isInteger(pivot))) throw new ErreurAffichable(`« ${label} » : choisis l'ingrédient pivot.`);
     await requireVisibleRecipe(childId);
     if (parentId != null && (childId === parentId || (await hasCycle(parentId, childId)))) {
-      throw new Error(`« ${label} » : cette recette contient déjà celle-ci, impossible de l'ajouter.`);
+      throw new ErreurAffichable(`« ${label} » : cette recette contient déjà celle-ci, impossible de l'ajouter.`);
     }
     out.push({ childId, label, calcMode, calcValue, pivotIngredientId: calcMode === "pivot_ingredient" ? pivot : null });
   }
@@ -222,24 +224,26 @@ function insertRecipe(tx: Prisma.TransactionClient, data: RecipeData) {
 }
 
 export async function createRecipe(formData: FormData) {
-  const viewer = await requireAccess("recipes.edit", "recettes");
-  const data = await soldAllowed(viewer, parseFormOrThrow(formData));
-  const subs = await parsePendingSubRecipes(formData, null);
-  if (data.ingredients.length === 0 && subs.length === 0) throw new Error(NO_INGREDIENT);
-  await verifierRecettes();
+  return enClair(async () => {
+    const viewer = await requireAccess("recipes.edit", "recettes");
+    const data = await soldAllowed(viewer, parseFormOrThrow(formData));
+    const subs = await parsePendingSubRecipes(formData, null);
+    if (data.ingredients.length === 0 && subs.length === 0) throw new ErreurAffichable(NO_INGREDIENT);
+    await verifierRecettes();
 
-  const recipe = await prisma.$transaction(async (tx) => {
-    const created = await insertRecipe(tx, data);
-    await attachSubRecipes(tx, created.id, subs);
-    return created;
+    const recipe = await prisma.$transaction(async (tx) => {
+      const created = await insertRecipe(tx, data);
+      await attachSubRecipes(tx, created.id, subs);
+      return created;
+    });
+
+    await ensureIngredientBases(ingredientNames(data.ingredients));
+
+    revalidatePath("/");
+    revalidatePath("/recipes");
+    revalidatePath("/favorites");
+    redirect(`/recipes/${recipe.id}`);
   });
-
-  await ensureIngredientBases(ingredientNames(data.ingredients));
-
-  revalidatePath("/");
-  revalidatePath("/recipes");
-  revalidatePath("/favorites");
-  redirect(`/recipes/${recipe.id}`);
 }
 
 /**
@@ -272,91 +276,93 @@ export async function createRecipeInline(
 }
 
 export async function updateRecipe(id: number, formData: FormData) {
-  const viewer = await requireAccess("recipes.edit", "recettes");
-  await requireVisibleRecipe(id);
-  const data = await soldAllowed(viewer, parseFormOrThrow(formData));
-  const subs = await parsePendingSubRecipes(formData, id);
-  if (data.ingredients.length === 0 && subs.length === 0) {
-    const existing = await prisma.subRecipe.count({ where: { parentId: id } });
-    if (existing === 0) throw new Error(NO_INGREDIENT);
-  }
-
-  await prisma.$transaction(async (tx) => {
-    // Les ingrédients sont recréés (nouveaux id). On mémorise les anciens pour
-    // re-pointer ensuite les sous-recettes qui utilisent l'un d'eux comme pivot
-    // (sinon elles retombaient silencieusement à ×1).
-    const oldIngredients = await tx.ingredient.findMany({
-      where: { recipeId: id },
-      select: { id: true, name: true, position: true },
-    });
-
-    await tx.recipe.update({
-      where: { id },
-      data: {
-        name: data.name,
-        nameNormalized: normalizeForSearch(data.name),
-        source: data.source || null,
-        notesTips: data.notesTips || null,
-        favorite: data.favorite ?? false,
-        rating: data.rating ?? null,
-        folderId: data.folderId ?? null,
-        yieldCount: data.yieldCount ?? null,
-        yieldLabel: data.yieldCount ? data.yieldLabel || null : null,
-        mold: data.mold ?? Prisma.DbNull,
-        ...(data.sold !== undefined ? { sold: data.sold } : {}),
-      },
-    });
-
-    await tx.ingredient.deleteMany({ where: { recipeId: id } });
-    await tx.ingredient.createMany({
-      data: data.ingredients.map((ing, idx) => ({
-        recipeId: id,
-        name: ing.name,
-        quantityG: ing.quantityG,
-        quantityGMax: ing.quantityGMax ?? null,
-        unit: ing.unit ?? "g",
-        position: idx,
-      })),
-    });
-    await remapPivotIngredients(tx, id, oldIngredients);
-
-    await tx.tag.deleteMany({ where: { recipeId: id } });
-    if (data.tags?.length) {
-      await tx.tag.createMany({
-        data: data.tags.map((name) => ({ recipeId: id, name })),
-      });
+  return enClair(async () => {
+    const viewer = await requireAccess("recipes.edit", "recettes");
+    await requireVisibleRecipe(id);
+    const data = await soldAllowed(viewer, parseFormOrThrow(formData));
+    const subs = await parsePendingSubRecipes(formData, id);
+    if (data.ingredients.length === 0 && subs.length === 0) {
+      const existing = await prisma.subRecipe.count({ where: { parentId: id } });
+      if (existing === 0) throw new ErreurAffichable(NO_INGREDIENT);
     }
 
-    await tx.recipeCategory.deleteMany({ where: { recipeId: id } });
-    if (data.categoryIds?.length) {
-      await tx.recipeCategory.createMany({
-        data: data.categoryIds.map((categoryId) => ({
+    await prisma.$transaction(async (tx) => {
+      // Les ingrédients sont recréés (nouveaux id). On mémorise les anciens pour
+      // re-pointer ensuite les sous-recettes qui utilisent l'un d'eux comme pivot
+      // (sinon elles retombaient silencieusement à ×1).
+      const oldIngredients = await tx.ingredient.findMany({
+        where: { recipeId: id },
+        select: { id: true, name: true, position: true },
+      });
+
+      await tx.recipe.update({
+        where: { id },
+        data: {
+          name: data.name,
+          nameNormalized: normalizeForSearch(data.name),
+          source: data.source || null,
+          notesTips: data.notesTips || null,
+          favorite: data.favorite ?? false,
+          rating: data.rating ?? null,
+          folderId: data.folderId ?? null,
+          yieldCount: data.yieldCount ?? null,
+          yieldLabel: data.yieldCount ? data.yieldLabel || null : null,
+          mold: data.mold ?? Prisma.DbNull,
+          ...(data.sold !== undefined ? { sold: data.sold } : {}),
+        },
+      });
+
+      await tx.ingredient.deleteMany({ where: { recipeId: id } });
+      await tx.ingredient.createMany({
+        data: data.ingredients.map((ing, idx) => ({
           recipeId: id,
-          categoryId,
+          name: ing.name,
+          quantityG: ing.quantityG,
+          quantityGMax: ing.quantityGMax ?? null,
+          unit: ing.unit ?? "g",
+          position: idx,
         })),
       });
-    }
+      await remapPivotIngredients(tx, id, oldIngredients);
 
-    if (hasMeaningfulSteps(data.steps)) {
-      await tx.stepsBlock.upsert({
-        where: { recipeId: id },
-        update: { content: data.steps.trim() },
-        create: { recipeId: id, content: data.steps.trim() },
-      });
-    } else {
-      await tx.stepsBlock.deleteMany({ where: { recipeId: id } });
-    }
+      await tx.tag.deleteMany({ where: { recipeId: id } });
+      if (data.tags?.length) {
+        await tx.tag.createMany({
+          data: data.tags.map((name) => ({ recipeId: id, name })),
+        });
+      }
 
-    await attachSubRecipes(tx, id, subs);
+      await tx.recipeCategory.deleteMany({ where: { recipeId: id } });
+      if (data.categoryIds?.length) {
+        await tx.recipeCategory.createMany({
+          data: data.categoryIds.map((categoryId) => ({
+            recipeId: id,
+            categoryId,
+          })),
+        });
+      }
+
+      if (hasMeaningfulSteps(data.steps)) {
+        await tx.stepsBlock.upsert({
+          where: { recipeId: id },
+          update: { content: data.steps.trim() },
+          create: { recipeId: id, content: data.steps.trim() },
+        });
+      } else {
+        await tx.stepsBlock.deleteMany({ where: { recipeId: id } });
+      }
+
+      await attachSubRecipes(tx, id, subs);
+    });
+
+    await ensureIngredientBases(ingredientNames(data.ingredients));
+
+    revalidatePath("/");
+    revalidatePath("/recipes");
+    revalidatePath("/favorites");
+    revalidatePath(`/recipes/${id}`);
+    redirect(`/recipes/${id}`);
   });
-
-  await ensureIngredientBases(ingredientNames(data.ingredients));
-
-  revalidatePath("/");
-  revalidatePath("/recipes");
-  revalidatePath("/favorites");
-  revalidatePath(`/recipes/${id}`);
-  redirect(`/recipes/${id}`);
 }
 
 /**
@@ -399,6 +405,12 @@ async function prepareDeletion(ids: number[]): Promise<string | null> {
   return null;
 }
 
+async function quitterLesCourses(ids: number[]) {
+  const listes = await retirerDesListes(ids);
+  for (const l of listes) revalidatePath(`/shopping/${l}`);
+  if (listes.length) revalidatePath("/shopping");
+}
+
 /** Ce que la suppression change ailleurs (cahiers, courses, production, notes), en clair. "" : rien. */
 export async function recipeDeletionNote(ids: number[]): Promise<string> {
   await requireAccess("recipes.delete", "recettes");
@@ -416,9 +428,10 @@ export async function deleteRecipe(id: number): Promise<{ ok: false; error: stri
   await requireVisibleRecipe(id);
   const error = await prepareDeletion([id]);
   if (error) return { ok: false, error };
+  await quitterLesCourses([id]);
   await prisma.$transaction([
     prisma.cookbookRecipe.deleteMany({ where: linkedEntriesWhere([id]) }),
-    prisma.recipe.delete({ where: { id } }),
+    prisma.recipe.deleteMany({ where: { id } }),
   ]);
   revalidatePath("/");
   revalidatePath("/recipes");
@@ -442,6 +455,7 @@ export async function deleteRecipes(
   }
   const error = await prepareDeletion(cleanIds);
   if (error) return { ok: false, error };
+  await quitterLesCourses(cleanIds);
   const [, , { count }] = await prisma.$transaction([
     prisma.cookbookRecipe.deleteMany({ where: linkedEntriesWhere(cleanIds) }),
     // Une recette et sa sous-recette effacées ensemble : la base refuse tant qu'elles sont reliées.
@@ -486,6 +500,7 @@ export async function keepExamples(): Promise<void> {
  *   lui aussi, pour qu'à ×1 elles gardent la quantité affichée avant
  *   l'enregistrement. La recette d'origine de la sous-recette n'est pas réécrite
  *   (elle peut servir ailleurs). Les sous-recettes verrouillées ne bougent pas.
+ * - Recettes qui se servent de celle-ci comme sous-recette : elles gardent leurs quantités.
  * - Si le multiplicateur est ~1 (pas de changement utile), on no-op.
  */
 export async function applyMultiplierToRecipe(
@@ -560,8 +575,20 @@ export async function applyMultiplierToRecipe(
     where: { parentId: id, isLocked: false },
     select: { id: true, calcValue: true },
   });
+  // Là où cette recette sert de sous-recette « × un coefficient », et dans les listes de courses : le
+  // coefficient est divisé d'autant, pour que ces recettes et ces listes gardent leurs quantités.
+  // La fiche de production aussi, quand elle compte en « × » et pas en pièces.
+  const [parents, courses, production] = await Promise.all([
+    prisma.subRecipe.findMany({ where: { childId: id, calcMode: "coefficient" }, select: { id: true, parentId: true, calcValue: true } }),
+    prisma.shoppingListRecipe.findMany({ where: { recipeId: id }, select: { id: true, coefficient: true } }),
+    prisma.productionItem.findMany({ where: { recipeId: id, yieldCount: null }, select: { id: true, amount: true } }),
+  ]);
+  const diviser = (v: Prisma.Decimal) => Math.max(0.0001, Math.round((Number(v) / multiplier) * 10000) / 10000);
 
   await prisma.$transaction([
+    ...parents.map((sr) => prisma.subRecipe.update({ where: { id: sr.id }, data: { calcValue: diviser(sr.calcValue) } })),
+    ...courses.map((c) => prisma.shoppingListRecipe.update({ where: { id: c.id }, data: { coefficient: diviser(c.coefficient) } })),
+    ...production.map((p) => prisma.productionItem.update({ where: { id: p.id }, data: { amount: Math.max(0.001, Math.round((Number(p.amount) / multiplier) * 1000) / 1000) } })),
     ...followingSubs.map((sr) =>
       prisma.subRecipe.update({
         where: { id: sr.id },
@@ -592,6 +619,7 @@ export async function applyMultiplierToRecipe(
   revalidatePath("/recipes");
   revalidatePath("/favorites");
   revalidatePath(`/recipes/${id}`);
+  for (const p of new Set(parents.map((x) => x.parentId))) revalidatePath(`/recipes/${p}`);
   return { ok: true, moldCleared: !target && recipe?.mold != null };
 }
 
@@ -666,7 +694,7 @@ export async function duplicateRecipe(id: number): Promise<{ ok: false; error: s
   await requireAccess("recipes.edit", "recettes");
   await requireVisibleRecipe(id);
   const source = await prisma.recipe.findUnique({ where: { id }, select: { name: true } });
-  if (!source) throw new Error("Recette introuvable");
+  if (!source) throw new ErreurAffichable("Recette introuvable");
   try {
     await verifierRecettes();
   } catch (e) {
@@ -680,14 +708,16 @@ export async function duplicateRecipe(id: number): Promise<{ ok: false; error: s
 }
 
 export async function addComment(recipeId: number, formData: FormData) {
-  await requireAccess("recipes.edit", "recettes");
-  await requireVisibleRecipe(recipeId);
-  const content = String(formData.get("content") ?? "").trim();
-  if (!content) return;
-  await prisma.comment.create({
-    data: { recipeId, content: content.slice(0, 5000) },
+  return enClair(async () => {
+    await requireAccess("recipes.edit", "recettes");
+    await requireVisibleRecipe(recipeId);
+    const content = String(formData.get("content") ?? "").trim();
+    if (!content) return;
+    await prisma.comment.create({
+      data: { recipeId, content: content.slice(0, 5000) },
+    });
+    revalidatePath(`/recipes/${recipeId}`);
   });
-  revalidatePath(`/recipes/${recipeId}`);
 }
 
 export async function deleteComment(id: number, recipeId: number) {

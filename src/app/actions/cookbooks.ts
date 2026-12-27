@@ -7,8 +7,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { ActionResult } from "@/lib/actionResult";
-import { buildRecipeSnapshot } from "@/lib/cookbooks";
+import { enClair, ErreurAffichable, type ActionResult } from "@/lib/actionResult";
+import { buildRecipeSnapshot, loadSnapshotSources, snapshotFrom } from "@/lib/cookbooks";
 import { resizeSnapshot, type MassSnapshot } from "@/lib/snapshotMass";
 import { parseTheme, cookbookThemeSchema } from "@/lib/pdf/theme";
 
@@ -27,31 +27,33 @@ async function nextCookbookPosition(cookbookId: number): Promise<number> {
 }
 
 export async function createCookbook(formData: FormData) {
-  await requireAccess("cookbooks.edit", "cahiers");
-  const name = String(formData.get("name") ?? "").trim();
-  const description = String(formData.get("description") ?? "").trim();
-  const format = (String(formData.get("format") ?? "A4") === "A5"
-    ? "A5"
-    : "A4") as "A4" | "A5";
+  return enClair(async () => {
+    await requireAccess("cookbooks.edit", "cahiers");
+    const name = String(formData.get("name") ?? "").trim();
+    const description = String(formData.get("description") ?? "").trim();
+    const format = (String(formData.get("format") ?? "A4") === "A5"
+      ? "A5"
+      : "A4") as "A4" | "A5";
 
-  if (!name) throw new Error("Le nom du cahier est obligatoire.");
-  await verifierCahiers();
+    if (!name) throw new ErreurAffichable("Le nom du cahier est obligatoire.");
+    await verifierCahiers();
 
-  const template = await prisma.pdfTemplate.findUnique({
-    where: { slug: "classique" },
+    const template = await prisma.pdfTemplate.findUnique({
+      where: { slug: "classique" },
+    });
+
+    const cookbook = await prisma.cookbook.create({
+      data: {
+        name: name.slice(0, 200),
+        description: description ? description.slice(0, 2000) : null,
+        format,
+        templateId: template?.id ?? null,
+      },
+    });
+
+    revalidatePath("/cookbooks");
+    redirect(`/cookbooks/${cookbook.id}`);
   });
-
-  const cookbook = await prisma.cookbook.create({
-    data: {
-      name: name.slice(0, 200),
-      description: description ? description.slice(0, 2000) : null,
-      format,
-      templateId: template?.id ?? null,
-    },
-  });
-
-  revalidatePath("/cookbooks");
-  redirect(`/cookbooks/${cookbook.id}`);
 }
 
 export async function updateCookbookConfig(
@@ -111,7 +113,7 @@ export async function updateCookbookConfig(
 export async function deleteCookbook(id: number) {
   await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(id);
-  await prisma.cookbook.delete({ where: { id } });
+  await prisma.cookbook.deleteMany({ where: { id } });
   revalidatePath("/cookbooks");
   redirect("/cookbooks");
 }
@@ -153,9 +155,11 @@ export async function addMultipleRecipesToCookbook(
       })),
     });
   } else {
+    const sources = await loadSnapshotSources(toAdd);
     for (let i = 0; i < toAdd.length; i++) {
-      const snap = await buildRecipeSnapshot(toAdd[i], 1);
-      if (!snap) continue;
+      const source = sources.get(toAdd[i]);
+      if (!source) continue;
+      const snap = snapshotFrom(source);
       await prisma.cookbookRecipe.create({
         data: {
           cookbookId,
@@ -202,14 +206,16 @@ export async function addMultipleRecipesWithMassTarget(
   if (toAdd.length === 0) return { ok: true, added: 0, skipped };
 
   let added = 0;
+  const sources = await loadSnapshotSources(toAdd);
   for (let i = 0; i < toAdd.length; i++) {
+    const source = sources.get(toAdd[i]);
+    if (!source) continue;
     let snap;
     try {
-      snap = await buildRecipeSnapshot(toAdd[i], 1, { target: targetMassG, exact: forceExact });
+      snap = snapshotFrom(source, 1, { target: targetMassG, exact: forceExact });
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : "Masse cible impossible." , added, skipped };
     }
-    if (!snap) continue;
 
     await prisma.cookbookRecipe.create({
       data: {
@@ -283,7 +289,7 @@ export async function addRecipeToCookbook(
 export async function removeFromCookbook(entryId: number, cookbookId: number) {
   await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
-  await prisma.cookbookRecipe.delete({ where: { id: entryId, cookbookId } });
+  await prisma.cookbookRecipe.deleteMany({ where: { id: entryId, cookbookId } });
   revalidatePath(`/cookbooks/${cookbookId}`);
 }
 
@@ -351,7 +357,7 @@ export async function updateChapter(
 export async function deleteChapter(chapterId: number, cookbookId: number) {
   await requireAccess("cookbooks.edit", "cahiers");
   await requireVisibleCookbook(cookbookId);
-  await prisma.cookbookChapter.delete({ where: { id: chapterId, cookbookId } });
+  await prisma.cookbookChapter.deleteMany({ where: { id: chapterId, cookbookId } });
   revalidatePath(`/cookbooks/${cookbookId}`);
 }
 

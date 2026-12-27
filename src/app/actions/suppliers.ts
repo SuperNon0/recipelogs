@@ -25,10 +25,13 @@ import {
   type ProductChoice,
   type SearchableProduct,
   type JoursInput,
+  loadProductsByIds,
+  loadProductsToSort,
 } from "@/lib/purchaseOrders";
 import { INVOICE_MAX_BYTES, invoiceExt, removeInvoiceFile, saveInvoiceFile } from "@/lib/invoiceFiles";
 import { deballerFichier } from "@/lib/envoiFichier";
 import { verifierPlace } from "@/lib/limites";
+import { moduleActif } from "@/lib/droits";
 
 const refresh = () => revalidatePath("/", "layout");
 const fail = (e: unknown): ActionResult => ({ ok: false, error: e instanceof Error ? e.message : "Erreur inattendue." });
@@ -43,6 +46,24 @@ export async function getProductChoices(names: string[]): Promise<ProductChoice[
 export async function getSearchableProducts(): Promise<SearchableProduct[]> {
   await requireAccess("costs.view", "fournisseurs", "cout");
   return searchableProducts();
+}
+
+/** Fenêtre d'historique : ces produits avec tous leurs prix, et les ingrédients auxquels les relier. */
+export async function lireProduits(ids: number[]) {
+  await requireAccess("costs.view", "fournisseurs");
+  const propres = [...new Set(ids)].filter((n) => Number.isInteger(n) && n > 0).slice(0, 300);
+  const [products, bases] = await Promise.all([
+    loadProductsByIds(propres),
+    // Relier un produit à un ingrédient des recettes : seulement avec « Coût de revient ».
+    moduleActif("cout").then((oui) => (oui ? prisma.ingredientBase.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : null)),
+  ]);
+  return { products, bases };
+}
+
+/** Fenêtres « Regrouper » et « Doublons » d'un fournisseur. */
+export async function lireProduitsARanger(supplierId: number) {
+  await requireAccess("costs.view", "fournisseurs");
+  return Number.isInteger(supplierId) ? loadProductsToSort(supplierId) : [];
 }
 
 /** L'ingrédient utilise le prix de ce produit (null : plus de produit choisi). */
@@ -73,10 +94,11 @@ export async function linkProduct(productId: number, baseId: number | null): Pro
 export async function updateProductInfo(productId: number, data: { article?: string; family?: string }): Promise<ActionResult> {
   await requireAccess("costs.edit", "fournisseurs");
   const clean = (v: string | undefined) => (v === undefined ? undefined : v.trim().slice(0, 200) || null);
-  await prisma.supplierProduct.update({
+  const { count } = await prisma.supplierProduct.updateMany({
     where: { id: productId },
     data: { article: clean(data.article), family: clean(data.family) },
   });
+  if (!count) return { ok: false, error: "Ce produit n'existe plus." };
   refresh();
   return { ok: true };
 }

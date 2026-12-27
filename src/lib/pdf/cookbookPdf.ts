@@ -1,5 +1,5 @@
 import { marquePdf } from "@/lib/limites";
-import { buildRecipeSnapshot, type RecipeSnapshot, getCookbookDetail } from "@/lib/cookbooks";
+import { loadSnapshotSources, snapshotFrom, type RecipeSnapshot, getCookbookDetail } from "@/lib/cookbooks";
 import { buildCoverTocHtml, buildRecipesHtml, TOC_ANCHOR_PREFIX, type CookbookEntryUnion } from "./template";
 import { renderHtmlToPdf, mergePdfs, readAnchorPages } from "./renderer";
 import { decoratePdf } from "./decorate";
@@ -17,24 +17,14 @@ export async function loadCookbookEntries(cookbook: CookbookDetail): Promise<Coo
     ...cookbook.chapters.map((c) => ({ kind: "chapter" as const, data: c })),
   ].sort((a, b) => a.data.position - b.data.position);
 
-  // Snapshots des recettes liées calculés en parallèle (par lots de 4 pour
-  // ne pas épuiser les connexions à la base), dans l'ordre du cahier.
-  const snaps: (NonNullable<RecipeSnapshot> | null)[] = [];
-  for (let i = 0; i < raw.length; i += 4) {
-    snaps.push(
-      ...(await Promise.all(
-        raw.slice(i, i + 4).map(async (r) => {
-          if (r.kind === "chapter") return null;
-          const entry = r.data;
-          return entry.linkMode === "snapshot" && entry.snapshotData
-            ? (entry.snapshotData as unknown as NonNullable<RecipeSnapshot>)
-            : entry.recipeId == null
-              ? null
-              : buildRecipeSnapshot(entry.recipeId);
-        }),
-      )),
-    );
-  }
+  // Recettes liées : lues toutes ensemble, puis calculées dans l'ordre du cahier.
+  const figee = (e: CookbookDetail["entries"][number]) => (e.linkMode === "snapshot" && e.snapshotData ? (e.snapshotData as unknown as NonNullable<RecipeSnapshot>) : null);
+  const sources = await loadSnapshotSources(cookbook.entries.flatMap((e) => (e.recipeId == null || figee(e) ? [] : [e.recipeId])));
+  const snaps = raw.map((r) => {
+    if (r.kind === "chapter") return null;
+    const source = r.data.recipeId == null ? undefined : sources.get(r.data.recipeId);
+    return figee(r.data) ?? (source ? snapshotFrom(source) : null);
+  });
 
   const entries: CookbookEntryUnion[] = [];
   raw.forEach((r, i) => {

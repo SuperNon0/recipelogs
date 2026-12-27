@@ -109,7 +109,7 @@ export async function updateCategory(
 
 export async function deleteCategory(id: number): Promise<ActionResult> {
   await requireAccess("organize.edit", "recettes");
-  await prisma.category.delete({ where: { id } });
+  await prisma.category.deleteMany({ where: { id } });
   revalidatePath("/settings");
   return { ok: true };
 }
@@ -162,7 +162,7 @@ export async function deleteFolder(id: number): Promise<ActionResult> {
   await requireAccess("organize.edit", "recettes");
   // ON DELETE SET NULL : les recettes du dossier passent en « Sans dossier »,
   // elles ne sont pas supprimées.
-  await prisma.folder.delete({ where: { id } });
+  await prisma.folder.deleteMany({ where: { id } });
   revalidatePath("/settings");
   revalidatePath("/");
   revalidatePath("/recipes");
@@ -426,7 +426,7 @@ export async function deleteIngredientBase(id: number): Promise<ActionResult> {
   await requireAccess("organize.edit", "recettes");
   // ON DELETE SET NULL : les ingrédients des recettes gardent leur name,
   // seul le lien vers la base est supprimé.
-  await prisma.ingredientBase.delete({ where: { id } });
+  await prisma.ingredientBase.deleteMany({ where: { id } });
   revalidatePath("/settings/ingredients");
   return { ok: true };
 }

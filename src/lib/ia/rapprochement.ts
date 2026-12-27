@@ -120,22 +120,30 @@ function memeMot(a: string, b: string): boolean {
   return c.length >= 4 && l === `${c}s`;
 }
 
+/** Un nom de produit découpé une seule fois : comparer des centaines de noms deviendrait sinon très lent. */
+type Empreinte = { cle: string; mots: string[]; premier: string | undefined; reperes: string[]; majuscules: boolean };
+
+function empreinte(nom: string): Empreinte {
+  const mots = motsProduit(nom);
+  return { cle: articleKey(nom), mots, premier: mots.find((m) => !estNombre(m)), reperes: reperes(mots), majuscules: estEnMajuscules(nom) };
+}
+
+/** Deux premiers mots qui se valent (memeMot) commencent toujours par les mêmes 3 lettres : on ne compare qu'à l'intérieur d'un rayon. */
+const rayon = (e: Empreinte): string | null => e.premier?.slice(0, 3) ?? null;
+
 /**
  * Ressemblance de deux noms de produit, de 0 à 1 (1 = mêmes mots). 0 quand un
  * repère diffère (64 % / 70 %, T45 / T55, 1 kg / 5 kg) ou quand le premier mot
  * (le produit lui-même : « Crème », « Farine ») n'est pas le même.
  */
 export function ressemblance(a: string, b: string): number {
-  const A = motsProduit(a);
-  const B = motsProduit(b);
-  if (!A.length || !B.length) return 0;
-  const premierA = A.find((m) => !estNombre(m));
-  const premierB = B.find((m) => !estNombre(m));
-  if (!premierA || !premierB || !memeMot(premierA, premierB)) return 0;
+  return comparer(empreinte(a), empreinte(b));
+}
+
+function comparer(A: Empreinte, B: Empreinte): number {
+  if (!A.premier || !B.premier || !memeMot(A.premier, B.premier)) return 0;
   // Repères : ceux du nom qui en a le moins doivent tous se retrouver dans l'autre.
-  const rA = reperes(A);
-  const rB = reperes(B);
-  const [petit, grand] = rA.length <= rB.length ? [rA, rB] : [rB, rA];
+  const [petit, grand] = A.reperes.length <= B.reperes.length ? [A.reperes, B.reperes] : [B.reperes, A.reperes];
   const reste = [...grand];
   for (const r of petit) {
     const i = reste.indexOf(r);
@@ -143,16 +151,16 @@ export function ressemblance(a: string, b: string): number {
     reste.splice(i, 1);
   }
   // Mots en commun, chacun compté une fois.
-  const libres = [...B];
+  const libres = [...B.mots];
   let communs = 0;
-  for (const m of A) {
+  for (const m of A.mots) {
     const i = libres.findIndex((x) => memeMot(m, x));
     if (i >= 0) {
       communs++;
       libres.splice(i, 1);
     }
   }
-  return (2 * communs) / (A.length + B.length);
+  return (2 * communs) / (A.mots.length + B.mots.length);
 }
 
 /** À partir de là, deux noms désignent le même produit. */
@@ -160,6 +168,37 @@ export const SEUIL_PROCHE = 0.6;
 
 export type ProduitConnu = { nom: string; reference: string | null; unite?: string | null };
 export type Rapprochement<T extends ProduitConnu> = { produit: T; par: "reference" | "nom" | "proche"; score: number };
+
+type IndexProduits<T extends ProduitConnu> = {
+  parReference: Map<string, T>;
+  parCle: Map<string, T>;
+  parRayon: Map<string, { produit: T; e: Empreinte }[]>;
+  /** Lignes déjà rapprochées : taper dans une ligne ne recalcule pas les centaines d'autres. */
+  trouves: Map<string, Rapprochement<T> | null>;
+};
+
+/** Un index par liste de produits. La liste ne doit pas être modifiée sur place (en donner une nouvelle). */
+const INDEX = new WeakMap<object, IndexProduits<ProduitConnu>>();
+
+function indexDe<T extends ProduitConnu>(connus: readonly T[]): IndexProduits<T> {
+  const deja = INDEX.get(connus);
+  if (deja) return deja as unknown as IndexProduits<T>;
+  const idx: IndexProduits<T> = { parReference: new Map(), parCle: new Map(), parRayon: new Map(), trouves: new Map() };
+  for (const produit of connus) {
+    const e = empreinte(produit.nom);
+    const ref = produit.reference?.trim();
+    // Le premier de la liste l'emporte, pour la référence comme pour le nom.
+    if (ref && !idx.parReference.has(ref)) idx.parReference.set(ref, produit);
+    if (!idx.parCle.has(e.cle)) idx.parCle.set(e.cle, produit);
+    const r = rayon(e);
+    if (r == null) continue;
+    const liste = idx.parRayon.get(r);
+    if (liste) liste.push({ produit, e });
+    else idx.parRayon.set(r, [{ produit, e }]);
+  }
+  INDEX.set(connus, idx as unknown as IndexProduits<ProduitConnu>);
+  return idx;
+}
 
 /**
  * Le produit déjà enregistré chez ce fournisseur qui correspond à la ligne :
@@ -170,24 +209,36 @@ export function produitProche<T extends ProduitConnu>(
   ligne: { produit: string; reference: string | null },
   connus: readonly T[],
 ): Rapprochement<T> | null {
+  const idx = indexDe(connus);
   const ref = ligne.reference?.trim() || null;
-  if (ref) {
-    const p = connus.find((c) => c.reference?.trim() === ref);
-    if (p) return { produit: p, par: "reference", score: 1 };
-  }
-  const cle = articleKey(ligne.produit);
-  if (!cle) return null;
-  const meme = connus.find((c) => articleKey(c.nom) === cle);
+  const memo = `${ref ?? ""}\n${ligne.produit}`;
+  const deja = idx.trouves.get(memo);
+  if (deja !== undefined) return deja;
+  const r = chercherProche(ligne.produit, ref, idx);
+  idx.trouves.set(memo, r);
+  return r;
+}
+
+function chercherProche<T extends ProduitConnu>(nom: string, ref: string | null, idx: IndexProduits<T>): Rapprochement<T> | null {
+  const parRef = ref ? idx.parReference.get(ref) : undefined;
+  if (parRef) return { produit: parRef, par: "reference", score: 1 };
+  const A = empreinte(nom);
+  if (!A.cle) return null;
+  const meme = idx.parCle.get(A.cle);
   if (meme) return { produit: meme, par: "nom", score: 1 };
+  const r = rayon(A);
   let best: Rapprochement<T> | null = null;
-  for (const c of connus) {
-    if (ref && c.reference?.trim() && c.reference.trim() !== ref) continue;
-    const s = ressemblance(ligne.produit, c.nom);
+  let noteBest = -1;
+  for (const { produit, e } of (r == null ? undefined : idx.parRayon.get(r)) ?? []) {
+    if (ref && produit.reference?.trim() && produit.reference.trim() !== ref) continue;
+    const s = comparer(A, e);
     if (s < SEUIL_PROCHE) continue;
     // À ressemblance proche, le produit écrit normalement l'emporte sur un ancien doublon en majuscules.
-    const note = s - (estEnMajuscules(c.nom) ? 0.15 : 0);
-    const noteBest = best ? best.score - (estEnMajuscules(best.produit.nom) ? 0.15 : 0) : -1;
-    if (note > noteBest) best = { produit: c, par: "proche", score: s };
+    const note = s - (e.majuscules ? 0.15 : 0);
+    if (note > noteBest) {
+      best = { produit, par: "proche", score: s };
+      noteBest = note;
+    }
   }
   return best;
 }
@@ -247,25 +298,45 @@ export type GroupeDoublons<T extends ProduitDoublon> = { garder: T; doublons: T[
  * Même unité de prix seulement, et deux références différentes ne se fusionnent jamais.
  */
 export function doublonsProduits<T extends ProduitDoublon>(produits: readonly T[]): GroupeDoublons<T>[] {
-  const ordre = [...produits].sort(
-    (a, b) => Number(estEnMajuscules(a.name)) - Number(estEnMajuscules(b.name)) || b.lignes - a.lignes || a.id - b.id,
-  );
+  const ordre = produits
+    .map((p) => ({ p, e: empreinte(p.name), ref: p.reference?.trim() || null }))
+    .sort((a, b) => Number(a.e.majuscules) - Number(b.e.majuscules) || b.p.lignes - a.p.lignes || a.p.id - b.p.id);
+  // Un doublon a le même nom, ou un premier mot qui commence pareil : on ne compare que ceux-là,
+  // au lieu de chaque produit avec tous les autres (plus d'une seconde pour 500 produits).
+  const parCle = new Map<string, number[]>();
+  const parRayon = new Map<string, number[]>();
+  const ranger = (m: Map<string, number[]>, cle: string, i: number) => {
+    const l = m.get(cle);
+    if (l) l.push(i);
+    else m.set(cle, [i]);
+  };
+  ordre.forEach(({ e }, i) => {
+    ranger(parCle, e.cle, i);
+    const r = rayon(e);
+    if (r != null) ranger(parRayon, r, i);
+  });
   const pris = new Set<number>();
   const groupes: GroupeDoublons<T>[] = [];
-  for (const g of ordre) {
-    if (pris.has(g.id)) continue;
-    const doublons = ordre.filter(
-      (p) =>
-        p.id !== g.id &&
-        !pris.has(p.id) &&
-        p.priceUnit === g.priceUnit &&
-        !(p.reference?.trim() && g.reference?.trim() && p.reference.trim() !== g.reference.trim()) &&
-        (articleKey(p.name) === articleKey(g.name) || ressemblance(p.name, g.name) >= SEUIL_PROCHE),
-    );
-    if (!doublons.length) continue;
-    pris.add(g.id);
-    for (const d of doublons) pris.add(d.id);
-    groupes.push({ garder: g, doublons });
-  }
+  ordre.forEach((g, i) => {
+    if (pris.has(i)) return;
+    const r = rayon(g.e);
+    const proches = new Set([...(parCle.get(g.e.cle) ?? []), ...(r == null ? [] : (parRayon.get(r) ?? []))]);
+    const doublons = [...proches]
+      .filter((j) => {
+        const x = ordre[j];
+        return (
+          j !== i &&
+          !pris.has(j) &&
+          x.p.priceUnit === g.p.priceUnit &&
+          !(x.ref && g.ref && x.ref !== g.ref) &&
+          (x.e.cle === g.e.cle || comparer(x.e, g.e) >= SEUIL_PROCHE)
+        );
+      })
+      .sort((a, b) => a - b);
+    if (!doublons.length) return;
+    pris.add(i);
+    for (const j of doublons) pris.add(j);
+    groupes.push({ garder: g.p, doublons: doublons.map((j) => ordre[j].p) });
+  });
   return groupes.sort((a, b) => a.garder.name.localeCompare(b.garder.name, "fr"));
 }

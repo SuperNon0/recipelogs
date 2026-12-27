@@ -32,7 +32,7 @@ export default async function EditRecipePage({
 
   const action = async (formData: FormData) => {
     "use server";
-    await updateRecipe(recipeId, formData);
+    return updateRecipe(recipeId, formData);
   };
 
   return (

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { AlertTriangle, FileUp, Loader2, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { ModalOverlay } from "@/components/ModalOverlay";
 import { Help } from "@/components/ui/Help";
+import { demander } from "@/components/ui/demander";
 import { SiModule } from "@/components/auth/Permissions";
 import { PRICE_UNITS, type PriceUnit } from "@/lib/cost";
 import { montantLigne, prixALUnite, type DocumentLu, type LigneLue, type TypeLecture } from "@/lib/ia/document";
@@ -122,7 +123,27 @@ export function AiReaderModal({
 
   const tableur = (f: File) => /\.(xlsx|csv|txt|tsv|xls)$/i.test(f.name);
 
+  // Fermer pendant la vérification perdait la lecture et toutes les corrections, sans prévenir.
+  async function fermer() {
+    if (
+      (etape.e === "verifier" || etape.e === "colonnes") &&
+      !(await demander("Rien n'est encore enregistré : ce qui a été lu et tes corrections seront perdus.", { titre: "Fermer sans enregistrer ?", ok: "Fermer", annuler: "Continuer la vérification" }))
+    )
+      return;
+    onClose();
+  }
+
   async function lire() {
+    try {
+      await lireDocument();
+    } catch {
+      setOccupe(false);
+      setEtape(depart);
+      setErreur("L'envoi du fichier a échoué : la connexion a coupé. Réessaie.");
+    }
+  }
+
+  async function lireDocument() {
     if (!fichier && !attente) return;
     setErreur(null);
     if (fichier && type === "mercuriale" && tableur(fichier)) {
@@ -173,7 +194,7 @@ export function AiReaderModal({
     : type === "facture" ? "Lire une facture avec l'IA" : `Importer une mercuriale${fournisseur ? ` · ${fournisseur.name}` : ""}`;
 
   return (
-    <ModalOverlay onClose={onClose} title={titre} wide={etape.e === "verifier" || etape.e === "colonnes"}>
+    <ModalOverlay onClose={fermer} title={titre} wide={etape.e === "verifier" || etape.e === "colonnes"}>
       {etape.e === "choisir" && (
         <Choisir
           type={type}

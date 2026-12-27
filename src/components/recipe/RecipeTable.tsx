@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Check, Layers, Star } from "lucide-react";
 import { ContextArea, MoreButton } from "@/components/ui/Menu";
+import { usePaquets } from "@/components/ui/paquets";
 import { useRecipeSelection } from "@/components/RecipeSelection";
 import { useRecipeMenu, type FolderOption } from "./RecipeMenu";
 import { formatG, formatRelativeDate, formatViewedAt } from "@/lib/format";
@@ -45,7 +46,9 @@ export function RecipeTable({
   dates?: "updated" | "viewed";
 }) {
   const byId = new Map(folders.map((f) => [f.id, f]));
+  const { vues, suite } = usePaquets(recipes.length, 120, "recettes");
   return (
+    <>
     <div className="rtable" data-folder={showFolder ? "1" : undefined}>
       <div className="rrow rhead desk-only" aria-hidden>
         <span />
@@ -56,10 +59,12 @@ export function RecipeTable({
         <span>Note</span>
         <span />
       </div>
-      {recipes.map((r) => (
+      {recipes.slice(0, vues).map((r) => (
         <RecipeRow key={r.id} r={r} folder={r.folderId ? byId.get(r.folderId) ?? null : null} from={from} showFolder={showFolder} viewed={dates === "viewed"} />
       ))}
     </div>
+    {suite}
+    </>
   );
 }
 

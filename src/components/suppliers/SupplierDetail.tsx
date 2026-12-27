@@ -7,8 +7,7 @@ import { Combine, History, Layers, Package, Pencil, Phone, Plus, Search, Shoppin
 import { SiModule, useCan } from "@/components/auth/Permissions";
 import { Help } from "@/components/ui/Help";
 import { formatEuro } from "@/lib/cost";
-import { groupByArticle } from "@/lib/suppliers";
-import type { loadSupplier } from "@/lib/purchaseOrders";
+import type { loadSupplierPage } from "@/lib/purchaseOrders";
 import { Change } from "./PriceComparison";
 import { ProductHistoryModal } from "./ProductHistoryModal";
 import { InvoiceList } from "./InvoiceList";
@@ -17,21 +16,20 @@ import { FacturesATraiter, NouvelleMercurialeButton } from "./NouvelleFacture";
 import type { PendingInvoiceItem } from "@/lib/pendingInvoices";
 import type { ModesAnalyse } from "@/lib/ia/analyse";
 import { GroupProductsModal } from "./GroupProducts";
-import { MergeDuplicatesModal, type ProduitAFusionner } from "./MergeDuplicates";
-import { doublonsProduits } from "@/lib/ia/rapprochement";
+import { MergeDuplicatesModal } from "./MergeDuplicates";
 import { articleKey } from "@/lib/suppliers";
 import { joursEnTexte } from "@/lib/orderDays";
 import { telLien } from "@/lib/supplierContacts";
 
 const PAGE = 150;
 
-type Supplier = NonNullable<Awaited<ReturnType<typeof loadSupplier>>>;
+type Supplier = NonNullable<Awaited<ReturnType<typeof loadSupplierPage>>>;
 
 /** Fiche d'un fournisseur : ses produits (dernier prix, évolution, moyenne) et ses factures. */
 /** aTraiter : mercuriales de ce fournisseur gardées « à traiter ». */
 export function SupplierDetail({
-  supplier, bases, aTraiter = [], modes,
-}: { supplier: Supplier; bases: { id: number; name: string }[] | null; aTraiter?: PendingInvoiceItem[]; modes: ModesAnalyse }) {
+  supplier, aTraiter = [], modes,
+}: { supplier: Supplier; aTraiter?: PendingInvoiceItem[]; modes: ModesAnalyse }) {
   const can = useCan();
   const router = useRouter();
   const editable = can("costs.edit");
@@ -40,25 +38,18 @@ export function SupplierDetail({
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
   // Les variantes d'un même article (« Fraise France », « Fraise Espagne ») tiennent sur une ligne.
-  const groups = useMemo(() => groupByArticle(supplier.products), [supplier.products]);
+  const groups = supplier.articles;
   const open = groups.find((g) => g.key === openKey);
   // Doublons à fusionner (« CREME LIQ.35%MG 1L » à côté de « Crème liquide 35% MG 1 L ») : le bouton n'apparaît que s'il y en a.
-  const aFusionner = useMemo<ProduitAFusionner[]>(
-    () =>
-      supplier.products.map((p) => ({
-        id: p.id, name: p.name, reference: p.reference, priceUnit: p.unit, lignes: p.history.length,
-        dernierPrix: p.history[0]?.price ?? null, date: p.history[0]?.date ?? null,
-      })),
-    [supplier.products],
-  );
-  const nbDoublons = useMemo(() => doublonsProduits(aFusionner).reduce((n, g) => n + g.doublons.length, 0), [aFusionner]);
+  const nbDoublons = supplier.doublons;
   // Recherche dans les noms, les articles et les références : utile avec une mercuriale de plusieurs centaines de produits.
+  const textes = useMemo(
+    () => new Map(groups.map((g) => [g.key, articleKey([g.article, ...g.products.map((p) => `${p.name} ${p.reference ?? ""}`)].join(" "))])),
+    [groups],
+  );
   const words = articleKey(query).split(" ").filter(Boolean);
   const filtered = words.length
-    ? groups.filter((g) => {
-        const hay = articleKey([g.article, ...g.products.map((p) => `${p.name} ${p.reference ?? ""}`)].join(" "));
-        return words.every((w) => hay.includes(w));
-      })
+    ? groups.filter((g) => words.every((w) => textes.get(g.key)?.includes(w)))
     : groups;
   const total = supplier.orders.reduce((s, o) => s + (o.total ?? 0), 0);
 
@@ -176,7 +167,7 @@ export function SupplierDetail({
         {filtered.slice(0, shown).map((g) => {
           const p = g.products[0];
           const several = g.products.length > 1;
-          const base = g.products.find((x) => x.base?.chosen)?.base ?? g.products.find((x) => x.base)?.base;
+          const base = g.base;
           return (
             <button key={g.key} type="button" className="fl-row" style={{ width: "100%", textAlign: "left" }} onClick={() => setOpenKey(g.key)}>
               <span className="ic">
@@ -222,7 +213,16 @@ export function SupplierDetail({
         <InvoiceList orders={supplier.orders} showSupplier={false} />
       </SiModule>
 
-      {open && <ProductHistoryModal products={open.products} supplier={supplier.name} bases={bases} onClose={() => setOpenKey(null)} />}
+      {open && (
+        <ProductHistoryModal
+          key={open.key}
+          productIds={open.products.map((p) => p.id)}
+          titre={open.products.length > 1 ? open.article : open.products[0].name}
+          supplier={supplier.name}
+          version={groups}
+          onClose={() => setOpenKey(null)}
+        />
+      )}
       {modal === "edit" && (
         <SupplierFormModal
           supplier={{
@@ -240,13 +240,9 @@ export function SupplierDetail({
         <DeleteSupplierModal id={supplier.id} onClose={() => setModal(null)} onDeleted={() => router.push("/fournisseurs/liste")} />
       )}
       {modal === "product" && <ProductFormModal supplierId={supplier.id} onClose={() => setModal(null)} />}
-      {modal === "merge" && <MergeDuplicatesModal supplierId={supplier.id} products={aFusionner} onClose={() => setModal(null)} />}
+      {modal === "merge" && <MergeDuplicatesModal supplierId={supplier.id} onClose={() => setModal(null)} />}
       {modal === "group" && (
-        <GroupProductsModal
-          supplierId={supplier.id}
-          products={supplier.products.map((p) => ({ id: p.id, name: p.name, article: p.article }))}
-          onClose={() => setModal(null)}
-        />
+        <GroupProductsModal supplierId={supplier.id} version={groups} onClose={() => setModal(null)} />
       )}
     </>
   );

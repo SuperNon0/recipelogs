@@ -2,8 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { requirePage } from "@/lib/auth/guard";
-import { prisma } from "@/lib/prisma";
-import { loadSupplier } from "@/lib/purchaseOrders";
+import { loadSupplierPage } from "@/lib/purchaseOrders";
 import { SupplierDetail } from "@/components/suppliers/SupplierDetail";
 import { listPendingInvoices } from "@/lib/pendingInvoices";
 import { viewerCan } from "@/lib/auth/viewer";
@@ -16,9 +15,8 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
   const viewer = await requirePage("costs.view");
   const { id } = await params;
   const peutModifier = viewerCan(viewer, "costs.edit");
-  const [supplier, bases, aTraiter, modes, factures] = await Promise.all([
-    loadSupplier(Number(id) || 0),
-    moduleActif("cout").then((oui) => (oui ? prisma.ingredientBase.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : null)),
+  const [supplier, aTraiter, modes, factures] = await Promise.all([
+    loadSupplierPage(Number(id) || 0),
     peutModifier ? listPendingInvoices({ kind: "mercuriale", supplierId: Number(id) || -1 }) : Promise.resolve([]),
     modesAnalyse(),
     moduleActif("factures"),
@@ -31,7 +29,6 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
       </Link>
       <SupplierDetail
         supplier={factures ? supplier : { ...supplier, orders: [] }}
-        bases={bases}
         aTraiter={aTraiter}
         modes={modes}
       />

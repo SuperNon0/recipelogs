@@ -4,36 +4,37 @@ import { requireAccess } from "@/lib/auth/guard";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import type { ActionResult } from "@/lib/actionResult";
-import { aggregateIngredients, shoppingKey, visibleShoppingListWhere } from "@/lib/shopping";
-import { buildRecipeSnapshot } from "@/lib/cookbooks";
+import { enClair, ErreurAffichable, type ActionResult } from "@/lib/actionResult";
+import { visibleShoppingListWhere } from "@/lib/shopping";
+import { regenererListe } from "@/lib/shoppingRegen";
 import { requireVisibleCookbook, visibleRecipeWhere } from "@/lib/auth/visibility";
-import { checkedAfterRegeneration } from "@/lib/shoppingChecked";
 
 async function requireShoppingList(id: number) {
   if (!(await prisma.shoppingList.findFirst({ where: { id, ...(await visibleShoppingListWhere()) }, select: { id: true } }))) {
-    throw new Error("Liste introuvable.");
+    throw new ErreurAffichable("Liste introuvable.");
   }
 }
 
 
 export async function createShoppingList(formData: FormData) {
-  await requireAccess("shopping.edit", "courses");
-  const name = String(formData.get("name") ?? "").trim();
-  if (!name) throw new Error("Le nom est obligatoire.");
+  return enClair(async () => {
+    await requireAccess("shopping.edit", "courses");
+    const name = String(formData.get("name") ?? "").trim();
+    if (!name) throw new ErreurAffichable("Le nom est obligatoire.");
 
-  const list = await prisma.shoppingList.create({
-    data: { name: name.slice(0, 200) },
+    const list = await prisma.shoppingList.create({
+      data: { name: name.slice(0, 200) },
+    });
+
+    revalidatePath("/shopping");
+    redirect(`/shopping/${list.id}`);
   });
-
-  revalidatePath("/shopping");
-  redirect(`/shopping/${list.id}`);
 }
 
 export async function deleteShoppingList(id: number) {
   await requireAccess("shopping.edit", "courses");
   await requireShoppingList(id);
-  await prisma.shoppingList.delete({ where: { id } });
+  await prisma.shoppingList.deleteMany({ where: { id } });
   revalidatePath("/shopping");
   redirect("/shopping");
 }
@@ -56,7 +57,7 @@ export async function addRecipeToList(
     update: { coefficient },
   });
 
-  await regenerateItems(listId);
+  await regenererListe(listId);
   revalidatePath(`/shopping/${listId}`);
   return { ok: true };
 }
@@ -71,7 +72,7 @@ export async function removeRecipeFromList(
     where: { shoppingListId: listId, recipeId },
   });
 
-  await regenerateItems(listId);
+  await regenererListe(listId);
   revalidatePath(`/shopping/${listId}`);
   return { ok: true };
 }
@@ -85,6 +86,7 @@ export async function addManualItem(
   await requireShoppingList(listId);
   const trimmed = name.trim();
   if (!trimmed) return { ok: false, error: "Le nom est obligatoire." };
+  if (quantityG != null && !(Number.isFinite(quantityG) && quantityG > 0 && quantityG < 10_000_000)) return { ok: false, error: "Quantité invalide." };
 
   const maxPos = await prisma.shoppingListItem.aggregate({
     where: { shoppingListId: listId },
@@ -94,7 +96,7 @@ export async function addManualItem(
   await prisma.shoppingListItem.create({
     data: {
       shoppingListId: listId,
-      name: trimmed,
+      name: trimmed.slice(0, 200),
       quantityG: quantityG ?? null,
       position: (maxPos._max.position ?? -1) + 1,
     },
@@ -104,16 +106,12 @@ export async function addManualItem(
   return { ok: true };
 }
 
-export async function toggleItem(itemId: number, listId: number): Promise<ActionResult> {
+/** Coche ou décoche : l'état voulu est envoyé (deux téléphones, ou deux touches de suite, ne s'annulent pas). */
+export async function setItemChecked(itemId: number, listId: number, checked: boolean): Promise<ActionResult> {
   await requireAccess("shopping.edit", "courses");
   await requireShoppingList(listId);
-  const item = await prisma.shoppingListItem.findFirst({ where: { id: itemId, shoppingListId: listId } });
-  if (!item) return { ok: false, error: "Item introuvable." };
-
-  await prisma.shoppingListItem.update({
-    where: { id: itemId },
-    data: { checked: !item.checked },
-  });
+  const { count } = await prisma.shoppingListItem.updateMany({ where: { id: itemId, shoppingListId: listId }, data: { checked: checked === true } });
+  if (!count) return { ok: false, error: "Cet article n'est plus dans la liste." };
 
   revalidatePath(`/shopping/${listId}`);
   return { ok: true };
@@ -180,73 +178,13 @@ export async function addCookbookRecipesToList(
     listId = list.id;
   }
 
-  for (const recipeId of recipeIds) {
-    await prisma.shoppingListRecipe.upsert({
-      where: { shoppingListId_recipeId: { shoppingListId: listId, recipeId } },
-      create: { shoppingListId: listId, recipeId, coefficient: 1 },
-      update: {},
-    });
-  }
+  await prisma.shoppingListRecipe.createMany({
+    data: recipeIds.map((recipeId) => ({ shoppingListId: listId, recipeId, coefficient: 1 })),
+    skipDuplicates: true,
+  });
 
-  await regenerateItems(listId);
+  await regenererListe(listId);
   revalidatePath(`/shopping/${listId}`);
   revalidatePath("/shopping");
   return { ok: true, listId };
-}
-
-// ─── Interne ─────────────────────────────────────────────────────────────────
-
-async function regenerateItems(listId: number) {
-  const listRecipes = await prisma.shoppingListRecipe.findMany({
-    where: { shoppingListId: listId },
-    select: { recipeId: true, coefficient: true },
-  });
-
-  // Le snapshot applique le coefficient avec les mêmes règles que la fiche
-  // recette (arrondi, L → g, sous-recettes verrouillées ou non…) : la liste
-  // contient donc aussi les ingrédients des sous-recettes.
-  const sources = [];
-  for (const r of listRecipes) {
-    const snap = await buildRecipeSnapshot(r.recipeId, Number(r.coefficient));
-    if (!snap) continue;
-    sources.push({
-      recipeId: r.recipeId,
-      ingredients: [...snap.ingredients, ...snap.subRecipes.flatMap((sr) => sr.ingredients)],
-    });
-  }
-  const aggregated = aggregateIngredients(sources);
-
-  const previous = await prisma.shoppingListItem.findMany({
-    where: { shoppingListId: listId },
-    orderBy: { position: "asc" },
-  });
-  // Garde les achats acquis seulement si leur quantité couvre encore le besoin.
-  const checkedKeys = checkedAfterRegeneration(previous.map((item) => ({
-    ...item, quantityG: item.quantityG === null ? null : Number(item.quantityG),
-  })), aggregated);
-  const manualItems = previous.filter((i) => i.recipeId === null);
-
-  await prisma.$transaction([
-    prisma.shoppingListItem.deleteMany({
-      where: { shoppingListId: listId, recipeId: { not: null } },
-    }),
-    prisma.shoppingListItem.createMany({
-      data: aggregated.map((ing, idx) => ({
-        shoppingListId: listId,
-        name: ing.name,
-        quantityG: ing.quantityG && ing.quantityG > 0 ? ing.quantityG : null,
-        unit: ing.unit,
-        recipeId: ing.recipeId,
-        checked: checkedKeys.has(shoppingKey(ing.name, ing.unit)),
-        position: idx,
-      })),
-    }),
-    // Les articles ajoutés à la main restent après les articles générés
-    ...manualItems.map((item, idx) =>
-      prisma.shoppingListItem.update({
-        where: { id: item.id },
-        data: { position: aggregated.length + idx },
-      }),
-    ),
-  ]);
 }

@@ -10,10 +10,11 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { moduleActif } from "./droits";
 import { isPriceUnit, type PriceUnit } from "./cost";
-import { articleKey, articleOf, packLabel, packagingWarning, priceStats, unitPriceOf, type ComparisonProduct } from "./suppliers";
+import { articleKey, articleOf, buildComparison, groupByArticle, packLabel, packagingWarning, priceStats, unitPriceOf, type ComparisonProduct } from "./suppliers";
+import { doublonsProduits } from "./ia/rapprochement";
 
 import { purchaseLineAmounts } from "./purchaseLineSnapshot";
-import { parseJours, serialiseJours } from "./orderDays";
+import { aujourdHui, parseJours, serialiseJours } from "./orderDays";
 import { contactsDepuisJson, nettoieContacts } from "./supplierContacts";
 
 type Tx = Prisma.TransactionClient;
@@ -721,6 +722,9 @@ export async function createProduct(
 ): Promise<{ id: number; name: string }> {
   const name = cleanText(input.name, 300);
   if (!name) throw new Error("Le nom du produit est vide.");
+  // Vérifié avant de créer : sinon le produit restait, sans son prix.
+  if (input.price != null && (!(input.price >= 0) || input.price > 10_000_000)) throw new Error("Prix invalide.");
+  if (input.date) parseDay(input.date);
   const unit = input.unit && isPriceUnit(input.unit) ? input.unit : "kg";
   const product = await prisma.$transaction(async (tx) => {
     const s = await tx.supplier.findUnique({ where: { id: supplierId }, select: { id: true } });
@@ -740,7 +744,7 @@ export async function createProduct(
       select: { id: true, name: true },
     });
   });
-  if (input.price != null) await addManualPrice(product.id, { price: input.price, date: input.date ?? isoDay(new Date()) });
+  if (input.price != null) await addManualPrice(product.id, { price: input.price, date: input.date ?? aujourdHui().date });
   return product;
 }
 
@@ -1058,7 +1062,72 @@ function toComparisonProduct(p: ProductRow, relie: boolean) {
 
 export type ProductDetail = ReturnType<typeof toComparisonProduct>;
 
-/** Tous les produits de tous les fournisseurs, avec leur historique (tableau comparatif). */
+/** Tableau comparatif prêt à afficher : les historiques restent sur le serveur (voir `loadProductsByIds`). */
+export async function loadComparison() {
+  const { suppliers, products } = await loadAllProducts();
+  const noms = new Map(products.map((p) => [p.id, p.name]));
+  const rows = buildComparison(products).map((r) => ({
+    ...r,
+    // Pour la recherche : les noms écrits sur les factures, quand l'article en a d'autres que le sien.
+    noms: [...new Set(Object.values(r.cells).flatMap((c) => c.productIds.map((id) => noms.get(id) ?? "")))].filter((n) => n !== r.article).join("\n"),
+  }));
+  return { suppliers, rows, produits: products.length };
+}
+export type LigneComparee = Awaited<ReturnType<typeof loadComparison>>["rows"][number];
+
+/** Quelques produits avec tous leurs prix (fenêtre d'historique). */
+export async function loadProductsByIds(ids: number[]): Promise<ProductDetail[]> {
+  const [relie, products] = await Promise.all([
+    suitLesIngredients(),
+    prisma.supplierProduct.findMany({ where: { id: { in: ids } }, select: productSelect, orderBy: { name: "asc" } }),
+  ]);
+  return products.map((p) => toComparisonProduct(p, relie));
+}
+
+/** Produits d'un fournisseur, en bref, pour regrouper ou fusionner les doublons. */
+export async function loadProductsToSort(supplierId: number) {
+  const products = await prisma.supplierProduct.findMany({
+    where: { supplierId },
+    orderBy: { name: "asc" },
+    select: {
+      id: true, name: true, article: true, reference: true, priceUnit: true,
+      _count: { select: { lines: true } },
+      lines: { ...productSelect.lines, take: 1 },
+    },
+  });
+  return products.map(({ _count, lines, ...p }) => ({
+    ...p,
+    lignes: _count.lines,
+    dernierPrix: lines[0] ? Number(lines[0].unitPrice) : null,
+    date: lines[0] ? isoDay(lines[0].order.date) : null,
+  }));
+}
+export type ProduitARanger = Awaited<ReturnType<typeof loadProductsToSort>>[number];
+
+/** Fiche d'un fournisseur prête à afficher : un article par ligne, sans les historiques. */
+export async function loadSupplierPage(id: number) {
+  const s = await loadSupplier(id);
+  if (!s) return null;
+  const { products, ...reste } = s;
+  return {
+    ...reste,
+    doublons: doublonsProduits(
+      products.map((p) => ({ id: p.id, name: p.name, reference: p.reference, priceUnit: p.unit, lignes: p.history.length })),
+    ).reduce((n, g) => n + g.doublons.length, 0),
+    articles: groupByArticle(products).map((g) => {
+      const base = g.products.find((x) => x.base?.chosen)?.base ?? g.products.find((x) => x.base)?.base;
+      return {
+        key: g.key,
+        article: g.article,
+        stats: g.stats && { current: g.stats.current, unit: g.stats.unit, average: g.stats.average, changePct: g.stats.changePct },
+        base: base ? { name: base.name, chosen: base.chosen } : null,
+        products: g.products.map((p) => ({ id: p.id, name: p.name, reference: p.reference, packLabel: p.packLabel })),
+      };
+    }),
+  };
+}
+
+/** Tous les produits de tous les fournisseurs, avec leur historique (outils de Claude). */
 export async function loadAllProducts() {
   const [relie, suppliers, products] = await Promise.all([
     suitLesIngredients(),

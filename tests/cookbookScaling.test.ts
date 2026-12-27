@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { treeCoefficientForMass, treeScaledMass, type TreeNode, type TreeLink } from "@/lib/recipeTree";
 import { recipeMass } from "@/lib/massAdjust";
 
-const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), loadTree: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({ prisma: { recipe: { findUnique: mocks.findUnique } } }));
-vi.mock("@/lib/recipes", () => ({ loadRecipeTree: mocks.loadTree }));
+const mocks = vi.hoisted(() => ({ findMany: vi.fn(), loadTree: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ prisma: { recipe: { findMany: mocks.findMany } } }));
+vi.mock("@/lib/recipes", () => ({ loadRecipeTrees: async (ids: number[]) => new Map([[ids[0], await mocks.loadTree()]]) }));
 vi.mock("@/lib/auth/visibility", () => ({ hiddenCookbookIds: vi.fn() }));
 import { buildRecipeSnapshot } from "@/lib/cookbooks";
 
@@ -21,7 +21,7 @@ const fullMass = (s: NonNullable<Awaited<ReturnType<typeof buildRecipeSnapshot>>
   recipeMass([...s.ingredients, ...s.subRecipes.flatMap((sr) => sr.ingredients)]).avg;
 
 beforeEach(() => {
-  mocks.findUnique.mockResolvedValue({ id: 1, name: "Entremets", tags: [], categories: [], yieldCount: 30, yieldLabel: "pièces" });
+  mocks.findMany.mockResolvedValue([{ id: 1, name: "Entremets", tags: [], categories: [], yieldCount: 30, yieldLabel: "pièces" }]);
 });
 
 describe("cahiers : masse de toutes les préparations", () => {

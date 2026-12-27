@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Trash2 } from "lucide-react";
 import { addComment, deleteComment } from "@/app/actions/recipes";
+import { useEnvoi } from "./ui/Formulaire";
 import { Help } from "./ui/Help";
 import { demander } from "@/components/ui/demander";
 
@@ -20,15 +21,10 @@ export function CommentsSection({
   recipeId: number;
   comments: CommentItem[];
 }) {
-  const formRef = useRef<HTMLFormElement>(null);
   const [, startTransition] = useTransition();
   const [value, setValue] = useState("");
 
-  const onSubmit = async (formData: FormData) => {
-    await addComment(recipeId, formData);
-    setValue("");
-    formRef.current?.reset();
-  };
+  const { envoyer, envoi, erreur } = useEnvoi((fd) => addComment(recipeId, fd), () => setValue(""));
 
   return (
     <section className="fl-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -40,7 +36,12 @@ export function CommentsSection({
         </Help>
       </h2>
 
-      <form ref={formRef} action={onSubmit} data-needs="recipes.edit" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!envoi) envoyer(new FormData(e.currentTarget));
+        }}
+        data-needs="recipes.edit" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <textarea
           name="content"
           value={value}
@@ -50,9 +51,10 @@ export function CommentsSection({
           placeholder="Ex. biscuit cuit 12 min au lieu de 14 : plus moelleux."
           maxLength={5000}
         />
-        <button type="submit" disabled={!value.trim()} className="fl-btn fl-btn-primary" style={{ alignSelf: "flex-start" }}>
+        <button type="submit" disabled={envoi || !value.trim()} className="fl-btn fl-btn-primary" style={{ alignSelf: "flex-start" }}>
           Ajouter la note
         </button>
+        {erreur && <p className="ing-fact-msg" data-err="true" role="alert">{erreur}</p>}
       </form>
 
       {comments.length === 0 ? (
