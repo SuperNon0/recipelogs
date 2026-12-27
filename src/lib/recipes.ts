@@ -1,8 +1,7 @@
 import { foldText } from "./textSearch";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { recipeMass } from "./massAdjust";
-import type { TreeNode } from "./recipeTree";
+import { treeBaseMass, type TreeNode } from "./recipeTree";
 import { allergensOf, costOfIngredient, loadIngredientInfo, pieceWeightOf } from "./ingredientInfo";
 import { visibleRecipeWhere } from "./auth/visibility";
 import { getViewer } from "./auth/viewer";
@@ -92,15 +91,13 @@ export async function listRecipes(opts: {
     include: {
       tags: true,
       categories: { include: { category: true } },
-      ingredients: { select: { name: true, quantityG: true, quantityGMax: true, unit: true } },
       _count: { select: { parentLinks: true, variantSources: true } },
     },
     orderBy: opts.recentlyViewed ? { lastViewedAt: "desc" } : { updatedAt: "desc" },
     take: opts.recentlyViewed ?? opts.limit,
   });
-  const info = await loadIngredientInfo(
-    recipes.flatMap((r) => r.ingredients.filter((i) => i.unit === "pièce").map((i) => i.name ?? "")),
-  );
+  // Une recette faite de sous-recettes pèse aussi ce qu'elles pèsent (sinon « — », ou les 60 g de déco).
+  const masses = await massesDesRecettes(recipes.map((r) => r.id));
 
   const viewsByRecipe = new Map(personalViews?.map((view, index) => [view.recipeId, { ...view, index }]));
   if (personalViews) recipes.sort((a, b) => viewsByRecipe.get(a.id)!.index - viewsByRecipe.get(b.id)!.index);
@@ -111,9 +108,7 @@ export async function listRecipes(opts: {
     photoPath: r.photoPath,
     favorite: r.favorite,
     rating: r.rating,
-    totalMassG: recipeMass(
-      r.ingredients.map((i) => ({ ...i, pieceG: pieceWeightOf(info, i.name ?? "") })),
-    ).avg,
+    totalMassG: masses.get(r.id) ?? 0,
     tags: r.tags.map((t) => t.name),
     categories: r.categories.map((c) => ({
       id: c.category.id,
@@ -225,6 +220,39 @@ export async function loadRecipeTrees(ids: readonly number[]): Promise<Map<numbe
   }
   await attachIngredientInfo([...trees.values()]);
   return trees;
+}
+
+/**
+ * Masse totale de plusieurs recettes, sous-recettes comprises (celle affichée en haut de la fiche).
+ * Pour les listes : ne lit que les quantités, sans les étapes ni les prix.
+ */
+export async function massesDesRecettes(ids: readonly number[]): Promise<Map<number, number>> {
+  const lues = new Map<number, RecetteLue>();
+  let aLire = [...new Set(ids)];
+  while (aLire.length) {
+    const [rows, liens] = await Promise.all([
+      prisma.ingredient.findMany({
+        where: { recipeId: { in: aLire } },
+        select: { id: true, recipeId: true, name: true, quantityG: true, quantityGMax: true, unit: true, ingredientBase: { select: { name: true } } },
+      }),
+      prisma.subRecipe.findMany({ where: { parentId: { in: aLire } } }),
+    ]);
+    for (const id of aLire) lues.set(id, { id, name: "", stepsBlock: null, ingredients: [], parentLinks: [] });
+    for (const { recipeId, ...i } of rows) lues.get(recipeId)?.ingredients.push(i);
+    for (const l of liens) lues.get(l.parentId)?.parentLinks.push(l);
+    aLire = [...new Set(liens.map((l) => l.childId))].filter((id) => !lues.has(id));
+  }
+  const info = await loadIngredientInfo(
+    [...lues.values()].flatMap((r) => r.ingredients.filter((i) => i.unit === "pièce").map((i) => i.name ?? i.ingredientBase?.name ?? "")),
+  );
+  const masses = new Map<number, number>();
+  for (const id of ids) {
+    const tree = construireArbre(id, lues, new Set());
+    if (!tree) continue;
+    for (const n of treeNodes(tree)) for (const i of n.ingredients) if (i.unit === "pièce") i.pieceG = pieceWeightOf(info, i.name);
+    masses.set(id, treeBaseMass(tree).avg);
+  }
+  return masses;
 }
 
 /** Tous les nœuds d'un arbre (la racine puis ses sous-recettes, à tous les niveaux). */

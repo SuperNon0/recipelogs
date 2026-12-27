@@ -1,5 +1,6 @@
 "use client";
 
+import { foldText } from "@/lib/textSearch";
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { BookOpen, ExternalLink, Plus, Scale, Search, Trash2 } from "lucide-react";
@@ -147,8 +148,8 @@ function RecipeDialog({
   const [error, setError] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return q ? availableRecipes.filter((r) => r.name.toLowerCase().includes(q)) : availableRecipes;
+    const q = foldText(query).trim();
+    return q ? availableRecipes.filter((r) => foldText(r.name).includes(q)) : availableRecipes;
   }, [query, availableRecipes]);
 
   const coefValue = parseFloat(coef.replace(",", "."));

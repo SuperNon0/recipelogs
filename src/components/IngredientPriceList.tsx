@@ -1,5 +1,6 @@
 "use client";
 
+import { foldText } from "@/lib/textSearch";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
@@ -44,10 +45,10 @@ export function IngredientPriceList({ ingredients, recherche = "" }: { ingredien
 
   const missing = ingredients.filter((r) => r.price == null).length;
   const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = foldText(search).trim();
     const list = ingredients.filter(
       (r) =>
-        (!q || r.name.toLowerCase().includes(q)) &&
+        (!q || foldText(r.name).includes(q)) &&
         (filter === "all" || (filter === "missing" ? r.price == null : r.price != null)),
     );
     if (sort === "recent") list.sort((a, b) => (b.since ?? "").localeCompare(a.since ?? ""));

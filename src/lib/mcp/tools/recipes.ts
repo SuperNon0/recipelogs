@@ -233,9 +233,8 @@ export const RECIPE_TOOLS: McpTool[] = [
           nom: r.name,
           favori: r.favorite,
           note: r.rating,
-          // Ingrédients propres seulement (rapide) ; lire_recette donne la masse totale avec les sous-recettes.
-          masse_ingredients_g: Math.round(r.totalMassG),
-          ...(r.subCount ? { sous_recettes: r.subCount } : {}),
+          // Sous-recettes comprises, comme en haut de la fiche.
+          masse_totale_g: Math.round(r.totalMassG),
           dossier: r.folderId ? folders.get(r.folderId) ?? null : null,
           categories: r.categories.map((c) => c.name),
           tags: r.tags,

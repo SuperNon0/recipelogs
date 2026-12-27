@@ -1,5 +1,6 @@
 "use client";
 
+import { foldText } from "@/lib/textSearch";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Check, Search } from "lucide-react";
@@ -68,12 +69,12 @@ export function PriceComparison({
   const hasOften = allRows.some((r) => r.orders >= 2);
 
   const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = foldText(query).trim();
     return allRows.filter(
       (r) =>
         selected.some((id) => r.cells[id]) &&
         (!often || r.orders >= 2) &&
-        (!q || r.article.toLowerCase().includes(q) || r.noms.toLowerCase().includes(q)),
+        (!q || foldText(r.article).includes(q) || foldText(r.noms).includes(q)),
     );
   }, [allRows, selected, often, query]);
 

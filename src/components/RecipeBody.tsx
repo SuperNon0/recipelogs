@@ -1075,7 +1075,7 @@ function MultiplierCard({
       : hasOriginMold
         ? "\n\nLe moule d'origine est effacé : les nouvelles quantités ne correspondent plus à ce moule."
         : "";
-    const msg = `Enregistrer les quantités ×${k} comme nouvelle base de la recette ?${hasSubRecipes ? "\n\nLes sous-recettes qui suivent le multiplicateur gardent la quantité affichée (leur réglage dans cette recette est multiplié aussi). Les sous-recettes verrouillées ne bougent pas, et leurs recettes d'origine ne sont pas modifiées." : ""}${moldNote}`;
+    const msg = `Enregistrer les quantités ×${k} comme nouvelle base de la recette ?${hasSubRecipes ? "\n\nLes sous-recettes qui suivent le multiplicateur gardent la quantité affichée (leur réglage dans cette recette est multiplié aussi). Les sous-recettes verrouillées ne bougent pas, et leurs recettes d'origine ne sont pas modifiées." : ""}\n\nSi cette recette sert dans une autre, l'autre garde ses quantités.${moldNote}`;
     if (!await demander(msg)) return;
     setSaveError(null);
     // La masse visée couvre aussi les sous-recettes, qui ne sont pas modifiées :

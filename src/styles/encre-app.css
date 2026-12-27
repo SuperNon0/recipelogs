@@ -208,6 +208,19 @@ svg.lucide {
 }
 
 /* ─── Nouvelle version du site (AppGuard) : bandeau pour recharger ─── */
+/* Au-dessus des fenêtres : l'enregistrement en attente vient souvent de l'une d'elles. */
+.maj-dispo.hors-ligne {
+  z-index: 130;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: min(520px, calc(100vw - 24px));
+  border-radius: 16px;
+  padding: 10px 12px 10px 16px;
+}
+.maj-dispo.hors-ligne > span {
+  flex: 1 1 200px;
+  white-space: normal;
+}
 .maj-dispo {
   position: fixed;
   z-index: 101;
