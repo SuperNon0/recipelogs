@@ -142,3 +142,13 @@ button.ck-pastille { cursor: pointer; }
 .ck-racc-edit > .fl-btn { align-self: flex-end; }
 .ck-ok { color: var(--ok); font-size: 13.5px; }
 .ck-racc-pied { margin-top: 10px; }
+.ck-lien { margin: 0 0 18px; padding: 14px 16px; background: var(--card); border: 1px dashed var(--line2); border-radius: var(--r-md); }
+.ck-lien-ligne { display: flex; gap: 8px; }
+.ck-lien-ligne input { flex: 1; min-width: 0; }
+.ck-lien .ck-ko { margin: 8px 0 0; font-size: 13.5px; }
+.ck-mc { list-style: none; margin: 10px 0 0; padding: 0; max-height: 320px; overflow-y: auto; border-top: 1px solid var(--line); }
+.ck-mc li { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
+.ck-mc-nom { flex: 1; min-width: 0; font-size: 14px; }
+.ck-mc small { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.ck-mc .fl-btn { padding: 4px 10px; font-size: 13px; }
+.ck-mc-vide { margin-top: 8px; }

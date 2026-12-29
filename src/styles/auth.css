@@ -240,7 +240,8 @@ body[data-no~="organize.edit"] [data-needs~="organize.edit"],
 body[data-no~="import.run"] [data-needs~="import.run"],
 body[data-no~="accounts.manage"] [data-needs~="accounts.manage"],
 body[data-no~="site.update"] [data-needs~="site.update"],
-body[data-no~="mcp.manage"] [data-needs~="mcp.manage"] {
+body[data-no~="mcp.manage"] [data-needs~="mcp.manage"],
+body[data-no~="cooklog.manage"] [data-needs~="cooklog.manage"] {
   display: none !important;
 }
 

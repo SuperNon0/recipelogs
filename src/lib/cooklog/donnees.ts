@@ -155,7 +155,7 @@ function texteEtapes(tx: Prisma.TransactionClient, recipeId: number, texte: stri
 }
 
 /** POST /recettes : nouvelle recette dans le dossier CookLog. */
-export async function creerDepuisRobot(robotNom: string, rec: RecetteEcrite): Promise<number> {
+export async function creerDepuisRobot(robotNom: string | null, rec: RecetteEcrite): Promise<number> {
   const dossier = await dossierCooklog();
   if (dossier == null) throw new EcritureRefusee(403, "module", "Le module CookLog n'est pas activé sur ce site.");
   if (!rec.title) throw new EcritureRefusee(422, "champ", "Le nom de la recette manque (« title »).");

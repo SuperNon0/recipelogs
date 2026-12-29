@@ -8,6 +8,8 @@ import { requirePage } from "@/lib/auth/guard";
 import { placesRecettes } from "@/lib/limites";
 import { dossierCooklog } from "@/lib/cooklog/dossier";
 import { raccourcisPerso } from "@/lib/cooklog/raccourcis";
+import { ImporterLien } from "@/components/cooklog/ImporterLien";
+import { ChercherMC } from "@/components/cooklog/ChercherMC";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +49,8 @@ export default async function NewRecipePage({
           d&apos;agrandir ton offre.
         </p>
       ) : (
+      <>
+      {pourRobot && <><ImporterLien /><ChercherMC /></>}
       <RecipeForm
         categories={categories}
         folders={folders}
@@ -56,6 +60,7 @@ export default async function NewRecipePage({
         cooklog={cooklogFolder != null ? { folderId: cooklogFolder, blocs: null, raccourcis: await raccourcisPerso() } : undefined}
         initial={preselectFolderId ? { folderId: preselectFolderId } : undefined}
       />
+      </>
       )}
     </div>
   );

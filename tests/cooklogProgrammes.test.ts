@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { recetteDepuisSchema } from "@/lib/cooklog/importLien";
 import {
-  PROGRAMMES, lireBlocs, machineParDefaut, normaliser, problemes, resumeMachine, texteDesEtapes, tempsTotal, type Machine,
+  PROGRAMMES, blocsAvecReglages, lireBlocs, reglageDuTexte, machineParDefaut, normaliser, problemes, resumeMachine, texteDesEtapes, tempsTotal, type Bloc, type Machine,
 } from "@/lib/cooklog/programmes";
 
 const m = (x: Partial<Machine>): Machine => ({ program: "manuel", seconds: 60, speed: 1, tempC: 0, reverse: false, accessory: "blade", pulses: 0, preheat: false, ...x });
@@ -101,5 +102,53 @@ describe("blocs d'étapes", () => {
   it("ignore les étapes vides", () => {
     const r = lireBlocs([{ type: "etape", text: "  " }], []);
     expect(r).toEqual({ ok: true, blocs: [] });
+  });
+});
+
+describe("reglageDuTexte", () => {
+  it("lit un réglage Thermomix", () => {
+    const m = reglageDuTexte("Cuire 7 min / 90 °C / vit. 2")!;
+    expect(m).toMatchObject({ program: "manuel", seconds: 420, tempC: 90, speed: 2 });
+  });
+  it("ramène une vitesse trop haute à chaud", () => {
+    const m = reglageDuTexte("Mixer 1 min 100°C vitesse 6")!;
+    expect(m.speed).toBe(3);
+    expect(problemes(m)).toEqual([]);
+  });
+  it("reconnaît varoma, pétrin, sens inverse, et rien quand il n'y a pas de réglage", () => {
+    expect(reglageDuTexte("Varoma 20 min vitesse 1")?.program).toBe("vapeur");
+    expect(reglageDuTexte("Pétrir 2 min mode épi")?.program).toBe("petrir");
+    expect(reglageDuTexte("Mijoter 10 min 100 °C sens inverse vitesse cuillère")).toMatchObject({ reverse: true, speed: 1 });
+    expect(reglageDuTexte("Laisser reposer 2 h au frais")).toBeNull();
+    expect(reglageDuTexte("Cuire au four 20 min à 180 °C")).toBeNull();
+  });
+});
+
+describe("recetteDepuisSchema", () => {
+  it("convertit une recette Thermomix publiée en schema.org", () => {
+    const r = recetteDepuisSchema(
+      {
+        name: "Crème pâtissière",
+        recipeIngredient: ["500 g de lait", "4 jaunes d'oeufs", "100 g de sucre"],
+        recipeInstructions: [
+          { "@type": "HowToSection", name: "Crème", itemListElement: [{ "@type": "HowToStep", text: "Mettre tous les ingrédients dans le bol." }, { "@type": "HowToStep", text: "Cuire 7 min/90°C/vitesse 4." }] },
+          { "@type": "HowToStep", text: "Filmer au contact et laisser refroidir." },
+        ],
+      },
+      "https://www.cookomix.com/recettes/creme-patissiere/",
+    );
+    expect(r.title).toBe("Crème pâtissière");
+    expect(r.ingredients).toHaveLength(3);
+    expect(r.blocs?.[0]).toEqual({ type: "partie", name: "Crème" });
+    const cuire = r.blocs?.[2] as Extract<Bloc, { type: "etape" }>;
+    expect(cuire.machine).toMatchObject({ program: "manuel", seconds: 420, tempC: 90, speed: 3 });
+    expect(r.source).toContain("cookomix");
+  });
+});
+
+describe("blocsAvecReglages", () => {
+  it("met un minuteur sur le four et le repos, rien sur le reste", () => {
+    const b = blocsAvecReglages("Cuire au four 20 min à 180 °C.\nLaisser reposer 1 h au frais.\nServir.");
+    expect(b.map((x) => (x.type === "etape" ? x.timer?.seconds ?? null : null))).toEqual([1200, 3600, null]);
   });
 });

@@ -362,3 +362,73 @@ function texte(v: unknown, max: number): string {
 
 /** Pesée multipliée qui dépasse ce que la balance du robot accepte. */
 export const peseeTropLourde = (grams: number, coef: number) => grams * coef > PESEE_MAX;
+
+/**
+ * Réglage du robot écrit dans une consigne (« 5 min / 90 °C / vit. 2 », « Varoma 20 min »,
+ * « 30 s vitesse 6 », « sens inverse »), comme dans les recettes Thermomix ou Monsieur Cuisine.
+ * Renvoie un réglage ramené aux limites du robot, ou null si la consigne n'en contient pas.
+ */
+export function reglageDuTexte(texte: string): Machine | null {
+  const t = texte.toLowerCase().replace(/,/g, ".");
+  let secondes = 0;
+  const h = t.match(/(\d+)\s*h(?:eures?)?\s*(\d+)?(?!\w)/);
+  if (h) secondes += Number(h[1]) * 3600 + Number(h[2] ?? 0) * 60;
+  const mn = t.match(/(\d+(?:\.\d+)?)\s*(?:min(?:utes?)?|mn)\b/);
+  if (mn) secondes += Math.round(Number(mn[1]) * 60);
+  const sec = t.match(/(\d+)\s*(?:s|sec|secondes?)\b/);
+  if (sec) secondes += Number(sec[1]);
+  const vit = t.match(/(?:vit(?:esse)?\.?|vitesse)\s*(\d+(?:\.\d)?)/);
+  const cuillere = /vitesse\s+cuill[eè]re|mijotage/.test(t);
+  const temp = t.match(/(\d{2,3})\s*°\s*c?/);
+  // Four, friteuse… : plus chaud que le robot, ce n'est pas une étape pour lui.
+  if (temp && Number(temp[1]) > 130 && !/varoma/.test(t)) return null;
+  const inverse = /sens\s+inverse|contre[- ]sens|[⟲↺]/.test(t);
+  const varoma = /varoma|vapeur/.test(t);
+  const petrin = /p[ée]trin|mode\s+[ée]pi|p[ée]trir/.test(t);
+  const turbo = /\bturbo\b/.test(t);
+  const fouet = /\bfouet\b/.test(t);
+
+  let m: Machine;
+  if (turbo) {
+    const fois = t.match(/(\d+)\s*(?:fois|impulsions?|x)\b/);
+    return normaliser({ ...machineParDefaut("turbo"), pulses: fois ? Number(fois[1]) : 3 });
+  }
+  if (petrin && secondes) m = { ...machineParDefaut("petrir"), seconds: secondes };
+  else if (varoma && secondes) m = { ...machineParDefaut("vapeur"), seconds: secondes };
+  else if (secondes && (vit || cuillere || temp || inverse)) {
+    m = {
+      ...machineParDefaut("manuel"),
+      seconds: secondes,
+      speed: vit ? Math.max(1, Math.round(Number(vit[1]))) : 1,
+      tempC: temp ? Number(temp[1]) : 0,
+      reverse: inverse || cuillere,
+      accessory: fouet ? "whisk" : "blade",
+    };
+  } else return null;
+  return normaliser(m);
+}
+
+/** Étapes d'une recette ordinaire → blocs, avec les réglages du robot trouvés dans le texte. */
+export function blocsAvecReglages(texte: string): Bloc[] {
+  return blocsDepuisTexte(texte).map((b) => {
+    if (b.type !== "etape") return b;
+    const m = reglageDuTexte(b.text);
+    if (m) return { ...b, machine: m };
+    // Four, repos, refroidissement : un minuteur sur le robot, sans moteur ni chauffe.
+    const s = /\b(four|repos|reposer|refroidir|lever|pousser|frais|réfrigérateur|frigo)\b/i.test(b.text) ? dureeDuTexte(b.text) : 0;
+    return s > 0 && s <= MINUTEUR_MAX ? { ...b, timer: { seconds: s } } : b;
+  });
+}
+
+/** Durée écrite dans une consigne (« 1 h 30 », « 20 min », « 45 s »), en secondes ; 0 si aucune. */
+export function dureeDuTexte(texte: string): number {
+  const t = texte.toLowerCase().replace(/,/g, ".");
+  let s = 0;
+  const h = t.match(/(\d+)\s*h(?:eures?)?\s*(\d+)?(?!\w)/);
+  if (h) s += Number(h[1]) * 3600 + Number(h[2] ?? 0) * 60;
+  const mn = t.match(/(\d+(?:\.\d+)?)\s*(?:min(?:utes?)?|mn)\b/);
+  if (mn) s += Math.round(Number(mn[1]) * 60);
+  const sec = t.match(/(\d+)\s*(?:s|sec|secondes?)\b/);
+  if (sec) s += Number(sec[1]);
+  return s;
+}

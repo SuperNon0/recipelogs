@@ -109,7 +109,7 @@ export type RecetteEcrite = {
 export type Refus = { erreur: string; message: string; details?: { etape: string | null; message: string }[] };
 
 /** Unité envoyée par le robot → unité de RecipeLog (avec la quantité convertie). */
-function unite(qty: number, brute: string): { quantityG: number; unit: IngredientUnit } {
+export function unite(qty: number, brute: string): { quantityG: number; unit: IngredientUnit } {
   const u = brute.trim().toLowerCase();
   if ((INGREDIENT_UNITS as readonly string[]).includes(brute.trim())) return { quantityG: qty, unit: brute.trim() as IngredientUnit };
   if (u === "" || u === "g" || u === "gr" || u === "grammes") return { quantityG: qty, unit: "g" };

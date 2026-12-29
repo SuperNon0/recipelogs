@@ -19,6 +19,7 @@ import {
   Star,
   StarOff,
   Trash2,
+  CookingPot,
 } from "lucide-react";
 import type { MenuEntry, MenuSpec } from "@/components/ui/Menu";
 import { AddToCookbookDialog } from "@/components/AddToCookbookModal";
@@ -28,6 +29,7 @@ import { LinkVariantDialog, NewVariantDialog, VariantsDialog } from "./Variants"
 import type { VariantFamily } from "@/lib/variants";
 import { ProductionDialog } from "@/components/ProductionDialog";
 import { deleteRecipe, deleteRecipes, duplicateRecipe, recipeDeletionNote, toggleFavorite } from "@/app/actions/recipes";
+import { versionCooklog } from "@/app/actions/cooklog";
 import { assignRecipesToFolder } from "@/app/actions/settings";
 import { formatG } from "@/lib/format";
 import { useCan, useModule } from "@/components/auth/Permissions";
@@ -165,6 +167,17 @@ export function useRecipeMenu(r: RecipeMenuTarget, opts: { onPage?: boolean; var
                   }),
               },
               ...(mod("variantes") ? [{ label: variantsLabel, icon: GitBranch, submenu: variantsMenu }] : []),
+              ...(mod("cooklog")
+                ? [{
+                    label: "Faire une version CookLog",
+                    icon: CookingPot,
+                    onSelect: () =>
+                      startTransition(async () => {
+                        const res = await versionCooklog(r.id);
+                        if (res && !res.ok) prevenir(res.error);
+                      }),
+                  }]
+                : []),
             ]
           : nVariants > 0
             ? [{ label: variantsLabel, icon: GitBranch, submenu: variantsMenu.slice(0, 1) }]

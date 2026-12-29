@@ -11,6 +11,27 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "V3.3",
+    date: "2026-12-29",
+    title: "CookLog : tes recettes sur le Monsieur Cuisine",
+    summary:
+      "Un nouveau module relie RecipeLog au robot Monsieur Cuisine Smart équipé de l'appli CookLog. Ses recettes ont des étapes en blocs, chacune avec son programme du robot, et tu peux ouvrir une recette sur le robot, suivre la cuisson et le piloter depuis RecipeLog.",
+    features: [
+      "Un dossier « CookLog » pour les recettes du robot. Une recette créée dedans a un éditeur d'étapes en blocs : la consigne, et en dessous un programme (Manuel, Chauffer l'eau, Mijoter, Vapeur, Pétrir, Turbo…), une pesée ou un minuteur",
+      "L'éditeur ne propose que ce que le robot accepte (vitesse 3 au plus à chaud, 4 au plus avec le fouet…), et le panneau « Ce que fera le robot » dit le temps total et ce qui est à corriger",
+      "Les blocs se déplacent en restant appuyé dessus, avec des parties (« Crème », « Pâte ») pour les regrouper ; les pesées suivent le multiplicateur, jamais les durées ni les températures",
+      "La fiche montre une pastille par étape (« Mijoter · 35 min · 90 °C ») et le temps total ; le PDF et le mode labo gardent les réglages écrits",
+      "Réglages → CookLog : relier le robot en scannant son QR code, choisir ce qu'il a le droit de faire (lire, enregistrer des recettes, recevoir des ordres), le couper",
+      "Télécommande sur la fiche : ouvrir la recette sur le robot avec le multiplicateur, lancer une étape, pause, reprendre, arrêter, veille, et l'état du robot en direct. Lancer ne marche que si le contrôle à distance est actif sur le robot, couvercle fermé et bol en place, avec 10 s de compte à rebours sur le robot",
+      "Une recette changée sur le robot le dit sur sa fiche, avec « Revenir à la version d'avant »",
+      "« Faire une version CookLog » dans le menu d'une recette : une copie arrive dans le dossier CookLog, et les réglages écrits façon Thermomix (« 7 min / 90 °C / vitesse 2 ») deviennent des programmes",
+      "Nouvelle recette CookLog : partir d'un lien (Cookomix, Yummix, blog) ou d'une recette officielle Monsieur Cuisine, copiée pour toi seul",
+      "Tes propres raccourcis de cuisson manuelle (« Crème pâtissière » : 90 °C, vitesse 3…), en plus de Mélanger, Cuire en remuant, Hacher et Fouetter",
+      "Claude sait lire et écrire les étapes d'une recette CookLog, avec les mêmes règles que l'éditeur",
+    ],
+    fixes: [],
+  },
+  {
     version: "V3.2",
     date: "2026-12-25",
     title: "Mon offre, et tes données toujours à toi",
