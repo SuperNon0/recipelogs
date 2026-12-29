@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, Hand, Pencil, Plus, Receipt, Trash2 } from "lucide-react";
 import { useCan } from "@/components/auth/Permissions";
-import { chooseIngredientProduct, linkProduct, updateProductInfo } from "@/app/actions/suppliers";
+import { chooseIngredientProduct, lireProduits, linkProduct, updateProductInfo } from "@/app/actions/suppliers";
 import { SUPPLIER_FAMILIES, groupByArticle } from "@/lib/suppliers";
 import { ModalOverlay } from "@/components/ModalOverlay";
 import { Help } from "@/components/ui/Help";
 import { formatEuro } from "@/lib/cost";
 import type { ProductDetail } from "@/lib/purchaseOrders";
+import { useServeur } from "@/lib/useServeur";
 import { Change } from "./PriceComparison";
 import { DeleteProductModal, PriceFormModal, ProductFormModal, type EditablePrice } from "./ManageForms";
 
@@ -62,12 +63,44 @@ const fr = (d: string) => new Date(d).toLocaleDateString("fr-FR");
  * France », « Fraise Espagne ») sont réunies : chaque prix dit laquelle.
  */
 export function ProductHistoryModal({
+  productIds,
+  titre,
+  supplier,
+  version,
+  onClose,
+}: {
+  /** Les variantes de l'article (une seule s'il n'y en a pas d'autre). */
+  productIds: number[];
+  titre: string;
+  supplier: string;
+  /** Donnée de la page : quand elle change (prix ajouté, corrigé…), l'historique est relu. */
+  version: unknown;
+  onClose: () => void;
+}) {
+  const { data, erreur } = useServeur(() => lireProduits(productIds), version);
+  // Produit supprimé pendant que la fenêtre était ouverte.
+  const vide = data?.products.length === 0;
+  const fermer = useRef(onClose);
+  fermer.current = onClose;
+  useEffect(() => {
+    if (vide) fermer.current();
+  }, [vide]);
+  if (data && !vide) return <Historique products={data.products} supplier={supplier} bases={data.bases} onClose={onClose} />;
+  return (
+    <ModalOverlay onClose={onClose} title={titre}>
+      <p className="sub" style={{ color: "var(--muted)", marginTop: -6 }} role="status">
+        {erreur ? "Les prix n'ont pas pu être lus. Vérifie la connexion, puis ferme et rouvre cette fenêtre." : `${supplier} · lecture des prix…`}
+      </p>
+    </ModalOverlay>
+  );
+}
+
+function Historique({
   products,
   supplier,
   bases,
   onClose,
 }: {
-  /** Les variantes de l'article (une seule s'il n'y en a pas d'autre). */
   products: ProductDetail[];
   supplier: string;
   /** Ingrédients des recettes, pour relier le produit ; null sans le module « Coût de revient ». */

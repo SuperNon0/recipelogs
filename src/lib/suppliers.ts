@@ -31,6 +31,9 @@ export function articleKey(name: string): string {
     .toLowerCase();
 }
 
+/** Ordre alphabétique français, sans tenir compte des majuscules. Partagé : en créer un à chaque comparaison coûte très cher. */
+const ALPHA = new Intl.Collator("fr", { sensitivity: "base" });
+
 const round4 = (v: number) => Math.round(v * 10000) / 10000;
 
 /**
@@ -71,6 +74,8 @@ export type PriceStats = {
   count: number;
 };
 
+/** Deux dates AAAA-MM-JJ : l'ordre du texte est l'ordre des dates. */
+const ordreTexte = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const iso = (d: Date | string) => (typeof d === "string" ? d : d.toISOString()).slice(0, 10);
 
 /** Dernier prix, précédent, évolution et moyenne d'après l'historique (dans n'importe quel ordre). */
@@ -79,7 +84,7 @@ export function priceStats(history: PricePoint[]): PriceStats | null {
   // Du plus récent au plus ancien ; à date égale, l'ordre donné est gardé (dernier saisi d'abord).
   const sorted = history
     .map((h, i) => ({ ...h, i }))
-    .sort((a, b) => iso(b.date).localeCompare(iso(a.date)) || b.i - a.i);
+    .sort((a, b) => ordreTexte(iso(b.date), iso(a.date)) || b.i - a.i);
   const last = sorted[0];
   const same = sorted.filter((h) => h.unit === last.unit);
   const previous = same[1]?.price ?? null;
@@ -146,7 +151,7 @@ export function groupByArticle<P extends ComparisonProduct>(products: P[]): Arti
     for (const h of (p.history ?? []) as NonNullable<P["history"]>) g.history.push({ ...h, productId: p.id, productName: p.name });
   }
   for (const g of groups.values()) {
-    g.history.sort((a, b) => iso(b.date).localeCompare(iso(a.date)) || (b.orderId ?? 0) - (a.orderId ?? 0));
+    g.history.sort((a, b) => ordreTexte(iso(b.date), iso(a.date)) || (b.orderId ?? 0) - (a.orderId ?? 0));
     const anyHistory = g.products.some((p) => p.history);
     if (anyHistory) {
       g.stats = priceStats(g.history.slice().reverse());
@@ -155,13 +160,13 @@ export function groupByArticle<P extends ComparisonProduct>(products: P[]): Arti
       const best = g.products
         .map((p) => p.stats)
         .filter((s): s is PriceStats => s != null)
-        .sort((a, b) => b.date.localeCompare(a.date) || a.current - b.current)[0];
+        .sort((a, b) => ordreTexte(b.date, a.date) || a.current - b.current)[0];
       g.stats = best ?? null;
     }
     const lastDate = (p: P) => p.stats?.date ?? "";
-    g.products.sort((a, b) => lastDate(b).localeCompare(lastDate(a)) || (a.stats?.current ?? 0) - (b.stats?.current ?? 0));
+    g.products.sort((a, b) => ordreTexte(lastDate(b), lastDate(a)) || (a.stats?.current ?? 0) - (b.stats?.current ?? 0));
   }
-  return [...groups.values()].sort((a, b) => a.article.localeCompare(b.article, "fr", { sensitivity: "base" }));
+  return [...groups.values()].sort((a, b) => ALPHA.compare(a.article, b.article));
 }
 
 export type ComparisonCell = {
@@ -199,7 +204,9 @@ export function buildComparison(products: ComparisonProduct[]): ComparisonRow[] 
   const bySupplier = new Map<number, ComparisonProduct[]>();
   for (const p of products) {
     if (!p.stats) continue;
-    bySupplier.set(p.supplierId, [...(bySupplier.get(p.supplierId) ?? []), p]);
+    const list = bySupplier.get(p.supplierId);
+    if (list) list.push(p);
+    else bySupplier.set(p.supplierId, [p]);
   }
   const rows = new Map<string, ComparisonRow>();
   for (const [supplierId, list] of bySupplier) {
@@ -235,8 +242,8 @@ export function buildComparison(products: ComparisonProduct[]): ComparisonRow[] 
   return [...rows.values()].sort(
     (a, b) =>
       familyRank(a.family) - familyRank(b.family) ||
-      a.family.localeCompare(b.family, "fr") ||
-      a.article.localeCompare(b.article, "fr", { sensitivity: "base" }),
+      ALPHA.compare(a.family, b.family) ||
+      ALPHA.compare(a.article, b.article),
   );
 }
 

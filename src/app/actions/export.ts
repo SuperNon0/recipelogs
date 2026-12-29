@@ -16,7 +16,7 @@ import { exportRecipes, type ExportFile } from "@/lib/recipeExport";
  */
 export async function exportRecipesJson(ids: number[], sousRecettes: boolean): Promise<{ ok: true; fichier: string; nombre: number } | { ok: false; error: string }> {
   const viewer = await requireAccess("read");
-  if (!roleCan(viewer, "import.run")) throw new Error("Ton rôle n'a pas la permission « Importer et exporter des recettes ».");
+  if (!roleCan(viewer, "import.run")) return { ok: false, error: "Ton rôle n'a pas la permission « Importer et exporter des recettes »." };
   const propres = [...new Set(ids.filter((i) => Number.isInteger(i) && i > 0))].slice(0, 5000);
   if (!propres.length) return { ok: false, error: "Coche au moins une recette." };
   const recettes = await exportRecipes(propres, {

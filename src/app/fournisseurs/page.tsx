@@ -2,9 +2,7 @@ import { SiModule } from "@/components/auth/Permissions";
 import Link from "next/link";
 import { Receipt, ShoppingCart, Store, Users } from "lucide-react";
 import { requirePage } from "@/lib/auth/guard";
-import { loadAllProducts } from "@/lib/purchaseOrders";
-import { prisma } from "@/lib/prisma";
-import { moduleActif } from "@/lib/droits";
+import { loadComparison } from "@/lib/purchaseOrders";
 import { EmptyState } from "@/components/EmptyState";
 import { PriceComparison } from "@/components/suppliers/PriceComparison";
 import { Help } from "@/components/ui/Help";
@@ -13,11 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function SuppliersPage() {
   await requirePage("costs.view");
-  const [{ suppliers, products }, bases] = await Promise.all([
-    loadAllProducts(),
-    // Pour relier un produit à un ingrédient des recettes : seulement avec « Coût de revient ».
-    moduleActif("cout").then((oui) => (oui ? prisma.ingredientBase.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : null)),
-  ]);
+  const { suppliers, rows, produits } = await loadComparison();
 
   return (
     <div className="sup-page">
@@ -48,7 +42,7 @@ export default async function SuppliersPage() {
           </Help>
         </p>
       </div>
-      {products.length === 0 ? (
+      {produits === 0 ? (
         <EmptyState
           icon={Store}
           title="Aucun prix pour l'instant"
@@ -57,7 +51,7 @@ export default async function SuppliersPage() {
           description="Envoie la photo ou le PDF d'une facture à Claude en lui demandant de l'enregistrer dans RecipeLog : les fournisseurs, les produits et leurs prix arrivent ici tout seuls. Tu peux aussi les créer toi-même dans « Mes fournisseurs »."
         />
       ) : (
-        <PriceComparison suppliers={suppliers} products={products} bases={bases} />
+        <PriceComparison suppliers={suppliers} rows={rows} />
       )}
     </div>
   );

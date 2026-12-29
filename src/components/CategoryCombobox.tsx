@@ -1,5 +1,6 @@
 "use client";
 
+import { foldText } from "@/lib/textSearch";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { createCategoryInline } from "@/app/actions/settings";
@@ -44,16 +45,16 @@ export function CategoryCombobox({
 
   const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
-  const q = query.trim().toLowerCase();
+  const q = foldText(query).trim();
   const filtered = useMemo(
     () =>
       categories
         .filter((c) => !selectedIds.includes(c.id))
-        .filter((c) => (q ? c.name.toLowerCase().includes(q) : true))
+        .filter((c) => (q ? foldText(c.name).includes(q) : true))
         .sort((a, b) => a.name.localeCompare(b.name, "fr")),
     [categories, selectedIds, q],
   );
-  const exactMatch = q !== "" && categories.some((c) => c.name.toLowerCase() === q);
+  const exactMatch = q !== "" && categories.some((c) => foldText(c.name) === q);
 
   function add(id: number) {
     setSelectedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));

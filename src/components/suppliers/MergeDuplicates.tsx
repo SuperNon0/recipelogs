@@ -6,12 +6,13 @@ import { Check, Combine } from "lucide-react";
 import { ModalOverlay } from "@/components/ModalOverlay";
 import { Help } from "@/components/ui/Help";
 import { SiModule } from "@/components/auth/Permissions";
-import { doublonsProduits, type ProduitDoublon } from "@/lib/ia/rapprochement";
+import { doublonsProduits } from "@/lib/ia/rapprochement";
+import { lireProduitsARanger } from "@/app/actions/suppliers";
+import type { ProduitARanger } from "@/lib/purchaseOrders";
+import { useServeur } from "@/lib/useServeur";
 import { fusionnerDoublons } from "@/app/actions/supplierOrders";
 
-export type ProduitAFusionner = ProduitDoublon & { dernierPrix: number | null; date: string | null };
-
-const prixTxt = (p: ProduitAFusionner) =>
+const prixTxt = (p: ProduitARanger) =>
   p.dernierPrix == null ? "sans prix" : `${p.dernierPrix.toLocaleString("fr-FR", { maximumFractionDigits: 4 })} €/${p.priceUnit}${p.date ? ` au ${p.date.split("-").reverse().join("/")}` : ""}`;
 
 /**
@@ -19,9 +20,10 @@ const prixTxt = (p: ProduitAFusionner) =>
  * (« CREME LIQ.35%MG 1L » lu par l'IA, « Crème liquide 35% MG 1 L » déjà là).
  * Les prix du doublon passent dans l'historique du produit gardé, à leur date.
  */
-export function MergeDuplicatesModal({ supplierId, products, onClose }: { supplierId: number; products: ProduitAFusionner[]; onClose: () => void }) {
+export function MergeDuplicatesModal({ supplierId, onClose }: { supplierId: number; onClose: () => void }) {
   const router = useRouter();
-  const groupes = useMemo(() => doublonsProduits(products), [products]);
+  const { data, erreur } = useServeur(() => lireProduitsARanger(supplierId), supplierId);
+  const groupes = useMemo(() => doublonsProduits(data ?? []), [data]);
   const [garder, setGarder] = useState<Record<number, number>>({});
   const [off, setOff] = useState<Set<number>>(new Set());
   const [faits, setFaits] = useState<Set<number>>(new Set());
@@ -61,7 +63,11 @@ export function MergeDuplicatesModal({ supplierId, products, onClose }: { suppli
           </p>
         )}
         {error && <span className="ing-fact-msg" data-err="true">{error}</span>}
-        {restants.length === 0 && <span className="sub">Aucun doublon trouvé chez ce fournisseur.</span>}
+        {restants.length === 0 && (
+          <span className="sub" role="status">
+            {data ? "Aucun doublon trouvé chez ce fournisseur." : erreur ? "Les produits n'ont pas pu être lus. Ferme et rouvre cette fenêtre." : "Lecture des produits…"}
+          </span>
+        )}
         {restants.map((g) => {
           const membres = [g.garder, ...g.doublons];
           const keepId = garder[g.garder.id] ?? g.garder.id;

@@ -84,7 +84,7 @@ export async function unlinkVariant(variantId: number): Promise<Result> {
   const link = await prisma.variant.findFirst({ where: { variantRecipeId: variantId } });
   if (!link) return { ok: false, error: "Cette recette n'est pas une variante." };
   await requireVisibleRecipe(link.sourceRecipeId);
-  await prisma.variant.delete({ where: { id: link.id } });
+  await prisma.variant.deleteMany({ where: { id: link.id } });
   refresh(variantId, link.sourceRecipeId);
   return { ok: true };
 }
@@ -111,7 +111,7 @@ export async function promoteVariant(variantId: number): Promise<Result> {
   const oldRoot = link.sourceRecipeId;
   await requireVisibleRecipe(oldRoot);
   await prisma.$transaction([
-    prisma.variant.delete({ where: { id: link.id } }),
+    prisma.variant.deleteMany({ where: { id: link.id } }),
     prisma.variant.updateMany({ where: { sourceRecipeId: oldRoot }, data: { sourceRecipeId: variantId } }),
     prisma.variant.create({ data: { sourceRecipeId: variantId, variantRecipeId: oldRoot, note: "ancienne version" } }),
   ]);

@@ -1,8 +1,8 @@
 import { prisma } from "./prisma";
 import { adjustToTarget, scaleQty, recipeMass, type AdjIngredient } from "./massAdjust";
-import { resolveLink, treeCoefficientForMass } from "./recipeTree";
+import { resolveLink, treeCoefficientForMass, type TreeNode } from "./recipeTree";
 import { collectAllergens } from "./allergens";
-import { loadRecipeTree } from "./recipes";
+import { loadRecipeTrees } from "./recipes";
 import { hiddenCookbookIds } from "./auth/visibility";
 
 export async function listCookbooks() {
@@ -62,19 +62,38 @@ export function entryName(e: { recipe: { name: string } | null; snapshotData: un
  *                   Permet de figer une version multipliée de la recette.
  */
 export async function buildRecipeSnapshot(recipeId: number, multiplier = 1, massTarget?: { target: number; exact?: boolean }) {
-  const [r, tree] = await Promise.all([
-    prisma.recipe.findUnique({
-      where: { id: recipeId },
+  const source = (await loadSnapshotSources([recipeId])).get(recipeId);
+  return source ? snapshotFrom(source, multiplier, massTarget) : null;
+}
+
+/**
+ * Ce qu'il faut lire en base pour calculer les snapshots de plusieurs recettes, en une
+ * seule fois (cahier de 60 recettes, liste de courses, produits vendus…).
+ */
+export async function loadSnapshotSources(ids: readonly number[]) {
+  const [recipes, trees] = await Promise.all([
+    prisma.recipe.findMany({
+      where: { id: { in: [...new Set(ids)] } },
       include: {
         tags: { orderBy: { name: "asc" } },
         categories: { include: { category: true } },
       },
     }),
-    // Arbre complet (sous-recettes imbriquées, poids des pièces…).
-    loadRecipeTree(recipeId),
+    // Arbres complets (sous-recettes imbriquées, poids des pièces…).
+    loadRecipeTrees(ids),
   ]);
-  if (!r || !tree) return null;
+  const out = new Map<number, { r: (typeof recipes)[number]; tree: TreeNode }>();
+  for (const r of recipes) {
+    const tree = trees.get(r.id);
+    if (tree) out.set(r.id, { r, tree });
+  }
+  return out;
+}
 
+export type SnapshotSource = NonNullable<ReturnType<Awaited<ReturnType<typeof loadSnapshotSources>>["get"]>>;
+
+/** Le snapshot d'une recette déjà lue (voir `buildRecipeSnapshot`). Ne lit rien en base. */
+export function snapshotFrom({ r, tree }: SnapshotSource, multiplier = 1, massTarget?: { target: number; exact?: boolean }) {
   const k = massTarget ? treeCoefficientForMass(tree, massTarget.target) : multiplier > 0 && Number.isFinite(multiplier) ? multiplier : 1;
 
   const ingredients: AdjIngredient[] = tree.ingredients.map((i) => {
@@ -174,4 +193,4 @@ export function yieldOf(count: number | null, label: string | null, coef = 1): {
   return { count: Math.round(count * coef * 10) / 10, label: label?.trim() || "pièces" };
 }
 
-export type RecipeSnapshot = Awaited<ReturnType<typeof buildRecipeSnapshot>>;
+export type RecipeSnapshot = ReturnType<typeof snapshotFrom> | null;

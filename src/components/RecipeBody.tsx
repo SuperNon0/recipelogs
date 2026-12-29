@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { memo, useEffect, useMemo, useState, useTransition } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -117,7 +117,8 @@ const fmtNum = (n: number, max = 2) => n.toLocaleString("fr-FR", { maximumFracti
  * ingrédients avec les sous-recettes dépliables (menu « ⋯ » / clic droit sur
  * chaque sous-recette).
  */
-export function RecipeBody({
+/** `memo` : un minuteur du mode labo qui tourne ne redessine pas toute la fiche chaque seconde. */
+export const RecipeBody = memo(function RecipeBody({
   recipeId,
   ingredients,
   subRecipes,
@@ -459,7 +460,7 @@ export function RecipeBody({
       {adding && <AddSubRecipeDialog parentId={recipeId} onClose={() => setAdding(false)} />}
     </div>
   );
-}
+});
 
 // ─────────────────────────────────────────────
 // Ligne d'ingrédient
@@ -1074,7 +1075,7 @@ function MultiplierCard({
       : hasOriginMold
         ? "\n\nLe moule d'origine est effacé : les nouvelles quantités ne correspondent plus à ce moule."
         : "";
-    const msg = `Enregistrer les quantités ×${k} comme nouvelle base de la recette ?${hasSubRecipes ? "\n\nLes sous-recettes qui suivent le multiplicateur gardent la quantité affichée (leur réglage dans cette recette est multiplié aussi). Les sous-recettes verrouillées ne bougent pas, et leurs recettes d'origine ne sont pas modifiées." : ""}${moldNote}`;
+    const msg = `Enregistrer les quantités ×${k} comme nouvelle base de la recette ?${hasSubRecipes ? "\n\nLes sous-recettes qui suivent le multiplicateur gardent la quantité affichée (leur réglage dans cette recette est multiplié aussi). Les sous-recettes verrouillées ne bougent pas, et leurs recettes d'origine ne sont pas modifiées." : ""}\n\nSi cette recette sert dans une autre, l'autre garde ses quantités.${moldNote}`;
     if (!await demander(msg)) return;
     setSaveError(null);
     // La masse visée couvre aussi les sous-recettes, qui ne sont pas modifiées :

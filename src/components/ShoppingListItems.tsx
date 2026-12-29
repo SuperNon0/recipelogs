@@ -2,7 +2,7 @@
 
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { Check, Plus, RotateCcw, ShoppingBasket, Trash2 } from "lucide-react";
-import { toggleItem, removeItem, addManualItem } from "@/app/actions/shopping";
+import { setItemChecked, removeItem, addManualItem } from "@/app/actions/shopping";
 import { ContextArea, MoreButton, type MenuSpec } from "@/components/ui/Menu";
 import { Help } from "@/components/ui/Help";
 import { formatQty } from "@/lib/format";
@@ -18,7 +18,7 @@ type Item = {
 };
 
 type OptimisticAction =
-  | { type: "toggle"; id: number }
+  | { type: "check"; id: number; checked: boolean }
   | { type: "remove"; id: number }
   | { type: "add"; item: Item };
 
@@ -36,8 +36,8 @@ export function ShoppingListItems({
   const [, startTransition] = useTransition();
   const modifiable = useCan()("shopping.edit");
   const [items, updateOptimistic] = useOptimistic(initialItems, (state, action: OptimisticAction) => {
-    if (action.type === "toggle") {
-      return state.map((i) => (i.id === action.id ? { ...i, checked: !i.checked } : i));
+    if (action.type === "check") {
+      return state.map((i) => (i.id === action.id ? { ...i, checked: action.checked } : i));
     }
     if (action.type === "add") return [...state, action.item];
     return state.filter((i) => i.id !== action.id);
@@ -51,10 +51,10 @@ export function ShoppingListItems({
   const todo = items.filter((i) => !i.checked);
   const done = items.filter((i) => i.checked);
 
-  function handleToggle(id: number) {
+  function handleToggle(id: number, checked: boolean) {
     startTransition(async () => {
-      updateOptimistic({ type: "toggle", id });
-      await toggleItem(id, listId);
+      updateOptimistic({ type: "check", id, checked });
+      await setItemChecked(id, listId, checked);
     });
   }
 
@@ -198,7 +198,7 @@ function ItemRow({
   onRemove,
 }: {
   item: Item;
-  onToggle: (id: number) => void;
+  onToggle: (id: number, checked: boolean) => void;
   onRemove: (id: number) => void;
 }) {
   const pending = item.id < 0;
@@ -212,7 +212,7 @@ function ItemRow({
         icon: item.checked ? RotateCcw : Check,
         disabled: pending,
         needs: "shopping.edit",
-        onSelect: () => onToggle(item.id),
+        onSelect: () => onToggle(item.id, !item.checked),
       },
       { separator: true },
       { label: "Retirer de la liste", icon: Trash2, danger: true, disabled: pending, needs: "shopping.edit", onSelect: () => onRemove(item.id) },
@@ -227,7 +227,7 @@ function ItemRow({
         aria-checked={item.checked}
         disabled={pending || !modifiable}
         data-attente={pending || undefined}
-        onClick={() => onToggle(item.id)}
+        onClick={() => onToggle(item.id, !item.checked)}
         className="sh-item-btn"
         data-checked={item.checked ? "true" : undefined}
       >

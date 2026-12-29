@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { createShoppingList } from "@/app/actions/shopping";
+import { Formulaire } from "@/components/ui/Formulaire";
 import { Help } from "@/components/ui/Help";
 import { requirePage } from "@/lib/auth/guard";
 
@@ -16,7 +17,7 @@ export default async function NewShoppingListPage() {
         <p className="sub">Tu ajouteras ensuite des recettes et des articles depuis la liste.</p>
       </div>
 
-      <form action={createShoppingList} className="fl-card flex flex-col gap-5">
+      <Formulaire action={createShoppingList} className="fl-card flex flex-col gap-5">
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center">
             <label htmlFor="sh-name" className="fl-label">
@@ -46,7 +47,7 @@ export default async function NewShoppingListPage() {
             Créer la liste
           </button>
         </div>
-      </form>
+      </Formulaire>
     </div>
   );
 }

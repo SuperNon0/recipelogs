@@ -5,6 +5,7 @@ import { authMode } from "./config";
 import { isMaintenanceEmail } from "./maintenance";
 import { getAnnonces } from "./passerelle";
 import { PATH_HEADER } from "./path";
+import { ErreurAffichable } from "@/lib/actionResult";
 import { lectureSeule, modulesCoupes } from "@/lib/droits";
 import { PAGE_OFFRE, besoinCoupe, besoinsDeLaPermission, moduleDeLaPage, moduleEteint, pageExplication, type Besoin, type ModuleCle } from "@/lib/modules";
 
@@ -77,16 +78,16 @@ async function figee(viewer: Viewer, access: Access): Promise<boolean> {
 /** Server Action : lève une erreur si le visiteur n'a pas le droit, ou si son module est coupé. */
 export async function requireAccess(access: Access, ...besoins: Besoin[]): Promise<Viewer> {
   const viewer = await getViewer();
-  if (viewerCan(viewer, "read") && (await partieCoupee(access, besoins))) throw new Error(MESSAGE_MODULE);
-  if (await figee(viewer, access)) throw new Error(MESSAGE_LECTURE);
-  if (!viewerCan(viewer, access)) throw new Error(deniedMessage(access, viewer));
-  if (await enMaintenance(viewer)) throw new Error(MESSAGE_MAINTENANCE);
+  if (viewerCan(viewer, "read") && (await partieCoupee(access, besoins))) throw new ErreurAffichable(MESSAGE_MODULE);
+  if (await figee(viewer, access)) throw new ErreurAffichable(MESSAGE_LECTURE);
+  if (!viewerCan(viewer, access)) throw new ErreurAffichable(deniedMessage(access, viewer));
+  if (await enMaintenance(viewer)) throw new ErreurAffichable(MESSAGE_MAINTENANCE);
   return viewer;
 }
 
 /** Une partie seulement d'une action dépend d'un module (par exemple le type du document envoyé). */
 export async function requireModule(...besoins: Besoin[]): Promise<void> {
-  if (besoinCoupe(besoins, await modulesCoupes())) throw new Error(MESSAGE_MODULE);
+  if (besoinCoupe(besoins, await modulesCoupes())) throw new ErreurAffichable(MESSAGE_MODULE);
 }
 
 /** Page : renvoie vers /acces (qui explique pourquoi) si le visiteur n'a pas le droit. */

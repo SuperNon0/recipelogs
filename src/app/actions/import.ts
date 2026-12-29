@@ -65,14 +65,9 @@ export async function importRecipeKeeperCsv(
       }
 
       if (places <= 0) {
-
         horsOffre++;
-
         continue;
-
       }
-
-      places--;
 
       await prisma.recipe.create({
         data: {
@@ -98,6 +93,7 @@ export async function importRecipeKeeperCsv(
         },
       });
       await ensureIngredientBases(rk.ingredients.map((i) => i.name));
+      places--;
       imported++;
     } catch (err) {
       errors.push(`"${rk.name}" : ${err instanceof Error ? err.message : "erreur inconnue"}`);
@@ -216,6 +212,11 @@ export async function importRecipeKeeperHtmlOrZip(
         continue;
       }
 
+      if (places <= 0) {
+        horsOffre++;
+        continue;
+      }
+
       // Lookup ou création des catégories
       const categoryConnects: { categoryId: number }[] = [];
       for (const catName of rk.categories) {
@@ -234,16 +235,6 @@ export async function importRecipeKeeperHtmlOrZip(
           categoryConnects.push({ categoryId: cat.id });
         }
       }
-
-      if (places <= 0) {
-
-        horsOffre++;
-
-        continue;
-
-      }
-
-      places--;
 
       await prisma.recipe.create({
         data: {
@@ -275,6 +266,7 @@ export async function importRecipeKeeperHtmlOrZip(
         },
       });
       await ensureIngredientBases(rk.ingredients.map((i) => i.name));
+      places--;
       imported++;
     } catch (err) {
       errors.push(
@@ -395,6 +387,11 @@ export async function importRecipesFromJson(
       });
       if (exists) { skipped++; continue; }
 
+      if (places <= 0) {
+        horsOffre++;
+        continue;
+      }
+
       const ingredients = (r.ingredients ?? [])
         .filter((i) => i.name?.trim())
         .map((i, position) => {
@@ -435,16 +432,6 @@ export async function importRecipesFromJson(
       const mold = parseMold(r.mold);
       const rating = typeof r.rating === "number" && r.rating >= 1 && r.rating <= 5 ? Math.round(r.rating) : null;
 
-      if (places <= 0) {
-
-        horsOffre++;
-
-        continue;
-
-      }
-
-      places--;
-
       const created = await prisma.recipe.create({
         select: { id: true },
         data: {
@@ -474,6 +461,7 @@ export async function importRecipesFromJson(
       await ensureIngredientBases(ingredients.filter((i) => i.unit !== "titre").map((i) => i.name));
 
       if (Array.isArray(r.sub_recipes) && r.sub_recipes.length) aRelier.push({ parentId: created.id, name: r.name.trim(), liens: r.sub_recipes });
+      places--;
       imported++;
     } catch (err) {
       errors.push(`"${r.name}" : ${err instanceof Error ? err.message : "erreur"}`);

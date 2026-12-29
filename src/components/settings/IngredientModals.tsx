@@ -1,5 +1,6 @@
 "use client";
 
+import { foldText } from "@/lib/textSearch";
 import { useMemo, useState, useTransition } from "react";
 import { Check, Search } from "lucide-react";
 import { ModalOverlay } from "@/components/ModalOverlay";
@@ -43,8 +44,8 @@ export function MergeIngredientModal({
   const [pending, startTransition] = useTransition();
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (q ? options.filter((o) => o.name.toLowerCase().includes(q)) : options).slice(0, 80);
+    const q = foldText(query).trim();
+    return (q ? options.filter((o) => foldText(o.name).includes(q)) : options).slice(0, 80);
   }, [options, query]);
   const target = options.find((o) => o.id === targetId) ?? null;
 

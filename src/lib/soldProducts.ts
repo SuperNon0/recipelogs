@@ -4,7 +4,7 @@
  */
 import { prisma } from "./prisma";
 import { visibleRecipeWhere } from "./auth/visibility";
-import { buildRecipeSnapshot } from "./cookbooks";
+import { loadSnapshotSources, snapshotFrom } from "./cookbooks";
 import { DEFAULT_SALE_VAT, costOf, saleMargin } from "./cost";
 
 export type SoldProduct = {
@@ -25,7 +25,6 @@ export type SoldProduct = {
 
 const singular = (label: string) => (/[^s]s$/i.test(label) && !label.includes(" ") ? label.slice(0, -1) : label);
 
-/** Une recette à la fois : la page reste légère pour le serveur, même avec beaucoup de produits. */
 export async function loadSoldProducts(): Promise<{ products: SoldProduct[]; pricedNotSold: { id: number; name: string }[] }> {
   const where = await visibleRecipeWhere();
   const [recipes, pricedNotSold] = await Promise.all([
@@ -41,9 +40,11 @@ export async function loadSoldProducts(): Promise<{ products: SoldProduct[]; pri
       take: 200,
     }),
   ]);
+  const sources = await loadSnapshotSources(recipes.map((r) => r.id));
   const products: SoldProduct[] = [];
   for (const r of recipes) {
-    const snap = await buildRecipeSnapshot(r.id);
+    const source = sources.get(r.id);
+    const snap = source ? snapshotFrom(source) : null;
     const c = snap ? costOf([...snap.ingredients, ...snap.subRecipes.flatMap((s) => s.ingredients)]) : null;
     const count = snap?.yield?.count && snap.yield.count > 0 ? snap.yield.count : 1;
     const priced = c ? c.detail.length > 0 || c.total > 0 : false;

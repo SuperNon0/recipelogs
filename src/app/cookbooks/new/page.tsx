@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, Plus } from "lucide-react";
 import { createCookbook } from "@/app/actions/cookbooks";
+import { Formulaire } from "@/components/ui/Formulaire";
 import { Help } from "@/components/ui/Help";
 import { requirePage } from "@/lib/auth/guard";
 import { cahiersPleins } from "@/lib/limites";
@@ -26,7 +27,7 @@ export default async function NewCookbookPage() {
           d&apos;agrandir ton offre.
         </p>
       ) : (
-      <form action={createCookbook} className="fl-card" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      <Formulaire action={createCookbook} className="fl-card" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         <label style={{ display: "flex", flexDirection: "column", gap: 7 }}>
           <span className="fl-label">Nom du cahier</span>
           <input
@@ -70,7 +71,7 @@ export default async function NewCookbookPage() {
             <Plus size={16} /> Créer le cahier
           </button>
         </div>
-      </form>
+      </Formulaire>
       )}
     </div>
   );

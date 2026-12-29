@@ -1,5 +1,6 @@
 "use client";
 
+import { foldText } from "@/lib/textSearch";
 import Link from "next/link";
 import { useCan, useModule } from "@/components/auth/Permissions";
 import { useCallback, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
@@ -215,8 +216,8 @@ export function IngredientBaseManager({
   // ─── Liste filtrée et triée ───────────────────────────────────────────────
 
   const sorted = useMemo(() => {
-    const q = search.toLowerCase();
-    let list = optimisticBases.filter((i) => i.name.toLowerCase().includes(q));
+    const q = foldText(search).trim();
+    let list = optimisticBases.filter((i) => foldText(i.name).includes(q));
     if (catFilter !== "all") list = list.filter((i) => catOf(i) === catFilter);
     if (sort === "none") list = list.filter((i) => i._count.usages === 0);
     if (sort === "nocap") list = list.filter((i) => hasLowerFirst(i.name));

@@ -4,7 +4,7 @@ import { ChevronLeft, Download } from "lucide-react";
 import { entryName, getCookbookDetail } from "@/lib/cookbooks";
 import { listPdfThemes } from "@/lib/pdfThemes";
 import { prisma } from "@/lib/prisma";
-import { recipeMass } from "@/lib/massAdjust";
+import { massesDesRecettes } from "@/lib/recipes";
 import { CookbookEntriesTable, type Entry } from "@/components/CookbookEntriesTable";
 import { CookbookConfigForm } from "@/components/CookbookConfigForm";
 import { CookbookTabs } from "@/components/CookbookTabs";
@@ -39,14 +39,12 @@ export default async function CookbookDetailPage({
   if (!cookbook) notFound();
 
   // Photos (vignettes) et masse actuelle des recettes liées.
-  const extra = new Map(
-    (
-      await prisma.recipe.findMany({
-        where: { id: { in: cookbook.entries.flatMap((e) => (e.recipe ? [e.recipe.id] : [])) } },
-        select: { id: true, photoPath: true, ingredients: { select: { quantityG: true, quantityGMax: true, unit: true } } },
-      })
-    ).map((r) => [r.id, { photoPath: r.photoPath, massG: recipeMass(r.ingredients).avg }]),
-  );
+  const recipeIds = cookbook.entries.flatMap((e) => (e.recipe ? [e.recipe.id] : []));
+  const [photos, masses] = await Promise.all([
+    prisma.recipe.findMany({ where: { id: { in: recipeIds } }, select: { id: true, photoPath: true } }),
+    massesDesRecettes(recipeIds),
+  ]);
+  const photoOf = new Map(photos.map((r) => [r.id, r.photoPath]));
 
   const recipeCount = cookbook.entries.length;
   // Copies figées dont la recette d'origine a été supprimée : dans le PDF, pas dans les courses.
@@ -62,8 +60,8 @@ export default async function CookbookDetailPage({
         position: e.position,
         recipeId: e.recipe?.id ?? null,
         recipeName: entryName(e),
-        photoPath: (e.recipe && extra.get(e.recipe.id)?.photoPath) ?? null,
-        linkedMassG: (e.recipe && extra.get(e.recipe.id)?.massG) ?? 0,
+        photoPath: (e.recipe && photoOf.get(e.recipe.id)) ?? null,
+        linkedMassG: (e.recipe && masses.get(e.recipe.id)) ?? 0,
         categories: (e.recipe?.categories ?? []).map((rc) => ({
           name: rc.category.name,
           color: rc.category.color,

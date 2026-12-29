@@ -1,6 +1,6 @@
 import { moduleActif } from "./droits";
 import { prisma } from "./prisma";
-import { loadRecipeTree } from "./recipes";
+import { loadRecipeTrees } from "./recipes";
 import { treeBaseMass } from "./recipeTree";
 
 /**
@@ -39,17 +39,12 @@ export async function getVariantFamily(recipeId: number): Promise<VariantFamily 
   if (links.length === 0) return null;
 
   const ids = [rootId, ...links.map((l) => l.variantRecipeId)];
-  const recipes = await prisma.recipe.findMany({
-    where: { id: { in: ids } },
-    select: { id: true, name: true, updatedAt: true },
-  });
+  const [recipes, trees] = await Promise.all([
+    prisma.recipe.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, updatedAt: true } }),
+    loadRecipeTrees(ids),
+  ]);
   // Masse de toute la recette (sous-recettes et poids des pièces compris), comme la fiche.
-  const masses = new Map(
-    await Promise.all(ids.map(async (id) => {
-      const tree = await loadRecipeTree(id);
-      return [id, tree ? treeBaseMass(tree).avg : 0] as const;
-    })),
-  );
+  const masses = new Map([...trees].map(([id, tree]) => [id, treeBaseMass(tree).avg]));
   const byId = new Map(recipes.map((r) => [r.id, r]));
   const notes = new Map(links.map((l) => [l.variantRecipeId, l.note]));
 

@@ -11,7 +11,6 @@ import { parseStepLines } from "@/lib/stepLines";
 import { scaleStepParts } from "@/lib/stepQty";
 import { htmlToPlainText } from "@/lib/stepsText";
 import { findDurations, formatClock } from "@/lib/durations";
-import { useEscape } from "@/components/ui/useMedia";
 import { useOverlayOpen, useScrollLock } from "@/components/ui/overlay";
 import { loadStored, saveStored, type LabTimers } from "./labTimers";
 
@@ -98,7 +97,7 @@ function useWakeLock(): boolean {
  * Mode labo : la recette en grand, au multiplicateur de la fiche, écran gardé
  * allumé. Pesées à cocher, étape en cours mise en avant, durées des étapes
  * transformées en minuteurs. Rien n'est enregistré dans la recette ; cases et
- * minuteurs sont gardés sur le téléphone jusqu'à la fermeture de l'onglet (les
+ * minuteurs sont gardés une journée sur le téléphone, même si l'appli est fermée (les
  * minuteurs sont tenus par la fiche : ils sonnent même mode labo fermé).
  */
 export function KitchenMode({
@@ -143,8 +142,7 @@ export function KitchenMode({
     if (!offer) saveStored(store, { coef: scale.coef, checked, step: current });
   }, [store, scale.coef, checked, current, offer]);
 
-  // Échap pour fermer (seulement si aucune autre fenêtre n'est par-dessus), page derrière figée.
-  useEscape(true, () => closeRef.current?.click());
+  // Page derrière figée. Ni Échap ni clic à côté : seulement la croix ou le bouton retour du téléphone.
   useOverlayOpen(true);
   useScrollLock();
   useEffect(() => {
@@ -156,7 +154,7 @@ export function KitchenMode({
   }, []);
 
   // Bouton retour du téléphone : ferme le mode labo au lieu de quitter la fiche.
-  // Une entrée d'historique est ajoutée à l'ouverture ; fermer (croix, Échap) revient
+  // Une entrée d'historique est ajoutée à l'ouverture ; fermer (croix) revient
   // en arrière, et c'est ce retour qui ferme.
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;

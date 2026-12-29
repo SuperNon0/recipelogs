@@ -549,6 +549,18 @@ button.fl-row:hover {
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
+/* Au doigt : la zone à toucher est deux fois plus grande que le rond. */
+@media (pointer: coarse) {
+  .help-btn {
+    position: relative;
+  }
+  .help-btn::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+  }
+}
+
 .help-btn:hover,
 .help-btn[aria-expanded="true"] {
   background: var(--accent);
@@ -574,6 +586,11 @@ button.fl-row:hover {
   letter-spacing: normal;
   font-weight: 400;
   text-align: left;
+  animation: fade-in 100ms ease-out;
+}
+
+.sheet.help-pop {
+  animation: sheet-in 160ms ease-out;
 }
 
 .help-pop h4 {
@@ -948,7 +965,15 @@ button.fl-row:hover {
   border-radius: 16px;
   box-shadow: var(--shadow);
   overflow: hidden;
-  animation: menu-in 100ms ease-out;
+  animation: cmdk-in 120ms ease-out;
+}
+
+/* Garde le centrage (translateX) : avec « menu-in », la recherche arrivait de la droite. */
+@keyframes cmdk-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.98);
+  }
 }
 
 .cmdk-in {
@@ -2722,6 +2747,7 @@ button.fl-row:hover {
   flex-direction: column;
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
+  animation: fade-in 140ms ease-out;
 }
 .lab-top {
   display: flex;

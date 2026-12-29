@@ -5,6 +5,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { parseDay } from "./purchaseOrders";
+import { aujourdHui } from "./orderDays";
 import { articleKey, articleOf } from "./suppliers";
 import { STATS_WEEKS, buyStats, orderText, orderUnits, packNameOf, toOrderUnit, type BuyEvent, type BuyStats } from "./supplierOrders";
 
@@ -39,7 +40,7 @@ export type CatalogProduct = {
 export async function loadOrderCatalog(supplierId: number) {
   const s = await prisma.supplier.findUnique({ where: { id: supplierId }, select: { id: true, name: true } });
   if (!s) return null;
-  const today = isoDay(new Date());
+  const today = aujourdHui().date;
   const from = new Date(Date.parse(`${today}T00:00:00Z`) - STATS_WEEKS * 7 * 86_400_000);
   const [products, recent, signature, invoiceLines, orderLines, firstInvoice, firstOrder] = await Promise.all([
     prisma.supplierProduct.findMany({
@@ -204,7 +205,7 @@ export async function createSupplierOrder(input: {
       data.push({ productId: null, label, reference: null, quantity: l.quantity, unit, unitPrice: null, position: i });
     }
   });
-  const today = isoDay(new Date());
+  const today = aujourdHui().date;
   let signature: string | null;
   if (input.signature === undefined) signature = await getOrderSignature();
   else {

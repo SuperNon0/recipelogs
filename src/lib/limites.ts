@@ -3,13 +3,14 @@ import { join } from "node:path";
 import { prisma } from "@/lib/prisma";
 import { UPLOAD_DIR } from "@/lib/uploads";
 import { limites } from "@/lib/droits";
+import { ErreurAffichable } from "@/lib/actionResult";
 
 /**
  * Limites de l'offre (plateforme), réglées dans le panel admin sous la flèche de
  * chaque module (src/lib/modules.ts, Limites). Sans limite réglée, rien n'est bloqué.
  * Une limite ne supprime jamais rien : elle empêche seulement d'en ajouter.
  */
-export class LimiteAtteinte extends Error {}
+export class LimiteAtteinte extends ErreurAffichable {}
 
 const FIN = " Tu peux en demander plus dans Réglages → Mon offre.";
 

@@ -8,18 +8,24 @@ import { Help } from "@/components/ui/Help";
 import { articleKey } from "@/lib/suppliers";
 import { suggestGroups } from "@/lib/supplierOrders";
 import { regrouperProduits } from "@/app/actions/supplierOrders";
+import { lireProduitsARanger } from "@/app/actions/suppliers";
+import { useServeur } from "@/lib/useServeur";
 
 type P = { id: number; name: string; article: string | null };
+const AUCUN: P[] = [];
 
 /**
  * Regrouper les doublons d'une mercuriale sous un seul article (« Croissant »
  * pour pur beurre, beurre, margarine) : propositions toutes prêtes à cocher,
  * ou choix à la main avec la recherche.
  */
-export function GroupProductsModal({ supplierId, products, onClose }: { supplierId: number; products: P[]; onClose: () => void }) {
+export function GroupProductsModal({ supplierId, version, onClose }: { supplierId: number; version: unknown; onClose: () => void }) {
   const router = useRouter();
+  const { data, erreur } = useServeur(() => lireProduitsARanger(supplierId), version);
+  const products: P[] = data ?? AUCUN;
   const suggestions = useMemo(() => suggestGroups(products), [products]);
-  const [tab, setTab] = useState<"sugg" | "hand">(suggestions.length ? "sugg" : "hand");
+  const [choix, setTab] = useState<"sugg" | "hand" | null>(null);
+  const tab = choix ?? (data && !suggestions.length ? "hand" : "sugg");
   const [done, setDone] = useState<Set<string>>(new Set());
   const [names, setNames] = useState<Record<string, string>>({});
   const [off, setOff] = useState<Set<number>>(new Set());
@@ -81,7 +87,15 @@ export function GroupProductsModal({ supplierId, products, onClose }: { supplier
 
         {tab === "sugg" && (
           <div style={{ display: "grid", gap: 10 }}>
-            {left.length === 0 && <span className="sub">Plus de proposition : les produits qui commencent par le même mot sont déjà rangés.</span>}
+            {left.length === 0 && (
+              <span className="sub" role="status">
+                {data
+                  ? "Plus de proposition : les produits qui commencent par le même mot sont déjà rangés."
+                  : erreur
+                    ? "Les produits n'ont pas pu être lus. Ferme et rouvre cette fenêtre."
+                    : "Lecture des produits…"}
+              </span>
+            )}
             {left.map((g) => {
               const name = names[g.article] ?? g.article;
               const ids = g.products.map((p) => p.id).filter((id) => !off.has(id));
