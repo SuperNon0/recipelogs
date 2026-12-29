@@ -149,14 +149,20 @@ class Handler(BaseHTTPRequestHandler):
             RATE.clear()
 
         record = {"date": time.strftime("%Y-%m-%d %H:%M:%S"), "type": kind, **f}
+        garde = True
         try:
             store_message(record)
         except OSError as e:
+            garde = False
             sys.stderr.write("stockage impossible : %s\n" % e)
 
         # Plateforme : plus d'email pour Noë. Le message gardé ci-dessus est lu par le panel,
         # qui le montre (Site vitrine → Demandes) et prévient sur Discord.
         if os.environ.get("VITRINE_SANS_EMAIL") == "1":
+            # Disque plein, droits… : sans copie gardée, personne ne lirait la demande. Le visiteur
+            # doit le savoir (la page lui propose alors d'écrire directement par e-mail).
+            if not garde:
+                return self.reply(503, {"ok": False, "error": "Le message n'a pas pu être enregistré."})
             return self.reply(200, {"ok": True})
 
         conf = read_smtp()

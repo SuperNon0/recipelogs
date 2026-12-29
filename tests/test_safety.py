@@ -137,6 +137,31 @@ class ContactTests(unittest.TestCase):
                 server.server_close()
                 thread.join()
 
+    def test_message_not_stored_is_never_announced_as_received(self):
+        spec = importlib.util.spec_from_file_location("contact_stock", ROOT / "scripts/vitrine-contact.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        def plein(_record):
+            raise OSError("No space left on device")
+
+        module.store_message = plein
+        server = module.ThreadingHTTPServer(("127.0.0.1", 0), module.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with patch.dict(os.environ, {"VITRINE_SANS_EMAIL": "1"}):
+                conn = http.client.HTTPConnection(*server.server_address)
+                conn.request("POST", "/api/contact", json.dumps({"nom": "Test", "email": "test@example.com", "msg": "Bonjour"}))
+                response = conn.getresponse()
+                self.assertEqual(response.status, 503)
+                self.assertFalse(json.loads(response.read())["ok"])
+                conn.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
     def test_message_journal_rotates_without_losing_new_message(self):
         spec = importlib.util.spec_from_file_location("contact", ROOT / "scripts/vitrine-contact.py")
         module = importlib.util.module_from_spec(spec)
