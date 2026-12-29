@@ -2200,7 +2200,8 @@ function ongletJournaux(c, z) {
   $("#jx-suivre").addEventListener("change", (ev) => (suivre = ev.target.checked));
   const tour = async () => {
     if (jetonVue !== moi) return;
-    if (suivre) {
+    // Onglet du navigateur en arrière-plan : on ne relit pas les journaux pour rien.
+    if (suivre && !document.hidden) {
       const r = await api("GET", `/clients/${c.nom}/journaux`).catch(() => ({ lignes: "Le moteur ne répond pas." }));
       if (jetonVue !== moi) return;
       const pre = $("#jx-sortie");
