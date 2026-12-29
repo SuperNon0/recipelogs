@@ -6,11 +6,11 @@ import { modulesCoupes } from "@/lib/droits";
 
 /**
  * Plateforme, module « Rôles » coupé dans le panel : pas de rôles personnalisés, seulement
- * Administrateur (tout) et Membre (tout sauf les comptes, la clé Claude et la mise à jour du site).
+ * Administrateur (tout) et Membre (tout sauf les comptes, la clé Claude, la mise à jour du site et le robot CookLog).
  * Les rôles déjà créés restent sur les comptes qui les ont ; on ne peut plus en donner d'autres.
  */
 export const MEMBRE = "Membre";
-const SANS: Permission[] = ["accounts.manage", "mcp.manage", "site.update"];
+const SANS: Permission[] = ["accounts.manage", "mcp.manage", "site.update", "cooklog.manage"];
 export const MEMBRE_PERMISSIONS: Permission[] = PERMISSIONS.map((p) => p.key).filter((k) => !SANS.includes(k));
 
 export async function rolesFixes(): Promise<boolean> {

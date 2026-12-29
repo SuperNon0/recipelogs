@@ -36,7 +36,8 @@ export function middleware(req: NextRequest) {
     return NextResponse.rewrite(new URL(wellKnown[1], req.url));
   }
   const isShare = path.startsWith("/share");
-  const isMcp = path.startsWith("/api/mcp");
+  // /api/cooklog/* (robot CookLog) : protégé par la clé du robot dans la route, comme /api/mcp.
+  const isMcp = path.startsWith("/api/mcp") || path.startsWith("/api/cooklog");
 
   if (isShare || isMcp) {
     if (req.headers.has("next-action")) {

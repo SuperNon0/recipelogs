@@ -1,5 +1,8 @@
-import { CookingPot, Scale, Timer } from "lucide-react";
-import { duree, peseeTropLourde, resumeMachine, tempsTotal, type Bloc } from "@/lib/cooklog/programmes";
+"use client";
+
+import { CookingPot, Play, Scale, Timer } from "lucide-react";
+import { duree, peseeTropLourde, reperesDesEtapes, resumeMachine, tempsTotal, type Bloc } from "@/lib/cooklog/programmes";
+import { useZoneRobot } from "./Telecommande";
 
 const g = (v: number) => `${v.toLocaleString("fr-FR", { maximumFractionDigits: v < 100 ? 1 : 0 })} g`;
 
@@ -9,6 +12,8 @@ const g = (v: number) => `${v.toLocaleString("fr-FR", { maximumFractionDigits: v
  */
 export function CooklogStepsView({ blocs, coef = 1 }: { blocs: Bloc[]; coef?: number }) {
   const t = tempsTotal(blocs);
+  const reperes = reperesDesEtapes(blocs);
+  const zone = useZoneRobot();
   let no = 0;
   return (
     <div className="ck-vue">
@@ -31,6 +36,17 @@ export function CooklogStepsView({ blocs, coef = 1 }: { blocs: Bloc[]; coef?: nu
                   <span className="ck-pt" aria-hidden />
                   <span>{resumeMachine(b.machine)}</span>
                 </span>
+              )}
+              {b.machine && zone && reperes[i] && (
+                <button
+                  type="button"
+                  className="ck-lancer"
+                  disabled={!zone.actif || !!zone.blocage}
+                  title={zone.blocage ?? `Lancer l'étape ${reperes[i]} sur le robot`}
+                  onClick={() => zone.lancerEtape(reperes[i]!)}
+                >
+                  <Play size={13} /> Lancer
+                </button>
               )}
               {b.weigh && (
                 <span className="ck-pastille fixe pesee">

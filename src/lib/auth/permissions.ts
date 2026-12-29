@@ -76,6 +76,12 @@ export const PERMISSIONS = [
     help: "Importer des recettes depuis un fichier JSON ou une sauvegarde Recipe Keeper, et exporter les recettes dans un fichier.",
   },
   {
+    key: "cooklog.manage",
+    group: "Rangement et import",
+    label: "Relier et piloter le robot CookLog",
+    help: "Relier un robot Monsieur Cuisine (CookLog), choisir ce qu'il a le droit de faire, lui envoyer une recette et utiliser la télécommande (lancer, pause, arrêter). Le robot vérifie toujours lui-même ses sécurités.",
+  },
+  {
     key: "accounts.manage",
     group: "Administration",
     label: "Gérer les comptes et les rôles",
@@ -116,6 +122,7 @@ export const PERMISSIONS_ECRITURE: readonly Permission[] = [
   "organize.edit",
   "import.run",
   "site.update",
+  "cooklog.manage",
 ];
 
 export function isPermission(v: unknown): v is Permission {

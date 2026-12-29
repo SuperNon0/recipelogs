@@ -147,6 +147,7 @@ export const FICHES = [
     aide: "Pour un robot Monsieur Cuisine Smart équipé de l'appli CookLog. Allumé : un dossier « CookLog » apparaît dans les recettes ; ses recettes ont un éditeur d'étapes en blocs, avec les programmes du robot et leurs limites, et une page Réglages → CookLog. Éteint : le dossier et ses recettes restent, comme des recettes ordinaires, et le robot ne reçoit plus rien.",
     besoins: ["recettes"],
     pages: ["/settings/cooklog", "/cooklog", "/api/cooklog"],
+    permissions: ["cooklog.manage"],
   },
   {
     cle: "cahiers",

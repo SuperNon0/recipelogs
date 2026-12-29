@@ -20,6 +20,7 @@ import { MoreButton, type MenuSpec } from "@/components/ui/Menu";
 import { demander } from "@/components/ui/demander";
 import {
   PESEE_MAX,
+  blocsDepuisTexte,
   PROGRAMMES,
   RACCOURCIS,
   duree,
@@ -44,16 +45,7 @@ let suivant = 1;
 const cle = () => `b${suivant++}`;
 
 /** Étapes tapées d'une recette ordinaire → blocs (une ligne = une étape, « # » = une partie). */
-export function blocsDepuisTexte(texte: string): Bloc[] {
-  return texte
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((l): Bloc => {
-      const t = l.match(/^#+\s*(.+)$/);
-      return t ? { type: "partie", name: t[1].trim() } : { type: "etape", text: l.replace(/^(\d+\s*[.)-]|[-•*])\s+/, "") };
-    });
-}
+export { blocsDepuisTexte };
 
 /**
  * Éditeur d'étapes d'une recette CookLog : des blocs (étape ou partie) qu'on déplace en restant
@@ -405,7 +397,7 @@ function BlocTri({
   );
 }
 
-function ReglageMachine({ m, poser }: { m: Machine; poser: (m: Machine) => void }) {
+export function ReglageMachine({ m, poser }: { m: Machine; poser: (m: Machine) => void }) {
   const p = programme(m.program)!;
   const regler = (x: Partial<Machine>) => poser(normaliser({ ...m, ...x }));
   return (

@@ -233,6 +233,62 @@ export function texteDesEtapes(blocs: Bloc[]): string {
   return lignes.join("\n");
 }
 
+/** Une ligne de texte par bloc (même règle que texteDesEtapes), ou null pour un bloc sans texte. */
+function ligneDuBloc(b: Bloc): string | null {
+  const t = texteDesEtapes([b]);
+  return t || null;
+}
+
+/** Étapes tapées en texte (une par ligne, « # » = partie) → blocs sans réglage du robot. */
+export function blocsDepuisTexte(texte: string): Bloc[] {
+  return texte
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l): Bloc => {
+      const t = l.match(/^#+\s*(.+)$/);
+      return t ? { type: "partie", name: t[1].trim() } : { type: "etape", text: l.replace(/^(\d+\s*[.)-]|[-•*])\s+/, "") };
+    });
+}
+
+/**
+ * Les étapes ont été changées ailleurs que dans l'éditeur CookLog (outil de Claude, import…) :
+ * le texte gardé ne correspond plus aux blocs. On repart du texte, en gardant le réglage du robot
+ * de chaque ligne restée identique. Renvoie null si tout est déjà d'accord.
+ */
+export function blocsRecales(blocs: Bloc[], texte: string | null | undefined): Bloc[] | null {
+  const t = (texte ?? "").trim();
+  if (texteDesEtapes(blocs) === t) return null;
+  const connus = new Map<string, Bloc>();
+  for (const b of blocs) {
+    const l = ligneDuBloc(b);
+    if (l && !connus.has(l)) connus.set(l, b);
+  }
+  return t
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => connus.get(l) ?? blocsDepuisTexte(l)[0]);
+}
+
+/**
+ * Repère « partie.étape » de chaque bloc, tel que le robot le voit (contrat §4 : chaque partie ouvre
+ * une section ; les étapes d'avant la première partie forment une section sans nom). null pour une partie.
+ */
+export function reperesDesEtapes(blocs: Bloc[]): (string | null)[] {
+  let s = 0, e = 0;
+  return blocs.map((b) => {
+    if (b.type === "partie") {
+      s++;
+      e = 0;
+      return null;
+    }
+    if (s === 0) s = 1;
+    e++;
+    return `${s}.${e}`;
+  });
+}
+
 /** Temps des programmes et des minuteurs, en secondes (le Turbo et les pesées ne comptent pas). */
 export function tempsTotal(blocs: Bloc[]): { robot: number; minuteurs: number; sansDuree: number } {
   let robot = 0, minuteurs = 0, sansDuree = 0;

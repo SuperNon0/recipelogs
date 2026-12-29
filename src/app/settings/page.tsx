@@ -2,7 +2,7 @@ import Link from "next/link";
 import { droits } from "@/lib/droits";
 import { DOCUMENTS, PAGE_OFFRE, besoinCoupe, type Besoin } from "@/lib/modules";
 import { gereOffre, jourEnLettres } from "@/lib/offre";
-import { ChevronRight, Clapperboard, Download, KeyRound, LifeBuoy, LogOut, Scale, Users, Euro, Receipt, ShoppingCart, BadgeEuro, Sparkles, Store, FileArchive, FileJson, FolderOpen, Package, Palette, Plug, Tag, Wheat } from "lucide-react";
+import { ChevronRight, Clapperboard, CookingPot, Download, KeyRound, LifeBuoy, LogOut, Scale, Users, Euro, Receipt, ShoppingCart, BadgeEuro, Sparkles, Store, FileArchive, FileJson, FolderOpen, Package, Palette, Plug, Tag, Wheat } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { listPdfThemes } from "@/lib/pdfThemes";
@@ -38,6 +38,7 @@ export default async function SettingsPage() {
     prisma.purchaseOrder.count({ where: { manual: false } }),
     prisma.recipe.count(),
   ]);
+  const robotsCooklog = can("cooklog.manage") && mod("cooklog") ? await prisma.cooklogRobot.count({ where: { revokedAt: null } }) : 0;
   const tarifs = can("costs.view");
   const achats = (tarifs && (mod("fournisseurs") || mod("ventes"))) || (can("site.update") && mod(DOCUMENTS));
   const exportRecettes = roleCan(viewer, "import.run") && (mod("recettes") || recipeCount > 0);
@@ -258,6 +259,22 @@ export default async function SettingsPage() {
                 sub="Sauvegarde ZIP / HTML ou export CSV de l'application Recipe Keeper"
               />
             )}
+          </div>
+        </>
+      )}
+
+      {can("cooklog.manage") && mod("cooklog") && (
+        <>
+          <div className="sect-title">
+            <h2>Robot cuiseur</h2>
+          </div>
+          <div className="fl-list">
+            <Row
+              href="/settings/cooklog"
+              icon={CookingPot}
+              title="CookLog"
+              sub={robotsCooklog ? `${robotsCooklog} robot${robotsCooklog > 1 ? "s" : ""} relié${robotsCooklog > 1 ? "s" : ""} · droits, télécommande, raccourcis` : "Relier le Monsieur Cuisine (appli CookLog) à RecipeLog"}
+            />
           </div>
         </>
       )}

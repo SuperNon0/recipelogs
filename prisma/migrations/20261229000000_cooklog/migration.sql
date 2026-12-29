@@ -5,6 +5,8 @@ CREATE TABLE "cooklog_recipes" (
     "steps" JSONB NOT NULL,
     "version" INTEGER NOT NULL DEFAULT 1,
     "updated_at" TIMESTAMP(3) NOT NULL,
+    "previous" JSONB,
+    "edited_by" VARCHAR(80),
     CONSTRAINT "cooklog_recipes_pkey" PRIMARY KEY ("recipe_id")
 );
 ALTER TABLE "cooklog_recipes" ADD CONSTRAINT "cooklog_recipes_recipe_id_fkey" FOREIGN KEY ("recipe_id") REFERENCES "recipes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
