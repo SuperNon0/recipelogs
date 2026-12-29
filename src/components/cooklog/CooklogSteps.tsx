@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { createContext, useContext, useId, useMemo, useState } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -397,12 +397,16 @@ function BlocTri({
   );
 }
 
-export function ReglageMachine({ m, poser }: { m: Machine; poser: (m: Machine) => void }) {
+/** Raccourcis ajoutés dans Réglages → CookLog, montrés après les 4 de base. */
+export const RaccourcisPerso = createContext<{ nom: string; machine: Partial<Machine> }[]>([]);
+
+export function ReglageMachine({ m, poser, manuelSeul = false }: { m: Machine; poser: (m: Machine) => void; manuelSeul?: boolean }) {
   const p = programme(m.program)!;
+  const perso = useContext(RaccourcisPerso);
   const regler = (x: Partial<Machine>) => poser(normaliser({ ...m, ...x }));
   return (
     <div className="ck-champs">
-      <label className="ck-champ ck-large">
+      {!manuelSeul && <label className="ck-champ ck-large">
         <span>
           Programme <Help title={p.nom}>{p.aide}</Help>
         </span>
@@ -413,10 +417,10 @@ export function ReglageMachine({ m, poser }: { m: Machine; poser: (m: Machine) =
             </option>
           ))}
         </select>
-      </label>
-      {m.program === "manuel" && (
+      </label>}
+      {m.program === "manuel" && !manuelSeul && (
         <div className="ck-raccourcis" role="group" aria-label="Raccourcis">
-          {RACCOURCIS.map((r) => (
+          {[...RACCOURCIS, ...perso].map((r) => (
             <button key={r.nom} type="button" onClick={() => regler(r.machine)}>
               {r.nom}
             </button>

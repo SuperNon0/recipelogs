@@ -35,8 +35,8 @@ import { AddSubRecipeDialog, type PickedSubRecipe } from "./AddSubRecipeModal";
 import { demander } from "@/components/ui/demander";
 import { useEnvoi } from "@/components/ui/Formulaire";
 import { useQuitterSansPerdre } from "@/components/ui/quitterSansPerdre";
-import { CooklogSteps, blocsDepuisTexte, type IngredientPesable } from "@/components/cooklog/CooklogSteps";
-import type { Bloc } from "@/lib/cooklog/programmes";
+import { CooklogSteps, RaccourcisPerso, blocsDepuisTexte, type IngredientPesable } from "@/components/cooklog/CooklogSteps";
+import type { Bloc, Machine } from "@/lib/cooklog/programmes";
 
 /** Une sous-recette déjà liée (modification d'une recette), affichée pour mémoire. */
 type ExistingSubRecipe = { label: string; childName: string; calcMode: string; calcValue: number };
@@ -103,7 +103,7 @@ export function RecipeForm({
    * Module CookLog : numéro de son dossier, et les blocs déjà enregistrés de cette recette.
    * L'éditeur en blocs remplace les étapes tapées pour une recette CookLog ou rangée dans son dossier.
    */
-  cooklog?: { folderId: number | null; blocs: Bloc[] | null };
+  cooklog?: { folderId: number | null; blocs: Bloc[] | null; raccourcis?: { nom: string; machine: Machine }[] };
   initial?: RecipeFormInitial;
   categories: { id: number; name: string; color: string }[];
   folders: { id: number; name: string; color: string }[];
@@ -842,7 +842,9 @@ export function RecipeForm({
           title="Étapes pour le robot"
           help="Recette CookLog : chaque étape est un bloc, avec sa consigne et, si tu veux, un programme du robot (chauffer, mijoter, pétrir…), une pesée ou un minuteur. Reste appuyé sur un bloc pour le déplacer. Le robot reçoit ces étapes ; la fiche, le mode labo et le PDF les affichent aussi."
         >
-          <CooklogSteps initial={cooklog?.blocs ?? blocsDepuisTexte(htmlToPlainText(initial?.steps ?? ""))} ingredients={pesables} onChange={markDirty} />
+          <RaccourcisPerso.Provider value={cooklog?.raccourcis ?? []}>
+            <CooklogSteps initial={cooklog?.blocs ?? blocsDepuisTexte(htmlToPlainText(initial?.steps ?? ""))} ingredients={pesables} onChange={markDirty} />
+          </RaccourcisPerso.Provider>
         </Section>
       ) : (
       <Section

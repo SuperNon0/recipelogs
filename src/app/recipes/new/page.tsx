@@ -7,6 +7,7 @@ import { listPieceWeights } from "@/lib/ingredientInfo";
 import { requirePage } from "@/lib/auth/guard";
 import { placesRecettes } from "@/lib/limites";
 import { dossierCooklog } from "@/lib/cooklog/dossier";
+import { raccourcisPerso } from "@/lib/cooklog/raccourcis";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,7 @@ export default async function NewRecipePage({
         pieceWeights={pieceWeights}
         action={createRecipe}
         submitLabel="Créer la recette"
-        cooklog={cooklogFolder != null ? { folderId: cooklogFolder, blocs: null } : undefined}
+        cooklog={cooklogFolder != null ? { folderId: cooklogFolder, blocs: null, raccourcis: await raccourcisPerso() } : undefined}
         initial={preselectFolderId ? { folderId: preselectFolderId } : undefined}
       />
       )}

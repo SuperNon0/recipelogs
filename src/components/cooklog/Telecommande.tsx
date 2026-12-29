@@ -5,7 +5,7 @@ import { BookOpenCheck, CirclePause, CirclePlay, Moon, Play, Radio, ShieldCheck,
 import { envoyerOrdre, robotsCooklog, suiviDeLOrdre, type RobotVu } from "@/app/actions/cooklog";
 import { Help } from "@/components/ui/Help";
 import { demander } from "@/components/ui/demander";
-import { ReglageMachine } from "./CooklogSteps";
+import { RaccourcisPerso, ReglageMachine } from "./CooklogSteps";
 import { duree, machineParDefaut, programme, resumeMachine, type Machine } from "@/lib/cooklog/programmes";
 
 /* ---------- Robots et leur état, relus toutes les 3 s tant que la page est visible ---------- */
@@ -121,7 +121,7 @@ function resteSession(r: RobotVu): string | null {
  * lancer un programme, et sur une fiche : ouvrir la recette sur le robot ou lancer une étape.
  * Le robot revérifie toujours ses sécurités (couvercle, bol, contrôle à distance actif).
  */
-export function Telecommande({ recette, children }: { recette?: { id: number; coef: number }; children?: React.ReactNode }) {
+export function Telecommande({ recette, raccourcis = [], children }: { recette?: { id: number; coef: number }; raccourcis?: { nom: string; machine: Machine }[]; children?: React.ReactNode }) {
   const { robots, lire } = useRobots();
   const [choisi, setChoisi] = useState<number | null>(null);
   const [machine, setMachine] = useState<Machine>(() => machineParDefaut("manuel"));
@@ -227,7 +227,9 @@ export function Telecommande({ recette, children }: { recette?: { id: number; co
 
               {libre && (
                 <div className="ck-reglage ck-tc-libre">
-                  <ReglageMachine m={machine} poser={setMachine} />
+                  <RaccourcisPerso.Provider value={raccourcis}>
+                    <ReglageMachine m={machine} poser={setMachine} />
+                  </RaccourcisPerso.Provider>
                   <div className="ck-tc-lancer">
                     <span>{resumeMachine(machine)}</span>
                     <button

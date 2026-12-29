@@ -83,3 +83,62 @@ button.ck-pastille { cursor: pointer; }
   .ck-bloc, .ck-pastille, .ck-reglage { transition: none; animation: none; }
   .ck-bloc.glisse { scale: none; }
 }
+
+/* ---------- Liaison d'un robot (page ouverte par le QR code) ---------- */
+.ck-relier { max-width: 520px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 22px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-s); }
+.ck-relier > svg { color: var(--accent); }
+.ck-relier.ok > svg { color: var(--ok); }
+.ck-relier h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--f-title); font-size: 22px; }
+.ck-relier p { margin: 0; color: var(--soft); line-height: 1.5; }
+.ck-relier-code b { font-family: ui-monospace, monospace; letter-spacing: .12em; color: var(--accent); font-size: 16px; }
+.ck-relier-nom { width: 100%; }
+.ck-relier-boutons { display: flex; gap: 10px; justify-content: flex-end; width: 100%; }
+
+/* ---------- Télécommande ---------- */
+.ck-tc { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; margin-bottom: 14px; background: var(--creux); border: 1px solid var(--line); border-radius: var(--r-md); transition: border-color .3s var(--ease); }
+.ck-tc.en-ligne { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.ck-tc-tete { display: flex; align-items: center; gap: 10px; }
+.ck-tc-pt { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--line); color: var(--muted); flex: none; }
+.ck-tc.en-ligne .ck-tc-pt { background: var(--ok-dim); color: var(--ok); }
+.ck-tc-nom { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ck-tc-nom select { max-width: 240px; padding: 4px 8px; }
+.ck-tc-nom small { color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ck-tc-distance { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--soft); }
+.ck-tc-distance > span { flex: 1; }
+.ck-tc-distance .fl-btn { padding: 4px 10px; font-size: 13px; }
+.ck-tc-boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ck-tc-boutons .fl-btn.actif { background: var(--acc-dim); border-color: var(--accent); color: var(--accent); }
+.ck-tc-libre { margin: 0; }
+.ck-tc-lancer { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin-top: 10px; font-weight: 600; font-size: 14px; }
+.ck-tc-note { margin: 0; font-size: 13px; color: var(--muted); }
+.ck-tc-vide { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+.ck-tc-suivi { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); font-size: 13.5px; animation: ck-apparait .25s var(--ease); }
+.ck-tc-suivi.attente { background: var(--card); color: var(--soft); }
+.ck-tc-suivi.ok { background: var(--ok-dim); color: var(--ok); }
+.ck-tc-suivi.ko { background: var(--danger-dim); color: var(--danger); }
+@keyframes ck-apparait { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.ck-lancer { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 4px 10px; border: 1px solid var(--line2); border-radius: 999px; background: var(--card); color: var(--accent); font-size: 12.5px; font-weight: 600; cursor: pointer; vertical-align: middle; transition: background .15s var(--ease); }
+.ck-lancer:hover:not(:disabled) { background: var(--acc-dim); }
+.ck-lancer:disabled { color: var(--muted); cursor: not-allowed; opacity: .7; }
+.ck-avant { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--acc-dim); font-size: 13.5px; }
+.ck-avant > span { flex: 1; min-width: 180px; }
+.ck-avant .fl-btn { padding: 4px 10px; font-size: 13px; }
+
+/* ---------- Réglages CookLog ---------- */
+.ck-reglages { display: flex; flex-direction: column; gap: 4px; }
+.ck-robot { display: flex; flex-direction: column; gap: 12px; margin-bottom: 10px; }
+.ck-robot-tete { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; }
+.ck-robot-ic { grid-row: span 2; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--line); color: var(--muted); }
+.ck-robot-ic.en-ligne { background: var(--ok-dim); color: var(--ok); }
+.ck-robot-nom { display: flex; align-items: center; gap: 6px; }
+.ck-robot-nom b { font-size: 16px; }
+.ck-robot-nom input { max-width: 260px; padding: 5px 9px; }
+.ck-robot-vu { display: flex; align-items: center; gap: 5px; color: var(--soft); font-size: 13px; }
+.ck-droits { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px 16px; }
+.ck-robot-pied { display: flex; justify-content: flex-end; }
+.ck-icone { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); cursor: pointer; }
+.ck-icone:hover { background: var(--creux); color: var(--accent); }
+.ck-racc-edit { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.ck-racc-edit > .fl-btn { align-self: flex-end; }
+.ck-ok { color: var(--ok); font-size: 13.5px; }
+.ck-racc-pied { margin-top: 10px; }

@@ -9,7 +9,8 @@ import { listPieceWeights } from "@/lib/ingredientInfo";
 import { requirePage } from "@/lib/auth/guard";
 import { requireVisibleRecipe } from "@/lib/auth/visibility";
 import { dossierCooklog } from "@/lib/cooklog/dossier";
-import { blocsEnregistres } from "@/lib/cooklog/recettes";
+import { blocsDeLaRecette } from "@/lib/cooklog/donnees";
+import { raccourcisPerso } from "@/lib/cooklog/raccourcis";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,7 @@ export default async function EditRecipePage({
         categories={categories}
         folders={folders}
         pieceWeights={pieceWeights}
-        cooklog={cooklogFolder != null ? { folderId: cooklogFolder, blocs: recipe.cooklog ? blocsEnregistres(recipe.cooklog.steps) : null } : undefined}
+        cooklog={cooklogFolder != null ? { folderId: cooklogFolder, blocs: recipe.cooklog || recipe.folderId === cooklogFolder ? await blocsDeLaRecette(recipe.id) : null, raccourcis: await raccourcisPerso() } : undefined}
         initial={{
           id: recipe.id,
           name: recipe.name,
