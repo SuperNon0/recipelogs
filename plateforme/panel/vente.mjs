@@ -30,12 +30,16 @@ export const CHAMPS = ["nom", "statut", "siren", "rcs", "adresse", "email", "tel
 
 // Les formules de départ, à changer dans le panel (page Formules). modules et limites : comme la fiche
 // d'un client (droits.mjs). visible : montrée sur la page Tarifs et la vitrine.
-const SANS = (...k) => CLES.filter((m) => !k.includes(m));
+// Modules donnés client par client, dans aucune formule de départ (CookLog : le robot Monsieur
+// Cuisine, pour le site de Noë d'abord). Ils s'ajoutent dans « Qui a quoi » ou dans une formule.
+const A_PART = ["cooklog"];
+const TOUS = CLES.filter((m) => !A_PART.includes(m));
+const SANS = (...k) => TOUS.filter((m) => !k.includes(m));
 const AJOUTEES = [
   { id: "recettes", nom: "Recettes", prix: null, texte: "Toutes vos recettes au même endroit, sur ordinateur et en labo.", visible: false, modules: ["recettes", "variantes", "labo", "historique", "imports", "courses"], limites: { comptes: 1, lectures: 0 } },
   { id: "achats", nom: "Achats", prix: null, texte: "Factures, prix et commandes de tous vos fournisseurs.", visible: false, modules: ["fournisseurs", "factures", "mercuriales", "commandes", "utilisateurs", "ia"], limites: { comptes: 3, lectures: 30 } },
   // Les instances d'avant les formules : elles gardent tout.
-  { id: "complet", nom: "Complet", prix: null, texte: "Tout RecipeLog.", visible: false, modules: CLES, limites: {} },
+  { id: "complet", nom: "Complet", prix: null, texte: "Tout RecipeLog.", visible: false, modules: TOUS, limites: {} },
   { id: "essai", nom: "Essai", prix: null, texte: "Ce que voit un client pendant son essai gratuit.", visible: false, modules: SANS("mcp"), limites: { comptes: 3, lectures: 10 } },
 ];
 const ESSENTIEL = {
@@ -49,8 +53,8 @@ const ESSENTIEL = {
 };
 export const FORMULES = [
   ESSENTIEL,
-  { id: "equipe", nom: "Équipe", prix: 59, texte: "Pour une équipe avec plusieurs postes et apprentis.", visible: true, modules: CLES, limites: { comptes: 10, lectures: 100 } },
-  { id: "sur-mesure", nom: "Sur mesure", prix: null, texte: "Plusieurs boutiques, une école, des besoins à part : on en parle.", visible: true, modules: CLES, limites: {} },
+  { id: "equipe", nom: "Équipe", prix: 59, texte: "Pour une équipe avec plusieurs postes et apprentis.", visible: true, modules: TOUS, limites: { comptes: 10, lectures: 100 } },
+  { id: "sur-mesure", nom: "Sur mesure", prix: null, texte: "Plusieurs boutiques, une école, des besoins à part : on en parle.", visible: true, modules: TOUS, limites: {} },
   ...AJOUTEES,
 ];
 const MAX_FORMULES = 12;
@@ -75,7 +79,7 @@ function idLibre(nom, pris) {
 }
 
 /** L'exemple « Essentiel » d'avant les formules, jamais retouché : tout, sauf Claude. */
-const exempleIntact = (o) => o.nom === "Essentiel" && o.prix === 29 && o.texte === ESSENTIEL.texte && o.modules.length === CLES.length - 1 && !o.modules.includes("mcp") && JSON.stringify(o.limites) === JSON.stringify(ESSENTIEL.limites);
+const exempleIntact = (o) => o.nom === "Essentiel" && o.prix === 29 && o.texte === ESSENTIEL.texte && o.modules.length === TOUS.length - 1 && !o.modules.includes("mcp") && JSON.stringify(o.limites) === JSON.stringify(ESSENTIEL.limites);
 
 /**
  * Les formules enregistrées quand le panel connaissait les modules « connus » : elles reçoivent les

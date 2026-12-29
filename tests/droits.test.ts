@@ -52,14 +52,15 @@ describe("reprise des réglages d'avant", () => {
     expect(await droits.aPreparer(d, clients)).toBe(false);
 
     const { clients: f } = await droits.resume(d);
-    expect(sans(f.noe.modules)).toEqual([]);
+    // CookLog (robot cuiseur) n'est dans aucune formule : il se donne client par client.
+    expect(sans(f.noe.modules)).toEqual(["cooklog"]);
     expect(f.noe).toMatchObject({ limites: { mcpCle: true } });
     // Chacun suit la formule du même nom que son offre, sinon « Complet » ; le reste devient des exceptions.
     expect(f.noe).toMatchObject({ formule: "complet", offre: "Complet", plus: [], moins: [], ajustes: { mcpCle: true } });
     expect(f.maison).toMatchObject({ formule: "equipe", moins: ["cahiers", "ia"], ajustes: { recettes: 200, comptes: 8, lectures: 0 } });
-    expect(sans(f.maison.modules)).toEqual(["cahiers", "ia"]);
+    expect(sans(f.maison.modules)).toEqual(["cooklog", "cahiers", "ia"]);
     expect(f.maison).toMatchObject({ limites: { recettes: 200, marquePdf: true, comptes: 8, lectures: 0, facturesAttente: 5 }, offre: "Équipe" });
-    expect(sans(f.petit.modules)).toEqual(["imports", "mcp"]);
+    expect(sans(f.petit.modules)).toEqual(["imports", "cooklog", "mcp"]);
     expect(f.petit.limites).toEqual({ comptes: 1, lectures: 12 });
 
     // Même réponse qu'avant pour l'IA, sauf « petit » : son accès de Claude était coupé dans son instance.
@@ -74,7 +75,7 @@ describe("reprise des réglages d'avant", () => {
     // « maison » a été supprimé puis recréé en ligne de commande : il ne retrouve pas ses vieux réglages.
     await droits.preparer(d, clients.slice(0, 2), { maison: 3 });
     const f = (await droits.ficheDe(d, "maison"))!;
-    expect(sans(f.modules)).toEqual([]);
+    expect(sans(f.modules)).toEqual(["cooklog"]);
     expect(f.limites).toEqual({ comptes: 3 });
   });
 

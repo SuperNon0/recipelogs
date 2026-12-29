@@ -74,7 +74,8 @@ describe("vente : réglages", () => {
     const sans = (o: { modules: string[] }) => CLES.filter((k: string) => !o.modules.includes(k));
     // Celles d'avant restent montrées ; les nouvelles formules arrivent cachées.
     expect(v.offres.map((o: { id: string; visible: boolean }) => [o.id, o.visible])).toEqual([["essentiel", true], ["main", true], ["sur-mesure", true], ["recettes", false], ["achats", false], ["complet", false], ["essai", false]]);
-    expect(v.offres.slice(0, 3).map(sans)).toEqual([["imports", "cahiers", "mcp"], ["ia"], []]);
+    // CookLog (robot cuiseur) est arrivé après : dans aucune formule d'avant.
+    expect(v.offres.slice(0, 3).map(sans)).toEqual([["imports", "cooklog", "cahiers", "mcp"], ["cooklog", "ia"], ["cooklog"]]);
     expect(v.offres.slice(0, 3).map((o: { limites: object }) => o.limites)).toEqual([{ recettes: 200, comptes: 3, lectures: 30 }, { comptes: 1 }, {}]);
     expect(v.offres[0]).not.toHaveProperty("utilisateurs");
     const h = vente.page("tarifs", v, opts);

@@ -116,9 +116,10 @@ describe("archives des clients supprimés", () => {
     const f = (await droits.ficheDe(d, "avant"))!;
     expect(f).toMatchObject({ limites: { recettes: 200, comptes: 5, lectures: 12, facturesAttente: 5 } });
     expect(f.limites).not.toHaveProperty("mcpCle");
-    expect(droits.CLES.filter((k: string) => !f.modules.includes(k))).toEqual(["cahiers", "mcp"]);
+    expect(droits.CLES.filter((k: string) => !f.modules.includes(k))).toEqual(["cooklog", "cahiers", "mcp"]);
     // Encore plus vieille, sans rien de noté : tout est compris, comme avant.
     await droits.remettre(d, "tres-avant", {});
-    expect((await droits.ficheDe(d, "tres-avant"))!.modules).toEqual(droits.CLES);
+    // (tout ce qui existait alors : pas CookLog, arrivé après)
+    expect((await droits.ficheDe(d, "tres-avant"))!.modules).toEqual(droits.CLES.filter((k: string) => k !== "cooklog"));
   });
 });
