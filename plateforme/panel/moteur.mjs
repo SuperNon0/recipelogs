@@ -54,8 +54,9 @@ function lancer(cmd, args, delai = 2 * 60 * 1000, suivi = null) {
       // Chaque ligne affichée part au suivi : la console du panel en tire les étapes.
       if (suivi) for (const l of sansCouleurs(String(d)).split("\n")) if (l.trim()) suivi(l.trim().slice(0, 300));
     };
-    p.stdout.on("data", (d) => recu(d, true));
-    p.stderr.on("data", (d) => recu(d, false));
+    // En texte dès l'arrivée : un « é » coupé entre deux morceaux n'est pas abîmé.
+    p.stdout.setEncoding("utf8").on("data", (d) => recu(d, true));
+    p.stderr.setEncoding("utf8").on("data", (d) => recu(d, false));
     const minuteur = setTimeout(() => {
       depasse = true;
       p.kill("SIGTERM");
