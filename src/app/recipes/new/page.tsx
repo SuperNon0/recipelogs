@@ -6,6 +6,7 @@ import { listAllCategories, listAllFolders } from "@/lib/recipes";
 import { listPieceWeights } from "@/lib/ingredientInfo";
 import { requirePage } from "@/lib/auth/guard";
 import { placesRecettes } from "@/lib/limites";
+import { dossierCooklog } from "@/lib/cooklog/dossier";
 
 export const dynamic = "force-dynamic";
 
@@ -21,12 +22,14 @@ export default async function NewRecipePage({
       ? Number(sp.folder)
       : undefined;
 
-  const [categories, folders, pieceWeights, places] = await Promise.all([
+  const [categories, folders, pieceWeights, places, cooklogFolder] = await Promise.all([
     listAllCategories(),
     listAllFolders(),
     listPieceWeights(),
     placesRecettes(),
+    dossierCooklog(),
   ]);
+  const pourRobot = cooklogFolder != null && preselectFolderId === cooklogFolder;
 
   return (
     <div>
@@ -34,7 +37,7 @@ export default async function NewRecipePage({
         <ChevronLeft size={14} /> Recettes
       </Link>
       <div className="page-head">
-        <h1>Nouvelle recette</h1>
+        <h1>{pourRobot ? "Nouvelle recette CookLog" : "Nouvelle recette"}</h1>
         <p className="sub">Le nom et au moins un ingrédient suffisent : tu pourras compléter plus tard.</p>
       </div>
       {places === 0 ? (
@@ -49,6 +52,7 @@ export default async function NewRecipePage({
         pieceWeights={pieceWeights}
         action={createRecipe}
         submitLabel="Créer la recette"
+        cooklog={cooklogFolder != null ? { folderId: cooklogFolder, blocs: null } : undefined}
         initial={preselectFolderId ? { folderId: preselectFolderId } : undefined}
       />
       )}

@@ -13,6 +13,7 @@ import { viewerCan } from "@/lib/auth/viewer";
 import { moduleActif } from "@/lib/droits";
 import { stripTreeCosts } from "@/lib/recipeTree";
 import { requireVisibleRecipe, visibleRecipeIds } from "@/lib/auth/visibility";
+import { blocsEnregistres } from "@/lib/cooklog/recettes";
 import { RecordRecipeView } from "@/components/recipe/RecordRecipeView";
 
 export const dynamic = "force-dynamic";
@@ -95,6 +96,7 @@ export default async function RecipePage({
           source: recipe.source,
           notesTips: recipe.notesTips,
           steps: recipe.stepsBlock?.content ?? null,
+          cooklog: recipe.cooklog && (await moduleActif("cooklog")) ? blocsEnregistres(recipe.cooklog.steps) : null,
           folder: recipe.folder ? { id: recipe.folder.id, name: recipe.folder.name, color: recipe.folder.color } : null,
           categories: recipe.categories.map((c) => ({ id: c.category.id, name: c.category.name, color: c.category.color })),
           tags: recipe.tags.map((t) => t.name),

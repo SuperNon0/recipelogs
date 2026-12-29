@@ -8,6 +8,8 @@ import { getRecipeDetail, listAllCategories, listAllFolders } from "@/lib/recipe
 import { listPieceWeights } from "@/lib/ingredientInfo";
 import { requirePage } from "@/lib/auth/guard";
 import { requireVisibleRecipe } from "@/lib/auth/visibility";
+import { dossierCooklog } from "@/lib/cooklog/dossier";
+import { blocsEnregistres } from "@/lib/cooklog/recettes";
 
 export const dynamic = "force-dynamic";
 
@@ -22,11 +24,12 @@ export default async function EditRecipePage({
   await requireVisibleRecipe(recipeId);
   if (!Number.isFinite(recipeId)) notFound();
 
-  const [recipe, categories, folders, pieceWeights] = await Promise.all([
+  const [recipe, categories, folders, pieceWeights, cooklogFolder] = await Promise.all([
     getRecipeDetail(recipeId),
     listAllCategories(),
     listAllFolders(),
     listPieceWeights(),
+    dossierCooklog(),
   ]);
   if (!recipe) notFound();
 
@@ -49,6 +52,7 @@ export default async function EditRecipePage({
         categories={categories}
         folders={folders}
         pieceWeights={pieceWeights}
+        cooklog={cooklogFolder != null ? { folderId: cooklogFolder, blocs: recipe.cooklog ? blocsEnregistres(recipe.cooklog.steps) : null } : undefined}
         initial={{
           id: recipe.id,
           name: recipe.name,

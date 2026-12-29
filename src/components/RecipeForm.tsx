@@ -35,6 +35,8 @@ import { AddSubRecipeDialog, type PickedSubRecipe } from "./AddSubRecipeModal";
 import { demander } from "@/components/ui/demander";
 import { useEnvoi } from "@/components/ui/Formulaire";
 import { useQuitterSansPerdre } from "@/components/ui/quitterSansPerdre";
+import { CooklogSteps, blocsDepuisTexte, type IngredientPesable } from "@/components/cooklog/CooklogSteps";
+import type { Bloc } from "@/lib/cooklog/programmes";
 
 /** Une sous-recette déjà liée (modification d'une recette), affichée pour mémoire. */
 type ExistingSubRecipe = { label: string; childName: string; calcMode: string; calcValue: number };
@@ -95,7 +97,13 @@ export function RecipeForm({
   action,
   submitLabel = "Enregistrer",
   pieceWeights = {},
+  cooklog,
 }: {
+  /**
+   * Module CookLog : numéro de son dossier, et les blocs déjà enregistrés de cette recette.
+   * L'éditeur en blocs remplace les étapes tapées pour une recette CookLog ou rangée dans son dossier.
+   */
+  cooklog?: { folderId: number | null; blocs: Bloc[] | null };
   initial?: RecipeFormInitial;
   categories: { id: number; name: string; color: string }[];
   folders: { id: number; name: string; color: string }[];
@@ -145,6 +153,16 @@ export function RecipeForm({
   };
 
   const markDirty = useCallback(() => setDirty(true), []);
+  const enBlocs = !!cooklog && (cooklog.blocs != null || (cooklog.folderId != null && folderId === cooklog.folderId));
+  // Pesées : les ingrédients de la recette en grammes (à ×1), quand on peut le savoir.
+  const pesables: IngredientPesable[] = ingredients
+    .filter((r) => r.unit !== "titre" && r.name.trim())
+    .map((r) => {
+      const q = Number(String(r.quantity).replace(",", ".")) || 0;
+      const piece = pieceWeights[r.name.trim().toLowerCase()];
+      const grams = r.unit === "g" ? q : r.unit === "L" ? q * 1000 : r.unit === "pièce" && piece ? q * piece : null;
+      return { name: r.name.trim(), grams: grams && grams > 0 ? grams : null };
+    });
   // Prix de vente : il faut le droit et le module « Produits vendus et marges » (panel admin).
   const canEditCosts = useCan()("costs.edit");
   const canSell = useModule()("ventes") && canEditCosts;
@@ -818,6 +836,15 @@ export function RecipeForm({
       </Section>
 
       {/* ─── Préparation ──────────────────────────────────────────── */}
+      {enBlocs ? (
+        <Section
+          icon={ChefHat}
+          title="Étapes pour le robot"
+          help="Recette CookLog : chaque étape est un bloc, avec sa consigne et, si tu veux, un programme du robot (chauffer, mijoter, pétrir…), une pesée ou un minuteur. Reste appuyé sur un bloc pour le déplacer. Le robot reçoit ces étapes ; la fiche, le mode labo et le PDF les affichent aussi."
+        >
+          <CooklogSteps initial={cooklog?.blocs ?? blocsDepuisTexte(htmlToPlainText(initial?.steps ?? ""))} ingredients={pesables} onChange={markDirty} />
+        </Section>
+      ) : (
       <Section
         icon={ChefHat}
         title="Préparation"
@@ -843,6 +870,7 @@ export function RecipeForm({
           placeholder={"Une étape par ligne, # pour un intertitre :\n\n# Pâte sablée\nSabler la farine et le beurre\nCuire 20 min à 180 °C\n# Montage\nGarnir et laisser refroidir"}
         />
       </Section>
+      )}
 
       {/* ─── Notes ────────────────────────────────────────────────── */}
       <Section icon={StickyNote} title="Notes et astuces">

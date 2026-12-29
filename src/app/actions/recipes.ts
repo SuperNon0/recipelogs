@@ -3,6 +3,7 @@
 import { requireVisibleRecipe } from "@/lib/auth/visibility";
 
 import { requireAccess } from "@/lib/auth/guard";
+import { blocsDuFormulaire, enregistrerBlocs } from "@/lib/cooklog/recettes";
 import { viewerCan, type Viewer } from "@/lib/auth/viewer";
 import { moduleActif } from "@/lib/droits";
 import { revalidatePath } from "next/cache";
@@ -229,11 +230,15 @@ export async function createRecipe(formData: FormData) {
     const data = await soldAllowed(viewer, parseFormOrThrow(formData));
     const subs = await parsePendingSubRecipes(formData, null);
     if (data.ingredients.length === 0 && subs.length === 0) throw new ErreurAffichable(NO_INGREDIENT);
+    // Recette CookLog : étapes en blocs, et leur texte à la place des étapes tapées.
+    const cooklog = await blocsDuFormulaire(formData, data.ingredients);
+    if (cooklog) data.steps = cooklog.texte;
     await verifierRecettes();
 
     const recipe = await prisma.$transaction(async (tx) => {
       const created = await insertRecipe(tx, data);
       await attachSubRecipes(tx, created.id, subs);
+      if (cooklog) await enregistrerBlocs(tx, created.id, cooklog.blocs);
       return created;
     });
 
@@ -285,6 +290,8 @@ export async function updateRecipe(id: number, formData: FormData) {
       const existing = await prisma.subRecipe.count({ where: { parentId: id } });
       if (existing === 0) throw new ErreurAffichable(NO_INGREDIENT);
     }
+    const cooklog = await blocsDuFormulaire(formData, data.ingredients);
+    if (cooklog) data.steps = cooklog.texte;
 
     await prisma.$transaction(async (tx) => {
       // Les ingrédients sont recréés (nouveaux id). On mémorise les anciens pour
@@ -353,6 +360,7 @@ export async function updateRecipe(id: number, formData: FormData) {
       }
 
       await attachSubRecipes(tx, id, subs);
+      if (cooklog) await enregistrerBlocs(tx, id, cooklog.blocs);
     });
 
     await ensureIngredientBases(ingredientNames(data.ingredients));

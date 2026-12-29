@@ -19,6 +19,8 @@ import { CommentsSection } from "@/components/CommentsSection";
 import { toggleFavorite } from "@/app/actions/recipes";
 import { useRecipeMenu } from "./RecipeMenu";
 import { useModule } from "@/components/auth/Permissions";
+import { CooklogStepsView } from "@/components/cooklog/CooklogStepsView";
+import type { Bloc } from "@/lib/cooklog/programmes";
 
 type Props = {
   recipe: {
@@ -30,6 +32,8 @@ type Props = {
     source: string | null;
     notesTips: string | null;
     steps: string | null;
+    /** Recette CookLog : ses étapes en blocs (programmes du robot). */
+    cooklog?: Bloc[] | null;
     folder: { id: number; name: string; color: string } | null;
     categories: { id: number; name: string; color: string }[];
     tags: string[];
@@ -212,7 +216,7 @@ export function RecipeView({ recipe, ingredients, subRecipes, yieldInfo, mold, v
           )}
           <section className="fl-card">
             <h2 style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>{recipe.name}</h2>
-            {recipe.steps ? <StepsContent content={recipe.steps} coef={scale.coef} wholeNumbers={scale.wholeNumbers} /> : <p style={{ color: "var(--muted)" }}>Pas encore d&apos;étapes. Ajoute-les avec « Modifier ».</p>}
+            {recipe.cooklog?.length ? <CooklogStepsView blocs={recipe.cooklog} coef={scale.coef} /> : recipe.steps ? <StepsContent content={recipe.steps} coef={scale.coef} wholeNumbers={scale.wholeNumbers} /> : <p style={{ color: "var(--muted)" }}>Pas encore d&apos;étapes. Ajoute-les avec « Modifier ».</p>}
           </section>
           {subSteps.map((s) => (
             <section className="fl-card" key={s.id}>

@@ -1,3 +1,4 @@
+import { dossierCooklog } from "@/lib/cooklog/dossier";
 import { foldText } from "./textSearch";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
@@ -150,6 +151,8 @@ export function toRecipeRows(list: RecipeListItem[]) {
 }
 
 export async function listAllFolders() {
+  // Module CookLog allumé : son dossier existe (créé la première fois).
+  await dossierCooklog();
   return prisma.folder.findMany({
     orderBy: { name: "asc" },
     include: {
@@ -171,6 +174,7 @@ export async function getRecipeDetail(id: number) {
         include: { ingredientBase: true },
       },
       stepsBlock: true,
+      cooklog: true,
       tags: true,
       folder: true,
       categories: { include: { category: true } },

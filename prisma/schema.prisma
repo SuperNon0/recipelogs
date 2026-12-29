@@ -77,6 +77,7 @@ model Recipe {
   shoppingListRecipes ShoppingListRecipe[]
   shoppingListItems   ShoppingListItem[]
   productionItem      ProductionItem?
+  cooklog             CooklogRecipe?
 
   @@index([updatedAt(sort: Desc)])
   @@index([lastViewedAt(sort: Desc)])
@@ -816,4 +817,82 @@ model SupplierOrderLine {
   @@index([orderId])
   @@index([productId])
   @@map("supplier_order_lines")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Module CookLog (robot Monsieur Cuisine) : src/lib/cooklog/
+// ─────────────────────────────────────────────────────────────
+
+/// Étapes en blocs d'une recette CookLog (src/lib/cooklog/programmes.ts, type Bloc).
+/// steps_block garde en plus leur texte, pour la fiche, le mode labo, le PDF et la recherche.
+model CooklogRecipe {
+  recipeId  Int      @id @map("recipe_id")
+  steps     Json
+  /// +1 à chaque modification : le robot s'en sert pour savoir s'il est à jour (ETag, If-Match).
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@map("cooklog_recipes")
+}
+
+/// Un robot relié. Seule l'empreinte SHA-256 de sa clé est gardée.
+model CooklogRobot {
+  id         Int       @id @default(autoincrement())
+  name       String    @db.VarChar(80)
+  model      String?   @db.VarChar(80)
+  appVersion String?   @map("app_version") @db.VarChar(40)
+  keyHash    String    @unique @map("key_hash")
+  /// « lire », « ecrire », « etat », « piloter ».
+  rights     String[]  @default([])
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastSeenAt DateTime? @map("last_seen_at")
+  revokedAt  DateTime? @map("revoked_at")
+  /// Dernier état envoyé par le robot (POST /etat), tel quel.
+  status     Json?
+  statusAt   DateTime? @map("status_at")
+
+  commands CooklogCommand[]
+
+  @@map("cooklog_robots")
+}
+
+/// Liaison en cours par QR code : un code à usage unique, valable 5 minutes.
+model CooklogPairing {
+  code       String    @id @db.VarChar(12)
+  secretHash String    @map("secret_hash")
+  name       String    @db.VarChar(80)
+  model      String?   @db.VarChar(80)
+  appVersion String?   @map("app_version") @db.VarChar(40)
+  ip         String?   @db.VarChar(64)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  expiresAt  DateTime  @map("expires_at")
+  /// « attente », « relie », « remis » (clé donnée au robot), « refuse ».
+  state      String    @default("attente") @db.VarChar(12)
+  robotId    Int?      @map("robot_id")
+  /// Clé en clair, gardée seulement entre l'accord et le moment où le robot vient la chercher.
+  keyOnce    String?   @map("key_once")
+
+  @@index([createdAt])
+  @@map("cooklog_pairings")
+}
+
+/// Ordre envoyé à un robot (ouvrir une recette, lancer, pause, arrêter, veille).
+model CooklogCommand {
+  id          Int       @id @default(autoincrement())
+  robotId     Int       @map("robot_id")
+  type        String    @db.VarChar(20)
+  payload     Json      @default("{}")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  expiresAt   DateTime  @map("expires_at")
+  deliveredAt DateTime? @map("delivered_at")
+  doneAt      DateTime? @map("done_at")
+  result      String?   @db.VarChar(12)
+  message     String?   @db.VarChar(300)
+
+  robot CooklogRobot @relation(fields: [robotId], references: [id], onDelete: Cascade)
+
+  @@index([robotId, doneAt])
+  @@map("cooklog_commands")
 }
