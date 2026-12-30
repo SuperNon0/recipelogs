@@ -23,6 +23,7 @@ JOURNAL="/root/recipelog-hub.log"
 VERROU="/run/lock/recipelog-hub.lock"
 MARQUE="recipelog-hub-"                  # description du conteneur : recipelog-hub-<32 caractères>, écrite par ce script
 MARQUE_CT="/etc/recipelog-hub"           # la même, dans le conteneur
+CT_NOM="recipelog-hub"
 DISQUE=16; MEMOIRE=4096; COEURS=2
 
 etape() { printf '\n==> %s\n' "$*"; }
@@ -42,7 +43,7 @@ oui() { # une vraie confirmation : « oui » écrit en entier
 
 # ------------------------------------------------------------ la machine de la plateforme
 # champ <nom> : lit un champ de la réponse JSON de « qm guest exec » (Perl est toujours là : Proxmox est écrit avec).
-champ() { perl -MJSON::PP -0777 -e 'my $d = eval { decode_json(<STDIN>) } or exit 1; my $v = $d->{$ARGV[0]}; binmode STDOUT; print defined $v ? (ref $v ? ($$v ? 1 : 0) : $v) : ""' "$1"; }
+champ() { perl -MJSON::PP -0777 -e 'my $d = eval { decode_json(<STDIN>) } or exit 1; my $v = $d->{$ARGV[0]}; binmode STDOUT, ":utf8"; print defined $v ? (ref $v ? ($$v ? 1 : 0) : $v) : ""' "$1"; }
 
 # vm <délai en s> <commande> : lance dans la VM, écrit la sortie. Échoue si la commande échoue OU si la réponse est
 # coupée, et dit pourquoi sur la sortie d'erreur (le journal, pendant le travail).
@@ -108,7 +109,7 @@ detacher() { # lance « travail » à part, avec les fonctions de ce script et s
   mkdir -p "${DOSSIER}" && chmod 700 "${DOSSIER}" || stop "Impossible d'écrire dans ${DOSSIER}."
   {
     echo '#!/usr/bin/env bash'
-    for v in VM_NOM INSTANCE DEPOT_NOM DOSSIER JOURNAL VERROU MARQUE MARQUE_CT DISQUE MEMOIRE COEURS VMID CTID IP PASSERELLE_IP PONT STOCK BRANCHE COMMIT ADRESSE NOUVEAU ID_MARQUE MODE ACCORD; do
+    for v in VM_NOM INSTANCE DEPOT_NOM DOSSIER JOURNAL VERROU MARQUE MARQUE_CT CT_NOM DISQUE MEMOIRE COEURS VMID CTID IP PASSERELLE_IP PONT STOCK BRANCHE COMMIT ADRESSE NOUVEAU ID_MARQUE MODE ACCORD; do
       printf '%s=%q\n' "${v}" "${!v}"
     done
     declare -f
@@ -219,7 +220,7 @@ creer_ct() {
     pveam download "${stock_modeles}" "${modele}" >/dev/null 2>&1 || { echo "Le modèle Debian ne se télécharge pas (Internet ?)."; return 1; }
   fi
   # Pas de mot de passe root : on entre avec « pct enter ». La marque dit que ce conteneur vient d'ici.
-  pct create "${CTID}" "${stock_modeles}:vztmpl/${modele}" --hostname recipelog-hub --description "${ID_MARQUE}" \
+  pct create "${CTID}" "${stock_modeles}:vztmpl/${modele}" --hostname "${CT_NOM}" --description "${ID_MARQUE}" \
     --cores "${COEURS}" --memory "${MEMOIRE}" --swap 1024 --rootfs "${STOCK}:${DISQUE}" \
     --net0 "name=eth0,bridge=${PONT},ip=${IP},gw=${PASSERELLE_IP}" --unprivileged 1 --features nesting=1 --onboot 1 --ostype debian >/dev/null \
     || { [ "$(description "${CTID}")" != "${ID_MARQUE}" ] || CREE=1; echo "Proxmox n'a pas pu créer le conteneur."; return 1; }
@@ -359,7 +360,7 @@ principal() {
     stop "Cette commande est déjà ouverte dans une autre fenêtre."
   fi
 
-  ct="$(trouver_ct)" || exit 1
+  ct="$(trouver_ct)" || stop "La liste des conteneurs ne se lit pas (raison juste au-dessus, sinon : pct list). Rien n'a été touché."
   if [ "${MODE}" = etat ]; then
     if [ -z "${ct}" ]; then echo "Rien n'est installé par ce script sur ce serveur."; return 0; fi
     echo "Conteneur ${ct} : $(pct status "${ct}")"
@@ -380,6 +381,8 @@ principal() {
     installe "${ct}" || [ "${MODE}" = installer ] || stop "RecipeLog n'est pas encore installé : lance d'abord la commande sans --rafraichir."
   elif [ "${MODE}" = rafraichir ]; then
     stop "RecipeLog n'est pas encore installé : lance d'abord la commande sans --rafraichir."
+  elif ct="$(pct list | awk -v n="${CT_NOM}" 'NR>1 && $NF==n {print $1; exit}')" && [ -n "${ct}" ]; then
+    stop "Le conteneur ${ct} s'appelle déjà « ${CT_NOM} » mais ne vient pas de ce script. Rien n'a été touché : renomme-le, puis relance."
   fi
 
   version

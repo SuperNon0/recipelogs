@@ -174,7 +174,7 @@ importer() { # importer <archive> : remplit la base provisoire et les fichiers, 
   local archive="$1" src attendu trouve avant apres
   etape "5/6 Copie de l'ancien site"
   T="$(mktemp -d /var/tmp/recipelog-import.XXXXXX)"
-  tar -xzf "${archive}" -C "${T}" || fail "Archive illisible ou coupée : rien n'a été importé."
+  tar -xzf "${archive}" -C "${T}" || fail "L'archive ne s'ouvre pas en entier (abîmée, ou plus de place dans le conteneur) : rien n'a été importé."
   { [ -s "${T}/base.dump" ] && [ -s "${T}/infos.json" ]; } || fail "Il manque base.dump ou infos.json dans l'archive : rien n'a été importé."
   if [ -d "${T}/fichiers/uploads" ]; then src="${T}/fichiers/uploads"
   elif [ -f "${T}/fichiers.tar.gz" ]; then mkdir "${T}/f" && tar -xzf "${T}/fichiers.tar.gz" -C "${T}/f" || fail "Fichiers de l'archive illisibles."; src="${T}/f/uploads"
