@@ -173,6 +173,8 @@ site() {
 importer() { # importer <archive> : remplit la base provisoire et les fichiers, vérifie tout. Ne touche pas à la vraie base.
   local archive="$1" src attendu trouve avant apres
   etape "5/6 Copie de l'ancien site"
+  # Une coupure en plein import a pu laisser sa copie décompressée : on l'enlève.
+  find /var/tmp -mindepth 1 -maxdepth 1 -type d -user root -name 'recipelog-import.??????' -exec rm -rf {} +
   T="$(mktemp -d /var/tmp/recipelog-import.XXXXXX)"
   tar -xzf "${archive}" -C "${T}" || fail "L'archive ne s'ouvre pas en entier (abîmée, ou plus de place dans le conteneur) : rien n'a été importé."
   { [ -s "${T}/base.dump" ] && [ -s "${T}/infos.json" ]; } || fail "Il manque base.dump ou infos.json dans l'archive : rien n'a été importé."
