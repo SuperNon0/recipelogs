@@ -90,8 +90,8 @@ fetch_prebuilt() {
   url="https://github.com/${repo}/releases/download/${PREBUILT_TAG}/${name}"
   dire "Téléchargement de la version construite par GitHub..."
   rm -rf .next-download && mkdir .next-download
-  until curl -fsSL --connect-timeout 15 --max-time 600 -o ".next-download/${name}" "${url}" &&
-        curl -fsSL --connect-timeout 15 --max-time 60 -o ".next-download/${name}.sha256" "${url}.sha256"; do
+  until curl -fsSL --connect-timeout 15 --max-time 600 -o ".next-download/${name}" "${url}" 2>/dev/null &&
+        curl -fsSL --connect-timeout 15 --max-time 60 -o ".next-download/${name}.sha256" "${url}.sha256" 2>/dev/null; do
     if [ "${SECONDS}" -ge "${next_check}" ]; then
       state="$(github_build_state "${repo}")"
       next_check=$((SECONDS + 60))

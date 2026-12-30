@@ -30,11 +30,13 @@ Cette branche (`hub`) est une version de RecipeLog branchée à la Passerelle de
 
 ## Étapes
 
-1. Connexion par le hub, façade, installation par l'agent, statut, Quoi de neuf. (3.4.0)
-2. Barre et Paramètres dessinés par le hub sur toutes les pages (charte 24 et 3).
-3. IA du hub pour les factures, notifications BotPanel, outil commun « site » pour Claude.
-4. Installation dans le hub (LXC, Postgres, pare-feu), copie des données de noe.
+1. ✓ Connexion par le hub, façade, installation par l'agent, statut, Quoi de neuf. (3.4.0)
+2. ✓ Barre et Paramètres dessinés par le hub sur toutes les pages (charte 24 et 3).
+3. ✓ IA du hub pour les factures, Mes données. Pas fait : l'outil Claude commun « site » (RecipeLog garde `etat_du_site`).
+4. ✓ Installation en une commande dans le shell de Proxmox (`deploy/hub/proxmox.sh`), copie des données de noe comprise.
+5. Vérification complète, relecture du script par le projet Hub, puis installation par Noë.
 
 ## Idées pour plus tard
 
-(rien pour l'instant)
+- Alertes du robot CookLog, par le hub et BotPanel : le détail vient du projet Hub, à coder quand Noë a confirmé.
+- Outil Claude commun « site » (état, journal, vérifier).
