@@ -98,7 +98,8 @@ if [ ! -f "${APP_DIR}/.env" ]; then
   fi
   runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='${DB}'" | grep -q 1 \
     || runuser -u postgres -- createdb -O "${APP_USER}" "${DB}"
-  runuser -u postgres -- psql -q -d "${DB}" -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+  # Les extensions (pg_trgm, unaccent) sont créées par l'import ou les migrations, au nom de « recipelog » :
+  # c'est lui qui doit les posséder pour pouvoir remettre une sauvegarde (hub/verifier-base.sh).
   SECRET="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 48)"
   umask 077
   cat > "${APP_DIR}/.env" <<EOF
@@ -141,7 +142,7 @@ if [ -n "${ARCHIVE}" ]; then
   [ -z "${attendu}" ] || [ "${attendu}" = "${trouve}" ] || fail "Fichiers : ${trouve} dans l'archive, ${attendu} attendus. Archive incomplète : rien n'a été importé."
   chmod 644 "${T}/base.dump"; chmod 755 "${T}"
   runuser -u postgres -- pg_restore --list "${T}/base.dump" >/dev/null || fail "base.dump illisible."
-  runuser -u postgres -- pg_restore --no-owner --no-privileges --role="${APP_USER}" --single-transaction --exit-on-error -d "${DB}" "${T}/base.dump" \
+  runuser -u postgres -- pg_restore --no-owner --no-privileges --no-comments --role="${APP_USER}" --single-transaction --exit-on-error -d "${DB}" "${T}/base.dump" \
     || fail "La base n'a pas pu être importée (rien n'a été gardé)."
   runuser -u postgres -- psql -q -d "${DB}" -c "GRANT ALL ON ALL TABLES IN SCHEMA public TO ${APP_USER}; GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO ${APP_USER};"
   # Réglages de la plateforme, sans objet ici (formule, ancienne clé de Claude, connexions OAuth, comptes Cloudflare).

@@ -24,7 +24,7 @@ fi
 [ -f data/base/base.dump ] || { echo "Sauvegarde remise sans base.dump : base laissée telle quelle." >&2; rm -f data/base/a-remettre; exit 0; }
 url="${DATABASE_URL%%\?*}"
 echo "Sauvegarde ${a} remise par l'agent : la base revient à cette sauvegarde..."
-pg_restore --clean --if-exists --no-owner --no-privileges --single-transaction --exit-on-error -d "${url}" data/base/base.dump
+pg_restore --clean --if-exists --no-owner --no-privileges --no-comments --single-transaction --exit-on-error -d "${url}" data/base/base.dump
 recettes="$(psql -tAq "${url}" -c 'SELECT count(*) FROM recipes' 2>/dev/null || echo "?")"
 rm -f data/base/a-remettre .hub-installer/en-cours
 echo "Base remise (${recettes} recettes)."
