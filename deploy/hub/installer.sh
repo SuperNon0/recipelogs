@@ -239,6 +239,11 @@ echanger() { # la base provisoire, vérifiée, prend la place de la vraie ; l'an
   sql postgres "BEGIN; ALTER DATABASE ${DB} RENAME TO ${ancienne}; ALTER DATABASE ${PROVISOIRE} RENAME TO ${DB}; COMMIT;" \
     || { [ "${RAFRAICHIR}" = 0 ] || systemctl start recipelog; fail "Les bases n'ont pas pu être échangées : l'ancienne est toujours en place."; }
   ANCIENNE="${ancienne}"
+  # Une reprise n'est notée qu'une fois le site vérifié : si l'ancienne base revient, l'ancienne date reste vraie.
+  [ "${RAFRAICHIR}" = 1 ] || noter_copie
+}
+
+noter_copie() {
   printf 'date=%s\nnombres=%s\nfichiers=%s\n' "${DATE_COPIE}" "${NOMBRES}" "${FICHIERS}" > "${COPIE}.tmp" && mv "${COPIE}.tmp" "${COPIE}"
 }
 
@@ -347,6 +352,7 @@ principal() {
       systemctl start recipelog || true
       fail "Le site ne marche pas avec la nouvelle copie : l'ancienne base a été remise."
     fi
+    noter_copie || fail "Le site marche avec la nouvelle copie, mais sa date n'a pas pu être notée."
     echo "L'ancienne base est gardée sous le nom ${ANCIENNE}."
     return
   fi
