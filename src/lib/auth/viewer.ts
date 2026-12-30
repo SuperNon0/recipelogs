@@ -7,6 +7,7 @@ import { authMode, getAuthSettings } from "./config";
 import { SESSION_COOKIE, sessionSecret, verifySession } from "./session";
 import { audit } from "./audit";
 import { isResponsableEmail } from "./responsable";
+import { personneHub } from "./hub";
 import { currentService } from "./service";
 import { tokenFromRequest, verifyCloudflareJwt } from "./cloudflare";
 import { PERMISSIONS_ECRITURE, rolePermissions, type Access, type Permission } from "./permissions";
@@ -109,6 +110,8 @@ export const getViewer = cache(async (): Promise<Viewer> => {
 async function quiVient(): Promise<Viewer> {
   // Outils MCP appelés avec la clé secrète (voir lib/auth/service.ts).
   if (currentService()) return { kind: "open" };
+  // Hub : la personne vérifiée par la façade.
+  if (authMode() === "hub") return personneHub(await headers()) ? { kind: "open" } : { kind: "anonymous", error: "Passe par la Passerelle." };
   const settings = await getAuthSettings();
   if (!settings.enabled) return { kind: "open" };
 

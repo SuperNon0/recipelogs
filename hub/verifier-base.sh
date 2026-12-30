@@ -24,7 +24,13 @@ fi
 [ -f data/base/base.dump ] || { echo "Sauvegarde remise sans base.dump : base laissée telle quelle." >&2; rm -f data/base/a-remettre; exit 0; }
 url="${DATABASE_URL%%\?*}"
 echo "Sauvegarde ${a} remise par l'agent : la base revient à cette sauvegarde..."
-pg_restore --clean --if-exists --no-owner --no-privileges --no-comments --single-transaction --exit-on-error -d "${url}" data/base/base.dump
-recettes="$(psql -tAq "${url}" -c 'SELECT count(*) FROM recipes' 2>/dev/null || echo "?")"
+# Tout le schéma est refait : « pg_restore --clean » n'enlève pas une table ajoutée par la version ratée, et bute dessus.
+# Le SQL est écrit en entier dans un fichier avant d'être joué : par un tuyau, une copie coupée serait validée à moitié.
+sql="$(mktemp data/base/remise.XXXXXX.sql)"        # 0600
+trap 'rm -f "${sql}"' EXIT
+echo 'SET client_min_messages = warning; DROP SCHEMA public CASCADE; CREATE SCHEMA public;' > "${sql}"
+pg_restore --no-owner --no-privileges --no-comments -f - data/base/base.dump >> "${sql}"
+psql -q -X -1 -v ON_ERROR_STOP=1 -o /dev/null -f "${sql}" "${url}"
+recettes="$(psql -XtAq "${url}" -c 'SELECT count(*) FROM recipes')"
 rm -f data/base/a-remettre .hub-installer/en-cours
 echo "Base remise (${recettes} recettes)."
