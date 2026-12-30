@@ -6,8 +6,8 @@ import { visibleRecipeWhere } from "@/lib/auth/visibility";
 import { exportRecipes, type ExportFile } from "@/lib/recipeExport";
 
 /**
- * Réglages → Exporter des recettes : le fichier des recettes cochées, à importer dans
- * un autre RecipeLog (Réglages → Import JSON). Un rôle limité à certaines catégories
+ * Paramètres → Exporter des recettes : le fichier des recettes cochées, à importer dans
+ * un autre RecipeLog (Paramètres → Import JSON). Un rôle limité à certaines catégories
  * n'exporte que les recettes qu'il voit, et les prix de vente ne partent que si le rôle
  * peut voir les prix.
  *

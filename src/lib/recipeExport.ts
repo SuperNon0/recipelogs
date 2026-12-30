@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 
 /**
- * Export des recettes au format de l'import JSON (Réglages → Import JSON), pour les
+ * Export des recettes au format de l'import JSON (Paramètres → Import JSON), pour les
  * copier dans un autre RecipeLog. Les sous-recettes sont décrites par le nom de la
  * recette utilisée (sub_recipes) : l'import les relie si cette recette est dans le
  * fichier ou existe déjà là-bas.

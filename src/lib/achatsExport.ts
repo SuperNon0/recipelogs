@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 
 /**
- * Réglages → Exporter mes données : les achats en tableau CSV, à ouvrir avec Excel ou Numbers.
+ * Paramètres → Exporter mes données : les achats en tableau CSV, à ouvrir avec Excel ou Numbers.
  * Séparés par des points-virgules, virgule pour les décimales : c'est ce qu'attend un Excel français.
  */
 export const TABLEAUX = {

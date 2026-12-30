@@ -190,47 +190,91 @@ const kit = creerKit(app, {
   publics: CHEMINS_RECIPELOG,
 });
 
-// La barre est dessinée par le hub : RecipeLog donne seulement ses pages, dans l'ordre (charte 24).
+// La barre est dessinée par le hub : RecipeLog donne seulement ses pages, dans l'ordre (charte 24). « page » : le menu
+// allumé, posé par src/components/hub/Commun.tsx. Les dossiers de recettes s'ajoutent en dessous, depuis la page.
 kit.menu({ nom: "Accueil", adresse: "/", icone: "home", onglet: true });
-kit.menu({ nom: "Recettes", adresse: "/recipes", icone: "lib", onglet: true });
+kit.menu({ nom: "Recettes", adresse: "/recipes", icone: "bookmark", onglet: true });
 kit.menu({ nom: "Cahiers", adresse: "/cookbooks", icone: "layers", onglet: true });
 kit.menu({ nom: "Courses", adresse: "/shopping", icone: "listplus", onglet: true });
-kit.menu({ nom: "Production", adresse: "/production", icone: "list" });
+kit.menu({ nom: "Production", adresse: "/production", icone: "checks" });
 kit.menu({ nom: "Favoris", adresse: "/favorites", icone: "star" });
 kit.menu({ nom: "Historique", adresse: "/history", icone: "clock" });
+kit.menu({ nom: "Ingrédients", adresse: "/settings/ingredients", icone: "grid", page: "ingredients" });
 kit.menu({ nom: "Fournisseurs", adresse: "/fournisseurs", icone: "chart", groupe: "Achats" });
-kit.menu({ nom: "Commandes", adresse: "/fournisseurs/commandes", icone: "mail", groupe: "Achats" });
+kit.menu({ nom: "Commandes", adresse: "/fournisseurs/commandes", icone: "mail", groupe: "Achats", page: "commandes" });
 kit.menu({ nom: "Factures", adresse: "/factures", icone: "ticket", groupe: "Achats" });
-kit.menu({ nom: "Ingrédients", adresse: "/settings/ingredients", icone: "grid", groupe: "Ranger" });
-kit.menu({ nom: "Thèmes PDF", adresse: "/settings/themes", icone: "palette", groupe: "Ranger" });
-kit.menu({ nom: "Réglages de RecipeLog", adresse: "/settings", icone: "gear", groupe: "Ranger" });
 
-// Paramètres communs (charte 3) : dessinés par l'interface commune du hub.
+// ------------------------------------------------------------------ Paramètres (charte 3)
+// Une seule page, dessinée par le hub. Les écrans riches de RecipeLog (dossiers, thèmes PDF, robot…) restent ses pages,
+// ouvertes depuis ces sections. Apparence, version, mise à jour, données et journal viennent du kit.
+type Ligne = { nom: string; sous: string; adresse: string; icone: string };
+const SECTIONS: { id: string; titre: string; icone: string; sous: string; intro: string; lignes: Ligne[] }[] = [
+  {
+    id: "recettes", titre: "Recettes", icone: "bookmark", sous: "Dossiers, ingrédients, PDF",
+    intro: "Ce qui sert à ranger tes recettes, à calculer leur coût et à les imprimer.",
+    lignes: [
+      { nom: "Dossiers", sous: "Une recette dans un dossier au plus", adresse: "/settings/folders", icone: "layers" },
+      { nom: "Catégories", sous: "Des étiquettes libres", adresse: "/settings/categories", icone: "list" },
+      { nom: "Ingrédients", sous: "Allergènes, poids, doublons", adresse: "/settings/ingredients", icone: "grid" },
+      { nom: "Prix des ingrédients", sous: "Pour le coût de revient", adresse: "/settings/ingredients/prix", icone: "chart" },
+      { nom: "Thèmes PDF", sous: "Couleurs, polices et mise en page", adresse: "/settings/themes", icone: "palette" },
+    ],
+  },
+  {
+    id: "achats", titre: "Achats et ventes", icone: "ticket", sous: "Fournisseurs, factures, marges",
+    intro: "Tes fournisseurs, la lecture des factures et la marge des produits que tu vends.",
+    lignes: [
+      { nom: "Mes fournisseurs", sous: "Créer, renommer, corriger leurs produits", adresse: "/fournisseurs/liste", icone: "users" },
+      { nom: "Lecture des factures", sous: "Par l'IA du hub ou par Claude", adresse: "/settings/ia", icone: "sparkle" },
+      { nom: "Produits vendus", sous: "La marge de chaque produit", adresse: "/produits-vendus", icone: "chart" },
+    ],
+  },
+  {
+    id: "cooklog", titre: "Robot CookLog", icone: "wrench", sous: "Relier le Monsieur Cuisine",
+    intro: "Relier le robot en scannant son QR code, choisir ce qu'il a le droit de faire, tes raccourcis.",
+    lignes: [{ nom: "Robot et raccourcis", sous: "Droits, télécommande, raccourcis", adresse: "/settings/cooklog", icone: "gear" }],
+  },
+  {
+    id: "claude-recettes", titre: "Claude", icone: "chat", sous: "Brancher Claude sur RecipeLog",
+    intro: "Claude peut lire et gérer tes recettes, tes fournisseurs et tes factures, avec ton accord.",
+    lignes: [
+      { nom: "Accès de Claude", sous: "L'adresse à lui donner, ses outils", adresse: "/settings/mcp", icone: "chat" },
+      { nom: "Recettes depuis une vidéo", sous: "TikTok, Instagram ou un lien", adresse: "/settings/import-video", icone: "film" },
+    ],
+  },
+  {
+    id: "fichiers", titre: "Importer et exporter des recettes", icone: "upload", sous: "JSON, Recipe Keeper, tableaux",
+    intro: "Pour échanger des recettes. La copie complète du site est dans « Mes données ».",
+    lignes: [
+      { nom: "Exporter", sous: "Des recettes dans un fichier, tes achats en tableau", adresse: "/settings/export", icone: "download" },
+      { nom: "Import JSON", sous: "Un fichier JSON, ou un livre converti par une IA", adresse: "/settings/import-json", icone: "upload" },
+      { nom: "Import Recipe Keeper", sous: "Sauvegarde ZIP, HTML ou CSV", adresse: "/settings/import-recipekeeper", icone: "upload" },
+    ],
+  },
+];
+for (const { lignes: _lignes, ...s } of SECTIONS) kit.section({ ...s, libre: true });
+
 app.get("/parametres", (_req, res) => {
   res.type("html").set("Cache-Control", "no-store").send(`<!doctype html>
-<html lang="fr">
+<html lang="fr" data-accent-defaut="lavande">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Paramètres · RecipeLog</title>
   <link rel="stylesheet" href="/commun/v1/commun.css">
   <script src="/commun/v1/commun.js"></script>
+  <script>
+    const LIGNES = ${JSON.stringify(Object.fromEntries(SECTIONS.map((s) => [s.id, s.lignes])))};
+    for (const [id, lignes] of Object.entries(LIGNES)) window.Commun && Commun.section(id, (el) => {
+      el.innerHTML = '<div class="liste-r">' + lignes.map((l) => '<a class="li" href="' + l.adresse + '"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/commun/v1/icones.svg#i-' + l.icone + '"/></svg></span><span class="tx">' + l.nom + '<small>' + l.sous + '</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/commun/v1/icones.svg#i-chev"/></svg></a>').join("") + "</div>";
+    });
+  </script>
 </head>
 <body data-page="parametres">
-<div class="app">
-  <div class="main">
-    <main class="pages">
-      <section class="page on">
-        <div class="page-h"><h1 class="page-t">Paramètres</h1></div>
-        <section class="carte">
-          <h2 class="sec-t">RecipeLog <button type="button" class="q" data-t="Réglages de RecipeLog" data-d="Dossiers, catégories, ingrédients, thèmes PDF, Claude, CookLog et le reste : tout ce qui est propre à RecipeLog est dans ses réglages." aria-label="Aide">?</button></h2>
-          <p><a class="btn pri sm" href="/settings">Ouvrir les réglages de RecipeLog</a></p>
-        </section>
-        <div data-commun-parametres></div>
-      </section>
-    </main>
-  </div>
-</div>
+<div class="app"><div class="main"><main class="pages"><section class="page on">
+  <div class="page-h"><h1 class="page-t">Paramètres</h1></div>
+  <div data-commun-parametres></div>
+</section></main></div></div>
 </body>
 </html>`);
 });

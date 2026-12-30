@@ -301,7 +301,7 @@ function AllergensCard({ allergens }: { allergens: AllergenHit[] }) {
           title="Allergènes"
           calc={allergens.length ? allergens.map((a) => `${a.label.padEnd(15)}${a.sources.join(", ")}`).join("\n") : undefined}
         >
-          Calculés tout seuls à partir des allergènes cochés sur chaque ingrédient (Réglages →
+          Calculés tout seuls à partir des allergènes cochés sur chaque ingrédient (Paramètres →
           Ingrédients), sous-recettes comprises. Un ingrédient sans case cochée ne compte pas :
           vérifie que ses fiches sont à jour avant de vendre.
         </Help>

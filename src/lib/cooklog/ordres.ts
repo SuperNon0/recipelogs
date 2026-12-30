@@ -223,7 +223,7 @@ export function etatPropre(brut: unknown): EtatRobot | null {
 
 /** Le robot peut-il lancer à distance d'après son dernier état ? Sinon, pourquoi (en français). */
 export function blocageLancement(robot: Pick<CooklogRobot, "rights" | "status" | "statusAt">): string | null {
-  if (!robot.rights.includes("piloter")) return "Ce robot n'a pas le droit « piloter » (Réglages → CookLog).";
+  if (!robot.rights.includes("piloter")) return "Ce robot n'a pas le droit « piloter » (Paramètres → CookLog).";
   if (!robot.statusAt || Date.now() - robot.statusAt.getTime() > HORS_LIGNE_S * 1000) return "Le robot est hors ligne.";
   const e = (robot.status ?? {}) as EtatRobot;
   if (!e.distance?.actif) return "Active le contrôle à distance sur le robot (ou demande-le d'ici).";

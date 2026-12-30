@@ -30,7 +30,7 @@ export function RelierRobot({ code, liaison }: { code: string; liaison: Liaison 
         <p>
           Dans quelques secondes, le robot reçoit sa clé et affiche « Relié ». Il peut déjà <b>lire</b> le dossier
           CookLog et <b>envoyer son état</b>. Pour qu&apos;il puisse aussi enregistrer des recettes ou recevoir des
-          ordres, coche ces droits dans Réglages → CookLog.
+          ordres, coche ces droits dans Paramètres → CookLog.
         </p>
         <Link href="/settings/cooklog" className="fl-btn fl-btn-primary">Réglages CookLog</Link>
       </div>
@@ -68,7 +68,7 @@ export function RelierRobot({ code, liaison }: { code: string; liaison: Liaison 
           Le robot (appli CookLog) a demandé à se relier à ce RecipeLog et affiche le code <b>{code}</b>. Vérifie
           que c&apos;est bien le même code sur son écran. Relier lui donne une clé à lui : il pourra lire les recettes
           du dossier CookLog, et seulement elles. Rien d&apos;autre (prix, fournisseurs, autres recettes) ne lui est
-          jamais montré. Tu pourras couper sa clé à tout moment dans Réglages → CookLog.
+          jamais montré. Tu pourras couper sa clé à tout moment dans Paramètres → CookLog.
         </Help>
       </h2>
       <p className="ck-relier-code">

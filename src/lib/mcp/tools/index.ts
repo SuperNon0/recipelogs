@@ -12,7 +12,7 @@ import { SITE_TOOLS } from "./site";
 import { SUPPLIER_TOOLS } from "./suppliers";
 import { VIDEO_TOOLS } from "./video";
 
-/** Groupes d'outils proposés à Claude, dans l'ordre affiché dans Réglages → Accès MCP. */
+/** Groupes d'outils proposés à Claude, dans l'ordre affiché dans Paramètres → Accès MCP. */
 export const MCP_TOOL_GROUPS: { title: string; tools: McpTool[] }[] = [
   { title: "Ingrédients", tools: INGREDIENT_TOOLS },
   { title: "Fournisseurs, factures et prix", tools: SUPPLIER_TOOLS },

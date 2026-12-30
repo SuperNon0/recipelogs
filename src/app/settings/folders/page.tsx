@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { listAllFolders } from "@/lib/recipes";
 import { FolderManager } from "@/components/FolderManager";
@@ -12,9 +11,9 @@ export default async function FoldersSettingsPage() {
 
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <FolderManager folders={folders} />
     </div>
   );

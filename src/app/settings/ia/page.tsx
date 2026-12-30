@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { requirePage } from "@/lib/auth/guard";
 import { getReglagesIA, versPublic, FOURNISSEURS_IA } from "@/lib/ia/reglages";
@@ -19,9 +18,9 @@ export default async function AiSettingsPage() {
   }
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <div className="page-head">
         <h1>Lecture des factures</h1>
         <p className="sub">Une photo ou un PDF de facture ou de mercuriale devient des lignes de prix, lues par l&apos;IA ou par Claude</p>

@@ -92,7 +92,7 @@
   align-items: start;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1000px) {
   .sh-grid {
     grid-template-columns: minmax(0, 1fr) 320px;
     gap: 28px;

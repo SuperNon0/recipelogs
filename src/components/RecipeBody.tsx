@@ -718,7 +718,7 @@ function CostCard({
       <div className="fl-card cost-card cost-empty">
         <span className="kpi-l">Coût matière</span>
         <span>
-          Renseigne le prix d&apos;achat des ingrédients (Réglages → Prix des ingrédients){module("factures") ? " ou enregistre tes factures" : ""} pour voir le coût de revient et un prix de vente conseillé.
+          Renseigne le prix d&apos;achat des ingrédients (Paramètres → Prix des ingrédients){module("factures") ? " ou enregistre tes factures" : ""} pour voir le coût de revient et un prix de vente conseillé.
         </span>
         {sale}
         <CostDetail lines={lines} />
@@ -749,7 +749,7 @@ function CostCard({
             example="250 g de beurre à 7,90 €/kg = 1,98 €. Avec un coefficient ×4, le prix de vente conseillé est 4 fois le coût matière."
           >
             Le prix des ingrédients de la recette, sous-recettes comprises, avec le multiplicateur
-            appliqué. Il vient des prix d&apos;achat des ingrédients (Réglages → Prix des ingrédients). Hors main-d&apos;œuvre, énergie et emballage.
+            appliqué. Il vient des prix d&apos;achat des ingrédients (Paramètres → Prix des ingrédients). Hors main-d&apos;œuvre, énergie et emballage.
           </Help>
         </div>
         <div className="cost-v num">{formatEuro(cost.total)}</div>
@@ -786,7 +786,7 @@ function CostCard({
           <Help title="Ingrédients sans prix" calc={cost.missing.join("\n")}>
             Ces ingrédients n&apos;ont pas de prix d&apos;achat (ou sont à la pièce sans poids connu) : le coût
             affiché est donc un peu sous-estimé. Touche l&apos;ingrédient dans la liste au-dessus pour{" "}
-            {module("fournisseurs") ? "lui choisir un produit de tes fournisseurs, ou règle son prix dans Réglages → Prix des ingrédients." : "taper son prix."}
+            {module("fournisseurs") ? "lui choisir un produit de tes fournisseurs, ou règle son prix dans Paramètres → Prix des ingrédients." : "taper son prix."}
           </Help>
         </div>
       )}
@@ -938,7 +938,7 @@ function SalePriceBlock({
           }}
         />
         Produit vendu
-        <Help title="Produit vendu" example="Tes croissants vendus 1,30 € : coche la case, ils apparaissent dans Réglages → Produits vendus avec leur marge.">
+        <Help title="Produit vendu" example="Tes croissants vendus 1,30 € : coche la case, ils apparaissent dans Paramètres → Produits vendus avec leur marge.">
           Coche cette case si tu vends ce produit fini. Il apparaît alors dans la page « Produits vendus » (Réglages), avec tous tes
           autres produits vendus : coût de revient, prix de vente et marge de chacun, en euros et en %.
         </Help>
@@ -1124,9 +1124,9 @@ function MultiplierCard({
         </span>
       </div>
       <div className="mrow">
-        <div className="fl-seg">
+        <div className="seg fl-seg">
           {(["coefficient", "mass_target", "pivot_ingredient", ...(yieldInfo ? (["pieces"] as const) : []), "mold"] as const).map((m) => (
-            <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} disabled={m === "pivot_ingredient" && ingredients.length === 0}>
+            <button key={m} type="button" aria-pressed={mode === m} className={mode === m ? "on" : undefined} onClick={() => setMode(m)} disabled={m === "pivot_ingredient" && ingredients.length === 0}>
               {m === "coefficient" ? "Coef." : m === "mass_target" ? "Masse" : m === "pieces" ? "Pièces" : m === "mold" ? "Moule" : "Pivot"}
             </button>
           ))}
@@ -1202,7 +1202,7 @@ function MultiplierCard({
       <div className="mrow" style={{ marginTop: 10, justifyContent: "space-between" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--soft)" }}>
-            <button type="button" role="switch" aria-checked={!decimals} className="fl-switch" onClick={() => setDecimals(!decimals)} aria-label="Arrondir au gramme supérieur" />
+            <input type="checkbox" role="switch" checked={!decimals} className="sw" onChange={() => setDecimals(!decimals)} aria-label="Arrondir au gramme supérieur" />
             Entiers
           </label>
           <Help
@@ -1289,9 +1289,9 @@ function EditSubRecipeModal({
         </label>
         <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
           <span className="fl-label">Quantité</span>
-          <div className="fl-seg" style={{ alignSelf: "flex-start" }}>
+          <div className="seg fl-seg" style={{ alignSelf: "flex-start" }}>
             {(["mass_target", "coefficient", "pivot_ingredient"] as const).map((m) => (
-              <button key={m} type="button" aria-pressed={calcMode === m} onClick={() => setCalcMode(m)} disabled={m === "pivot_ingredient" && usable.length === 0}>
+              <button key={m} type="button" aria-pressed={calcMode === m} className={calcMode === m ? "on" : undefined} onClick={() => setCalcMode(m)} disabled={m === "pivot_ingredient" && usable.length === 0}>
                 {m === "mass_target" ? "Masse cible" : m === "coefficient" ? "Coefficient" : "Pivot"}
               </button>
             ))}
@@ -1315,7 +1315,7 @@ function EditSubRecipeModal({
         </div>
         {calcMode === "mass_target" && (
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <button type="button" role="switch" aria-checked={isExact} className="fl-switch" onClick={() => setIsExact(!isExact)} aria-label="Masse exacte" />
+            <input type="checkbox" role="switch" checked={isExact} className="sw" onChange={() => setIsExact(!isExact)} aria-label="Masse exacte" />
             <span style={{ fontSize: 13.5, color: "var(--soft)", display: "flex", alignItems: "center" }}>
               Masse exacte
               <Help title="Masse exacte" example="Cible 250 g : sans masse exacte, les arrondis donnent 252 g ; avec, 250 g pile.">

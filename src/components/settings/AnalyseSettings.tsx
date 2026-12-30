@@ -6,7 +6,7 @@ import { sauverModeAnalyse } from "@/app/actions/ia";
 import type { ModeAnalyse, ModesAnalyse } from "@/lib/ia/analyse";
 
 /**
- * Réglages → Lecture des factures : comment on fait lire ce qu'on dépose
+ * Paramètres → Lecture des factures : comment on fait lire ce qu'on dépose
  * (factures, mercuriales). Le choix n'apparaît que si l'offre comprend les
  * deux (réglé par RecipeLog dans le panel) ; sinon on dit lequel s'applique.
  */

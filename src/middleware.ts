@@ -61,8 +61,7 @@ export function middleware(req: NextRequest) {
   headers.set(PATH_HEADER, path);
   headers.set(SEARCH_HEADER, req.nextUrl.search);
   const res = NextResponse.next({ request: { headers } });
-  // Démarrage rapide (public/sw.js) : la copie de l'accueil gardée sur le
-  // téléphone sait de quelle version du site elle vient.
+  // De quelle version du site vient cette page.
   if (BUILD_ID) res.headers.set("x-recipelog-build", BUILD_ID);
   return res;
 }

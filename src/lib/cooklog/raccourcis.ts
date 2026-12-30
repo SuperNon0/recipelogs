@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { RACCOURCIS, machineParDefaut, normaliser, problemes, type Machine } from "./programmes";
 
-/** Raccourcis de la cuisson manuelle : les 4 de base, puis ceux ajoutés dans Réglages → CookLog. */
+/** Raccourcis de la cuisson manuelle : les 4 de base, puis ceux ajoutés dans Paramètres → CookLog. */
 const CLE = "cooklog.raccourcis";
 export const RACCOURCIS_MAX = 12;
 

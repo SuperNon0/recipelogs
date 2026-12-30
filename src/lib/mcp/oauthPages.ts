@@ -13,8 +13,8 @@ function escapeHtml(s: string): string {
 }
 
 const STYLE = `
-:root{--bg:#16130f;--card:#211c16;--line:#3a3128;--ink:#f3ede4;--soft:#b8ad9f;--accent:#d9922e;--accent-ink:#1b130a}
-@media (prefers-color-scheme: light){:root{--bg:#f6f1ea;--card:#fff;--line:#e4dccf;--ink:#221c15;--soft:#6b6055}}
+:root{--bg:#0b0e16;--card:#131927;--line:#263049;--ink:#eef0f7;--soft:#a3abbd;--accent:#a99bff;--accent-ink:#120d2e}
+@media (prefers-color-scheme: light){:root{--bg:#f5f3ee;--card:#fff;--line:#e0dbd0;--ink:#16181f;--soft:#5c606c;--accent:#5a48d0;--accent-ink:#fff}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;
 font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink)}
@@ -67,7 +67,7 @@ export function consentPage(p: { clientName: string; redirectHost: string; redir
 <p><b>${name}</b> (${escapeHtml(p.redirectHost)}) demande à utiliser ton RecipeLog avec le compte <b><!--email_off-->${escapeHtml(p.email)}<!--/email_off--></b>.</p>
 <ul>
 <li>Il pourra lire et modifier tes recettes, ingrédients, prix, fournisseurs, factures et cahiers, comme avec la clé de l'accès MCP.</li>
-<li>Tu peux le déconnecter à tout moment dans Réglages → Accès MCP.</li>
+<li>Tu peux le déconnecter à tout moment dans Paramètres → Accès MCP.</li>
 </ul>
 <form method="post" action="${escapeHtml(p.action)}">
 <input type="hidden" name="billet" value="${escapeHtml(p.ticket)}">

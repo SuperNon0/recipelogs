@@ -312,7 +312,7 @@ function Choisir({
           <Help title="D'où vient l'IA ?">
             {etat.mode === "plateforme"
               ? "L'IA fournie avec ton offre RecipeLog, avec un nombre de lectures par mois."
-              : "Ta propre clé Claude, ChatGPT ou Gemini (tu paies directement ton fournisseur d'IA). Un administrateur la règle dans Réglages → Lecture des factures."}
+              : "Ta propre clé Claude, ChatGPT ou Gemini (tu paies directement ton fournisseur d'IA). Un administrateur la règle dans Paramètres → Lecture des factures."}
           </Help>
         </p>
       )}

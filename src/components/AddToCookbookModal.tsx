@@ -187,9 +187,9 @@ function CookbookForm({
       {linkMode === "snapshot" && (
         <div className="fl-card" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 12, background: "var(--bg)" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-            <div className="fl-seg">
+            <div className="seg fl-seg">
               {(["coefficient", "mass", "pivot"] as const).map((m) => (
-                <button key={m} type="button" aria-pressed={calcMode === m} onClick={() => setCalcMode(m)} disabled={m === "pivot" && ingredients.length === 0}>
+                <button key={m} type="button" aria-pressed={calcMode === m} className={calcMode === m ? "on" : undefined} onClick={() => setCalcMode(m)} disabled={m === "pivot" && ingredients.length === 0}>
                   {m === "coefficient" ? "Coefficient" : m === "mass" ? "Masse cible" : "Pivot"}
                 </button>
               ))}

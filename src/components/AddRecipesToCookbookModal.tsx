@@ -201,14 +201,14 @@ export function AddRecipesToCookbookModal({
             <b>Masse cible</b> : chaque recette est figée puis multipliée pour peser la masse indiquée.
           </Help>
         </span>
-        <div className="fl-seg" style={{ alignSelf: "flex-start" }}>
-          <button type="button" aria-pressed={linkMode === "linked"} onClick={() => setLinkMode("linked")}>
+        <div className="seg fl-seg" style={{ alignSelf: "flex-start" }}>
+          <button type="button" aria-pressed={linkMode === "linked"} className={linkMode === "linked" ? "on" : undefined} onClick={() => setLinkMode("linked")}>
             Liée
           </button>
-          <button type="button" aria-pressed={linkMode === "snapshot"} onClick={() => setLinkMode("snapshot")}>
+          <button type="button" aria-pressed={linkMode === "snapshot"} className={linkMode === "snapshot" ? "on" : undefined} onClick={() => setLinkMode("snapshot")}>
             Figée
           </button>
-          <button type="button" aria-pressed={linkMode === "mass_target"} onClick={() => setLinkMode("mass_target")}>
+          <button type="button" aria-pressed={linkMode === "mass_target"} className={linkMode === "mass_target" ? "on" : undefined} onClick={() => setLinkMode("mass_target")}>
             Masse cible
           </button>
         </div>

@@ -10,7 +10,7 @@ import {  } from "@/lib/droits";
  *   connecteur RecipeLog (MCP).
  * Sur la plateforme, les modules « Lecture par IA » et « Claude » disent ce que
  * le client a le droit d'utiliser. Avec les deux, le client choisit son mode préféré
- * dans Réglages → Lecture des factures (table settings, clé « analyse ») :
+ * dans Paramètres → Lecture des factures (table settings, clé « analyse ») :
  * c'est le bouton mis en avant à chaque dépôt. Hors plateforme : les deux.
  */
 export type ModeAnalyse = "ia" | "mcp";

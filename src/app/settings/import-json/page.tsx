@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Braces, ChevronLeft, FileJson } from "lucide-react";
 import { JsonRecipeImport } from "@/components/JsonRecipeImport";
 import { ConversionPromptSection } from "@/components/ConversionPromptSection";
@@ -27,9 +26,9 @@ export default async function ImportJsonPage() {
   await requirePage("import.run");
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <div className="page-head">
         <h1>Import JSON</h1>
         <p className="sub">

@@ -145,7 +145,7 @@ export function useRecipeMenu(r: RecipeMenuTarget, opts: { onPage?: boolean; var
           </div>
         </>
       ),
-      // Le menu ne propose que ce que le rôle du visiteur permet (comptes, Réglages → Comptes).
+      // Le menu ne propose que ce que le rôle du visiteur permet (comptes, Paramètres → Comptes).
       quick: [
         ...(can("recipes.edit") ? [{ label: "Modifier", icon: Pencil, href: `/recipes/${r.id}/edit` }] : []),
         ...(can("cookbooks.edit") ? [{ label: "Cahier", icon: Library, onSelect: () => setDialog("cookbook") }] : []),

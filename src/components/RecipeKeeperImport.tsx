@@ -67,11 +67,11 @@ export function RecipeKeeperImport() {
               format CSV ne contient que le texte (nom, ingrédients, étapes, notes).
             </Help>
           </span>
-          <div className="fl-seg" style={{ alignSelf: "flex-start" }}>
-            <button type="button" aria-pressed={mode === "html-zip"} onClick={() => switchMode("html-zip")}>
+          <div className="seg fl-seg" style={{ alignSelf: "flex-start" }}>
+            <button type="button" aria-pressed={mode === "html-zip"} className={mode === "html-zip" ? "on" : undefined} onClick={() => switchMode("html-zip")}>
               ZIP / HTML
             </button>
-            <button type="button" aria-pressed={mode === "csv"} onClick={() => switchMode("csv")}>
+            <button type="button" aria-pressed={mode === "csv"} className={mode === "csv" ? "on" : undefined} onClick={() => switchMode("csv")}>
               CSV
             </button>
           </div>

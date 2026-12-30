@@ -88,7 +88,7 @@ export function IngredientPriceList({ ingredients, recherche = "" }: { ingredien
         </select>
       </div>
 
-      <div className="chips set-catchips">
+      <div className="rl-chips set-catchips">
         <button type="button" className="fl-chip" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
           Tous <b>{ingredients.length}</b>
         </button>

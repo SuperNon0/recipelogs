@@ -15,7 +15,7 @@ export default function GlobalError({ error }: { error: Error }) {
 
   return (
     <html lang="fr">
-      <body style={{ margin: 0, fontFamily: "system-ui, sans-serif", background: "#141210", color: "#f3efe8" }}>
+      <body style={{ margin: 0, fontFamily: "system-ui, sans-serif", background: "#0b0e16", color: "#eef0f7" }}>
         <div style={{ maxWidth: 420, margin: "80px auto", padding: "0 20px", textAlign: "center" }}>
           <h1 style={{ fontSize: 22 }}>RecipeLog ne répond plus</h1>
           <p style={{ opacity: 0.8, lineHeight: 1.5 }}>
@@ -24,7 +24,7 @@ export default function GlobalError({ error }: { error: Error }) {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            style={{ marginTop: 12, padding: "12px 22px", fontSize: 16, borderRadius: 12, border: 0, background: "#e0a64b", color: "#141210", fontWeight: 600 }}
+            style={{ marginTop: 12, padding: "12px 22px", fontSize: 16, borderRadius: 12, border: 0, background: "#a99bff", color: "#120d2e", fontWeight: 600 }}
           >
             Recharger la page
           </button>

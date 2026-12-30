@@ -3,7 +3,7 @@ import { mcpResponse } from "@/lib/mcp/http";
 /**
  * Point d'accès MCP avec la clé dans l'en-tête :
  * POST https://<site>/api/mcp + « Authorization: Bearer <clé> ».
- * La clé se crée et se change dans Réglages → Accès MCP.
+ * La clé se crée et se change dans Paramètres → Accès MCP.
  */
 export const dynamic = "force-dynamic";
 

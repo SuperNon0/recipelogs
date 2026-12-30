@@ -47,7 +47,7 @@ function deniedMessage(access: Access, viewer?: Viewer): string {
 export const MESSAGE_MODULE = "Cette partie de RecipeLog n'est pas activée sur ton site.";
 
 export const MESSAGE_LECTURE =
-  "Ce RecipeLog est en lecture seule : tu peux tout lire et tout exporter, mais plus rien créer ni modifier. Réglages → Mon offre t'explique pourquoi.";
+  "Ce RecipeLog est en lecture seule : tu peux tout lire et tout exporter, mais plus rien créer ni modifier. Paramètres → Mon offre t'explique pourquoi.";
 
 /** Plateforme : le module coupé dans le panel qui ferme cette partie (null si elle est ouverte). */
 async function partieCoupee(access: Access, besoins: readonly Besoin[]): Promise<ModuleCle | null> {

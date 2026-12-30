@@ -67,7 +67,7 @@ export type EtatIA = {
 export async function etatLectureIA(): Promise<EtatIA> {
   await requireAccess("costs.edit", DOCUMENTS);
   const r = await getReglagesIA();
-  if (r.mode === "off") return { mode: "off", prete: false, message: "La lecture par IA est coupée : un administrateur peut l'activer dans Réglages → Lecture des factures.", quota: null };
+  if (r.mode === "off") return { mode: "off", prete: false, message: "La lecture par IA est coupée : un administrateur peut l'activer dans Paramètres → Lecture des factures.", quota: null };
   if (r.mode === "cle") return { mode: "cle", prete: !!r.cle, message: r.cle ? null : "Aucune clé d'API enregistrée.", quota: null };
   const permis = await permisPanel();
   if (permis === "aucun") return { mode: "plateforme", prete: false, message: "La lecture des documents n'est pas comprise dans ton offre.", quota: null };
@@ -113,7 +113,7 @@ export async function lancerLecture(fd: FormData): Promise<{ ok: true; id: strin
     const fournisseurId = (attente ? attente.supplierId : null) ?? (Number(fd.get("fournisseurId")) || null);
 
     const reglages = await getReglagesIA();
-    if (reglages.mode === "off") return { ok: false, error: "La lecture par IA est coupée (Réglages → Lecture des factures)." };
+    if (reglages.mode === "off") return { ok: false, error: "La lecture par IA est coupée (Paramètres → Lecture des factures)." };
     const [produits, fournisseur] = await Promise.all([
       prisma.supplierProduct.findMany({ where: { article: { not: null } }, select: { article: true }, distinct: ["article"], take: 400 }),
       fournisseurId ? prisma.supplier.findUnique({ where: { id: fournisseurId }, select: { name: true } }) : null,
@@ -333,7 +333,7 @@ export async function lireReglagesIA(): Promise<InfosReglagesIA> {
   return { reglages: r, quota };
 }
 
-/** Réglages → Lecture des factures : ce que le panel permet, et le mode préféré. */
+/** Paramètres → Lecture des factures : ce que le panel permet, et le mode préféré. */
 export async function lireModesAnalyse(): Promise<ModesAnalyse> {
   await requireAccess("costs.edit", DOCUMENTS);
   return modesAnalyse();

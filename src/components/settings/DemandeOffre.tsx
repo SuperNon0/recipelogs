@@ -56,7 +56,7 @@ export function DemandeOffre({ sujet, phrase, texte, principal, dejaEnvoyee }: {
               </span>
               <textarea className="fl-input" rows={3} maxLength={2000} value={mot} onChange={(e) => setMot(e.target.value)} />
             </label>
-            <p className="set-note">La réponse arrive par e-mail, et dans Réglages → Signaler un problème.</p>
+            <p className="set-note">La réponse arrive par e-mail, et dans Paramètres → Signaler un problème.</p>
             {erreur && <p className="acct-msg err">{erreur}</p>}
             <div className="acct-actions">
               <button type="submit" className="fl-btn fl-btn-primary" disabled={pending}>

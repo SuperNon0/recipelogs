@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { CategoryManager } from "@/components/CategoryManager";
@@ -16,9 +15,9 @@ export default async function CategoriesSettingsPage() {
 
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <CategoryManager
         categories={categories.map((c) => ({ id: c.id, name: c.name, color: c.color, count: c._count.recipes }))}
       />

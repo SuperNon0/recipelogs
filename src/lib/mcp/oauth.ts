@@ -21,7 +21,7 @@ import { hubMode } from "@/lib/auth/hub";
  *
  * Rien n'est rangé en base pour les clients et les jetons : tout est signé
  * (HMAC) avec une clé tirée de RECIPELOG_SESSION_SECRET, distincte de celle des
- * cookies. Pour tout couper : « Déconnecter Claude » (Réglages → Accès MCP)
+ * cookies. Pour tout couper : « Déconnecter Claude » (Paramètres → Accès MCP)
  * change la « génération », ce qui invalide tous les jetons déjà donnés.
  * À chaque appel, le compte doit encore être actif avec « Gérer l'accès Claude (MCP) ».
  *
@@ -465,7 +465,7 @@ export async function revokeAllOauth(): Promise<void> {
   await saveOauthState({ generation: s.generation + 1, connections: [] });
 }
 
-/** Note la connexion (nom de l'application, compte, date) pour l'afficher dans Réglages → Accès MCP. */
+/** Note la connexion (nom de l'application, compte, date) pour l'afficher dans Paramètres → Accès MCP. */
 export async function noteConnection(name: string, email: string): Promise<void> {
   const s = await getOauthState();
   const rest = s.connections.filter((c) => !(c.name === name && c.email === email));

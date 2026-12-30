@@ -37,7 +37,7 @@ const KIND: Record<ToolInfo["kind"], { icon: LucideIcon; label: string; color: s
 /** Couleur de chaque groupe d'outils (titre et pastille). */
 const GROUP_COLORS = ["var(--accent)", "var(--accent-2)", "var(--pending)", "var(--accent-3)", "#e48fc1", "#7cc4f0"];
 
-/** Réglages → Accès MCP : activer, copier l'adresse et la clé, changer la clé, couper. */
+/** Paramètres → Accès MCP : activer, copier l'adresse et la clé, changer la clé, couper. */
 export function McpAccess({
   token: storedToken,
   groups,

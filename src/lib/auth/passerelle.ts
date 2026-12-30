@@ -42,7 +42,7 @@ export function passerelleMessage(code: string, max?: number | null, fallback?: 
     case "authentik_indisponible":
       return "Le service de connexion ne répond pas pour l'instant. Réessaie dans quelques minutes.";
     case "lecture_seule":
-      return "Ton RecipeLog est en lecture seule : tu ne peux inviter personne pour l'instant. Réglages → Mon offre t'explique pourquoi.";
+      return "Ton RecipeLog est en lecture seule : tu ne peux inviter personne pour l'instant. Paramètres → Mon offre t'explique pourquoi.";
     case "introuvable":
       return "Cette personne ne fait pas partie de l'équipe.";
     case "injoignable":

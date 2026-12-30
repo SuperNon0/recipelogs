@@ -125,12 +125,12 @@ export function AddRecipesToFolderModal({
       }
     >
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <button
-          type="button"
+        <input
+          type="checkbox"
           role="switch"
-          aria-checked={onlyNoFolder}
-          className="fl-switch"
-          onClick={() => setOnlyNoFolder(!onlyNoFolder)}
+          checked={onlyNoFolder}
+          className="sw"
+          onChange={() => setOnlyNoFolder(!onlyNoFolder)}
           aria-label="Seulement les recettes sans dossier"
         />
         <span style={{ fontSize: 13.5, color: "var(--soft)" }}>Seulement les recettes sans dossier</span>

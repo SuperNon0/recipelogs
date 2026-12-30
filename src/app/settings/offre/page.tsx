@@ -1,3 +1,5 @@
+import { hubMode } from "@/lib/auth/hub";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Check, ChevronLeft, Download, Lock } from "lucide-react";
 import { DemandeOffre } from "@/components/settings/DemandeOffre";
@@ -21,6 +23,7 @@ const nombre = (n: number) => n.toLocaleString("fr-FR");
  * site en lecture seule : au lieu de le renvoyer sans rien dire, on lui explique.
  */
 export default async function OffrePage({ searchParams }: { searchParams: Promise<{ module?: string }> }) {
+  if (hubMode()) redirect("/parametres");
   const viewer = await requirePage("read");
   const { module: ouverte } = await searchParams;
   const { off, limites, offre, options, essaiFin, lecture } = await droits();
@@ -40,9 +43,9 @@ export default async function OffrePage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <div className="page-head">
         <h1>
           Mon offre{" "}

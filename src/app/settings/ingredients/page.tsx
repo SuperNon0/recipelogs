@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { listAllIngredientBases } from "@/lib/recipes";
 import { IngredientBaseManager } from "@/components/IngredientBaseManager";
@@ -18,9 +17,9 @@ export default async function IngredientsSettingsPage() {
 
   return (
     <div className="set-page-wide">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <IngredientBaseManager ingredientBases={ingredientBases} />
 
       <div className="sect-title" style={{ marginTop: 32 }}>
