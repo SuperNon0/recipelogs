@@ -1,0 +1,13 @@
+[
+  {
+    "version": "3.4.0",
+    "date": "2026-12-30",
+    "titre": "RecipeLog arrive dans ton hub",
+    "points": [
+      "RecipeLog s'ouvre depuis ton hub, avec la connexion du hub : plus de connexion à part.",
+      "Tout ce que tu as dans RecipeLog V3.3 est là : recettes, production, courses, fournisseurs, commandes, factures et CookLog.",
+      "Le hub surveille RecipeLog, le met à jour, garde ses erreurs et le sauvegarde avant chaque mise à jour, base comprise.",
+      "Paramètres communs du hub (apparence, écran d'accueil, version et nouveautés), avec un lien vers les réglages de RecipeLog."
+    ]
+  }
+]

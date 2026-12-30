@@ -38,6 +38,7 @@
   "exclude": [
     "node_modules",
     ".next-prev",
-    ".next-failed"
+    ".next-failed",
+    "hub"
   ]
 }

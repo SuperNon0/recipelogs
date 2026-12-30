@@ -1,0 +1,31 @@
+# RecipeLog, version du hub : service du LXC (copié dans /etc/systemd/system/recipelog.service à l'installation).
+# La façade (hub/serveur.ts) écoute sur le port 3000 et lance Next.js sur 127.0.0.1:3001.
+[Unit]
+Description=RecipeLog (version du hub)
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=recipelog
+Group=recipelog
+WorkingDirectory=/opt/recipelog
+EnvironmentFile=/opt/recipelog/.env
+# Si l'agent vient de remettre une sauvegarde (« Restaurer »), la base revient avec elle.
+ExecStartPre=/usr/bin/bash /opt/recipelog/hub/verifier-base.sh
+ExecStart=/usr/bin/node /opt/recipelog/hub/serveur.ts
+Environment=PORT=3000
+Environment=NEXT_PORT=3001
+Environment=PUPPETEER_SKIP_DOWNLOAD=true
+Environment=PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=600
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=recipelog
+LimitNOFILE=65536
+MemoryMax=1500M
+
+[Install]
+WantedBy=multi-user.target

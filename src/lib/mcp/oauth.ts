@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { oidcConfig } from "@/lib/auth/oidc";
 import { readValue, sessionSecret, signValue } from "@/lib/auth/session";
 import { rolePermissions } from "@/lib/auth/permissions";
+import { hubMode } from "@/lib/auth/hub";
 
 /**
  * Connexion de Claude à l'accès MCP par OAuth (RecipeLog en ligne seulement).
@@ -46,9 +47,19 @@ export type OauthSetup = {
   key: string;
 };
 
-/** OAuth n'existe qu'en mode plateforme, avec la connexion Authentik bien réglée. */
+/**
+ * OAuth n'existe qu'en ligne : sur la plateforme (connexion Authentik bien réglée), ou dans la version du
+ * hub (adresse publique du site + RECIPELOG_SESSION_SECRET ; la page « Autoriser ? » est derrière la Passerelle).
+ */
 export function oauthSetup(env: NodeJS.ProcessEnv = process.env): OauthSetup | null {
-  if ((env.RECIPELOG_AUTH_MODE ?? "").trim().toLowerCase() !== "oidc") return null;
+  const mode = (env.RECIPELOG_AUTH_MODE ?? "").trim().toLowerCase();
+  if (mode === "hub") {
+    const base = (env.PASSERELLE_URL_SITE ?? "").trim().replace(/\/+$/, "");
+    const secret = sessionSecret(env);
+    if (!/^https:\/\/[^/]+$/.test(base) || !secret) return null;
+    return { base, key: deriveKey(secret) };
+  }
+  if (mode !== "oidc") return null;
   const config = oidcConfig(env);
   const secret = sessionSecret(env);
   if (!config || !secret) return null;
@@ -463,8 +474,23 @@ export async function noteConnection(name: string, email: string): Promise<void>
 
 /** Le compte peut-il brancher Claude ? Actif, avec « Gérer l'accès Claude (MCP) ». */
 export async function accountMayUseMcp(email: string): Promise<boolean> {
+  // Version du hub : pas de comptes ; seules les personnes admins du hub qui ont cliqué « Autoriser ».
+  if (hubMode()) return (await hubMcpEmails()).includes(email.toLowerCase());
   const account = await prisma.account.findUnique({ where: { email: email.toLowerCase() }, include: { role: true } });
   return !!account && account.status === "active" && rolePermissions(account.role).includes("mcp.manage");
+}
+
+const HUB_MCP_KEY = "hubMcpEmails";
+
+/** Version du hub : adresses qui ont branché Claude (admins du hub au moment de « Autoriser »). */
+export async function hubMcpEmails(): Promise<string[]> {
+  const row = await prisma.setting.findUnique({ where: { key: HUB_MCP_KEY } });
+  return Array.isArray(row?.value) ? row.value.filter((v): v is string => typeof v === "string") : [];
+}
+
+export async function noteHubMcpEmail(email: string): Promise<void> {
+  const liste = [...new Set([...(await hubMcpEmails()), email.toLowerCase()])].slice(-20);
+  await prisma.setting.upsert({ where: { key: HUB_MCP_KEY }, update: { value: liste }, create: { key: HUB_MCP_KEY, value: liste } });
 }
 
 /** Jeton d'accès reçu par le point d'accès MCP : signé, pas expiré, génération actuelle, compte autorisé. */

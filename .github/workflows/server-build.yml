@@ -11,7 +11,7 @@ name: Build pour le serveur
 
 on:
   push:
-    branches: [main, stable]
+    branches: [main, stable, hub]
   pull_request:
   workflow_dispatch:
 
