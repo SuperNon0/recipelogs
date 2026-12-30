@@ -13,10 +13,9 @@
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
-[ -n "${DATABASE_URL:-}" ] || { echo "DATABASE_URL manquant dans .env" >&2; exit 1; }
+. hub/base-env.sh
 mkdir -p data/base .hub-installer
-url="${DATABASE_URL%%\?*}"          # Prisma ajoute ?schema=public, que pg_dump ne connaît pas
-pg_dump -Fc --no-owner --no-privileges -f data/base/base.dump.tmp "${url}"
+pg_dump -Fc --no-owner --no-privileges -f data/base/base.dump.tmp
 pg_restore --list data/base/base.dump.tmp > /dev/null       # la copie se relit
 mv data/base/base.dump.tmp data/base/base.dump
 numero="$(date -u +%Y%m%d%H%M%S)-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"

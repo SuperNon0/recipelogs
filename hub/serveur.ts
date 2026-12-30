@@ -18,7 +18,7 @@
 import express from "express";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -161,9 +161,13 @@ const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", "loopback, uniquelocal");
 
+// Le commit construit qui tourne en ce moment (écrit par hub/installer.sh), lu une fois au démarrage.
+const COMMIT = (() => { try { return readFileSync(join(RACINE, ".next", "BUILD_COMMIT"), "utf8").trim(); } catch { return ""; } })();
+
 // Avant le kit : la santé (l'agent la lit après chaque mise à jour, Next.js et la base compris).
 app.get("/sante", async (_req, res) => {
   const ok = await nextEnForme();
+  if (COMMIT) res.set("X-RecipeLog-Commit", COMMIT);
   res.status(ok ? 200 : 503).type("text/plain").set("Cache-Control", "no-store").send(ok ? "ok" : "RecipeLog ne répond pas");
 });
 

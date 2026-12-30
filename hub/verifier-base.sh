@@ -13,7 +13,7 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 [ -f data/base/a-remettre ] || exit 0
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
-[ -n "${DATABASE_URL:-}" ] || { echo "DATABASE_URL manquant dans .env" >&2; exit 1; }
+. hub/base-env.sh
 mkdir -p .hub-installer
 a="$(cat data/base/a-remettre)"
 b="$(cat .hub-installer/en-cours 2>/dev/null || true)"
@@ -22,7 +22,6 @@ if [ "${a}" = "${b}" ]; then
   exit 0
 fi
 [ -f data/base/base.dump ] || { echo "Sauvegarde remise sans base.dump : base laissée telle quelle." >&2; rm -f data/base/a-remettre; exit 0; }
-url="${DATABASE_URL%%\?*}"
 echo "Sauvegarde ${a} remise par l'agent : la base revient à cette sauvegarde..."
 # Tout le schéma est refait : « pg_restore --clean » n'enlève pas une table ajoutée par la version ratée, et bute dessus.
 # Le SQL est écrit en entier dans un fichier avant d'être joué : par un tuyau, une copie coupée serait validée à moitié.
@@ -30,7 +29,7 @@ sql="$(mktemp data/base/remise.XXXXXX.sql)"        # 0600
 trap 'rm -f "${sql}"' EXIT
 echo 'SET client_min_messages = warning; DROP SCHEMA public CASCADE; CREATE SCHEMA public;' > "${sql}"
 pg_restore --no-owner --no-privileges --no-comments -f - data/base/base.dump >> "${sql}"
-psql -q -X -1 -v ON_ERROR_STOP=1 -o /dev/null -f "${sql}" "${url}"
-recettes="$(psql -XtAq "${url}" -c 'SELECT count(*) FROM recipes')"
+psql -q -X -1 -v ON_ERROR_STOP=1 -o /dev/null -f "${sql}"
+recettes="$(psql -XtAq -c 'SELECT count(*) FROM recipes')"
 rm -f data/base/a-remettre .hub-installer/en-cours
 echo "Base remise (${recettes} recettes)."

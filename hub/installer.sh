@@ -121,12 +121,21 @@ build_locally() {
   NEXT_DIST_DIR=.next-build pnpm build
 }
 
+# Déjà construite et en place (installation relancée) : rien à refaire que les migrations.
+if [ "${LOCAL_BUILD}" = 0 ] && [ -f .next/standalone/server.js ] && [ "$(cat .next/BUILD_COMMIT 2>/dev/null)" = "${HEAD}" ]; then
+  dire "Version déjà construite."
+  pnpm exec prisma migrate deploy
+  echo "${HEAD}" > "${ETAT}/installe"
+  exit 0
+fi
+
 if [ "${LOCAL_BUILD}" = 1 ] || ! fetch_prebuilt; then
   build_locally
 fi
 # Mode standalone : static/ et public/ à côté du serveur.
 cp -r .next-build/static .next-build/standalone/.next-build/static
 [ -d public ] && cp -r public .next-build/standalone/public
+echo "${HEAD}" > .next-build/BUILD_COMMIT        # /sante le montre : on sait quelle version tourne vraiment
 [ -f .next-build/standalone/server.js ] || fail "la nouvelle version n'a pas de server.js"
 
 # ------------------------------------------------------------ 3. base de données
