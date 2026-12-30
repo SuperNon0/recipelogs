@@ -7,6 +7,9 @@
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css";
 @import "../encre/tailwind/encre-tailwind.css";
+/* Ces deux mots, lus dans le code ou les textes, feraient écrire un flou d'arrière-plan : interdit dans un site du hub (B17). */
+@source not inline("transition");
+@source not inline("backdrop-filter");
 @import "../styles/build-stamp.css";
 @import "../styles/recipe-form.css";
 @import "../styles/cookbooks.css";

@@ -86,6 +86,17 @@ function byHabit(groups: Group[]): Group[] {
 
 export function OrderForm({ catalog }: { catalog: OrderCatalog }) {
   const { supplier, products, lastArticles, articleStats } = catalog;
+  // Téléphone tourné : le hub range ses onglets, comme pendant une sélection. Il reste la barre de commande.
+  useEffect(() => {
+    const tourne = window.matchMedia("(max-width: 999px) and (max-height: 500px)");
+    const poser = () => document.body.classList.toggle("mode-sel", tourne.matches);
+    poser();
+    tourne.addEventListener("change", poser);
+    return () => {
+      tourne.removeEventListener("change", poser);
+      document.body.classList.remove("mode-sel");
+    };
+  }, []);
   const baseGroups = useMemo(() => {
     const gs = buildGroups(products);
     // Un article à variantes compte aussi ce qui a été commandé sans choisir la variante.

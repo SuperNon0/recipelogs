@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { photosEnPdf } from "@/lib/photosPdf";
 import { texteDuPdf, type PagePdf } from "@/lib/pdfTexte";
 import type { Fichier, ResultatIA } from "./appel";
+import { signalerErreur } from "@/lib/hub/erreurs";
 import { SCHEMA_DOCUMENT, consigne, nettoyerDocument, type ContexteLecture, type DocumentLu, type TypeLecture } from "./document";
 
 /**
@@ -15,7 +16,8 @@ import { SCHEMA_DOCUMENT, consigne, nettoyerDocument, type ContexteLecture, type
  * Le hub accepte de petites demandes : 5 photos de 3,5 Mo, pas de PDF, une réponse courte. Donc :
  * - un PDF « numérique » part en texte (exact, et bien moins cher qu'une image) ;
  * - un PDF scanné ou des photos partent en images, 2 pages à la fois ;
- * - un document long est lu en plusieurs morceaux, puis réuni ; trop long, on propose Claude.
+ * - un document long est lu en plusieurs morceaux, puis réuni ; trop long, on propose Claude ;
+ * - une réponse coupée (« incomplete ») : le morceau est recoupé en deux et relu.
  */
 
 export type DemandeIA = { consigne: string; texte?: string; images?: string[]; schema?: unknown; usage?: string };
@@ -28,6 +30,8 @@ const MAX_IMAGE = 3.4 * 1024 * 1024;
 const IMAGES_PAR_DEMANDE = 2;
 const LIGNES_PAR_DEMANDE = 60;
 const MAX_DEMANDES = 6;
+/** Avec les morceaux recoupés : au-delà, on arrête de payer. */
+const MAX_ESSAIS = 14;
 const MAX_PAGES_IMAGES = 10;
 
 const TROP_LONG = "Ce document est trop long pour l'IA du hub. Choisis « Garder pour Claude » : Claude le lira en entier avec le connecteur RecipeLog.";
@@ -95,6 +99,7 @@ export async function pagesEnImages(pdf: Buffer): Promise<Buffer[]> {
     return await Promise.all(noms.map((n) => readFile(join(dossier, n))));
   } catch (e) {
     console.error("IA : pages du PDF illisibles :", e instanceof Error ? e.message : e);
+    await signalerErreur(e, "IA : pages du PDF illisibles");
     throw new Refus("format", "Ce PDF n'a pas pu être ouvert. Envoie plutôt une photo de chaque page.");
   } finally {
     await rm(dossier, { recursive: true, force: true });
@@ -126,16 +131,32 @@ export async function decouper(f: Fichier): Promise<Morceau[]> {
   return sortie;
 }
 
+/** Un morceau en deux (l'ordre est gardé), ou null s'il ne se coupe plus : une seule photo, ou trop peu de lignes. */
+export function couperEnDeux(m: Morceau): [Morceau, Morceau] | null {
+  if (m.images) {
+    if (m.images.length < 2) return null;
+    const moitie = Math.ceil(m.images.length / 2);
+    return [{ images: m.images.slice(0, moitie) }, { images: m.images.slice(moitie) }];
+  }
+  const lignes = m.texte.split("\n");
+  if (lignes.length < 8) return null;
+  const moitie = Math.ceil(lignes.length / 2);
+  return [{ texte: lignes.slice(0, moitie).join("\n") }, { texte: lignes.slice(moitie).join("\n") }];
+}
+
 const CODES: Record<string, string> = { incomplete: "trop_long", plafond: "quota_ia" };
 
 export async function lireAvecHub(f: Fichier, type: TypeLecture, ctx: ContexteLecture, demander: Demander = demanderFacade): Promise<ResultatIA> {
   try {
-    const morceaux = await decouper(f);
+    const reste = await decouper(f);
+    let essais = 0;
     const base = consigne(type, ctx);
     const docs: DocumentLu[] = [];
     // L'un après l'autre : le hub limite les demandes en même temps, et on s'arrête de payer à la première erreur.
-    for (const [i, m] of morceaux.entries()) {
-      const partie = morceaux.length > 1 ? `\nLe document est coupé en ${morceaux.length} parties, voici la partie ${i + 1} : recopie seulement les lignes de cette partie. Laisse à null ce qui n'y est pas écrit.` : "";
+    while (reste.length) {
+      const m = reste.shift()!;
+      const total = docs.length + 1 + reste.length;
+      const partie = total > 1 ? `\nLe document est coupé en ${total} parties, voici la partie ${docs.length + 1} : recopie seulement les lignes de cette partie. Laisse à null ce qui n'y est pas écrit.` : "";
       const r = await demander({
         consigne: base + partie,
         texte: m.texte,
@@ -143,7 +164,13 @@ export async function lireAvecHub(f: Fichier, type: TypeLecture, ctx: ContexteLe
         schema: SCHEMA_DOCUMENT,
         usage: type === "facture" ? "lire une facture" : "lire une mercuriale",
       });
+      essais++;
       if (!r.ok) {
+        const deux = r.raison === "incomplete" && essais + reste.length + 2 <= MAX_ESSAIS ? couperEnDeux(m) : null;
+        if (deux) {
+          reste.unshift(...deux);
+          continue;
+        }
         const code = CODES[r.raison ?? ""] ?? r.raison ?? "ia_erreur";
         return { ok: false, code, message: code === "trop_long" ? TROP_LONG : `${r.message || "L'IA du hub n'a pas répondu."} Rien n'est perdu : tu peux aussi le garder pour Claude, ou le saisir à la main.` };
       }
@@ -153,6 +180,7 @@ export async function lireAvecHub(f: Fichier, type: TypeLecture, ctx: ContexteLe
   } catch (e) {
     if (e instanceof Refus) return { ok: false, code: e.code, message: e.message };
     console.error("IA du hub :", e instanceof Error ? e.message : e);
+    await signalerErreur(e, "IA du hub");
     return { ok: false, code: "injoignable", message: "L'IA du hub ne répond pas pour l'instant. Réessaie dans quelques minutes, ou garde le document pour Claude." };
   }
 }

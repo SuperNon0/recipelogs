@@ -8,7 +8,8 @@ vi.mock("@/lib/prisma", () => ({ prisma: { setting: { findUnique: async () => nu
 vi.mock("react", async (vrai) => ({ ...(await vrai<typeof import("react")>()), cache: (f: unknown) => f }));
 
 import { getViewer, viewerCan, viewerPermissions } from "@/lib/auth/viewer";
-import { requireAccess } from "@/lib/auth/guard";
+import { requireAccess, requirePage } from "@/lib/auth/guard";
+import { regenerateMcpAccess } from "@/app/actions/mcp";
 import { runAsService } from "@/lib/auth/service";
 
 beforeEach(() => {
@@ -30,9 +31,24 @@ describe("version du hub : droits de la requête", () => {
     expect(viewerPermissions(v)).toEqual([]);
     await expect(requireAccess("read")).rejects.toThrow();
   });
-  it("la personne vérifiée a tous les droits", async () => {
-    recus = new Headers({ "x-recipelog-front": CLE, "x-recipelog-email": "moi@exemple.fr" });
-    expect((await getViewer()).kind).toBe("open");
+  const personne = (admin: string) => new Headers({ "x-recipelog-front": CLE, "x-recipelog-email": "moi@exemple.fr", "x-recipelog-admin": admin });
+  it("l'administrateur du hub a tous les droits", async () => {
+    recus = personne("1");
+    const v = await getViewer();
+    expect(v.kind).toBe("open");
+    expect(viewerCan(v, "mcp.manage")).toBe(true);
+    await expect(requireAccess("mcp.manage", "mcp")).resolves.toBeTruthy();
+  });
+  it("une personne pas admin du hub se sert de RecipeLog, mais ne touche pas à l'administration", async () => {
+    recus = personne("0");
+    const v = await getViewer();
+    expect(viewerCan(v, "read")).toBe(true);
+    expect(viewerCan(v, "recipes.edit")).toBe(true);
+    expect(viewerCan(v, "mcp.manage")).toBe(false);
+    expect(viewerPermissions(v)).not.toContain("mcp.manage");
+    await expect(requireAccess("mcp.manage", "mcp")).rejects.toThrow("administrateurs du hub");
+    await expect(regenerateMcpAccess()).rejects.toThrow("administrateurs du hub");
+    await expect(requirePage("mcp.manage")).rejects.toMatchObject({ digest: expect.stringContaining("/acces?besoin=mcp.manage") });
   });
   it("Claude, reconnu par sa clé, garde ses droits", async () => {
     recus = new Headers({ "x-recipelog-front": CLE });

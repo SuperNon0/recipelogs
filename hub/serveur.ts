@@ -217,16 +217,26 @@ async function donneesNext(corps?: unknown): Promise<any> {
 }
 kit.donnees(() => donneesNext(), async (donnees, confirmer) => (await donneesNext({ donnees, confirmer })).texte);
 
-// ------------------------------------------------------------------ l'IA du hub, pour Next.js
+// ------------------------------------------------------------------ l'IA du hub et le journal des erreurs, pour Next.js
 // Un serveur à part, sur cette machine seulement et sur un port tiré au hasard : aucune adresse du site n'y mène.
 const cleAttendue = Buffer.from(CLE_FACADE);
 const interne = express();
 interne.disable("x-powered-by");
-interne.post("/ia", (req, res, nextFn) => {
+interne.use((req, res, nextFn) => {
   const recue = Buffer.from(String(req.headers["x-recipelog-front"] ?? ""));
   if (recue.length !== cleAttendue.length || !timingSafeEqual(recue, cleAttendue)) return res.status(404).end();
   nextFn();
-}, express.json({ limit: "30mb" }), async (req, res) => {
+});
+// Une panne qui se répète ne doit pas remplir le journal : 60 lignes par minute au plus.
+let minute = 0, notees = 0;
+interne.post("/erreur", express.json({ limit: "100kb" }), (req, res) => {
+  const ici = Math.floor(Date.now() / 60_000);
+  if (ici !== minute) { minute = ici; notees = 0; }
+  const { message, detail, chemin } = req.body ?? {};
+  if (message && notees++ < 60) kit.noterErreur(String(message), String(detail ?? ""), String(chemin ?? ""));
+  res.json({ ok: true });
+});
+interne.post("/ia", express.json({ limit: "30mb" }), async (req, res) => {
   const { consigne, texte, images, schema, usage } = req.body ?? {};
   try {
     const r = await kit.ia(String(consigne ?? ""), { texte, schema, usage, images: (images ?? []).map((i: string) => Buffer.from(i, "base64")) });
@@ -299,9 +309,11 @@ const SECTIONS: { id: string; titre: string; icone: string; sous: string; intro:
     ],
   },
 ];
-for (const { lignes: _lignes, ...s } of SECTIONS) kit.section({ ...s, libre: true });
+for (const { lignes: _lignes, ...s } of SECTIONS) kit.section({ ...s, libre: true, admin: true });
 
-app.get("/parametres", (_req, res) => {
+app.get("/parametres", (req, res) => {
+  // Sections réservées aux admins par le kit (son défaut) : les autres ne reçoivent pas leurs adresses non plus.
+  const lignes = kit.estAdmin(req) ? Object.fromEntries(SECTIONS.map((s) => [s.id, s.lignes])) : {};
   res.type("html").set("Cache-Control", "no-store").send(`<!doctype html>
 <html lang="fr" data-accent-defaut="lavande">
 <head>
@@ -311,7 +323,7 @@ app.get("/parametres", (_req, res) => {
   <link rel="stylesheet" href="/commun/v1/commun.css">
   <script src="/commun/v1/commun.js"></script>
   <script>
-    const LIGNES = ${JSON.stringify(Object.fromEntries(SECTIONS.map((s) => [s.id, s.lignes])))};
+    const LIGNES = ${JSON.stringify(lignes)};
     for (const [id, lignes] of Object.entries(LIGNES)) window.Commun && Commun.section(id, (el) => {
       el.innerHTML = '<div class="liste-r">' + lignes.map((l) => '<a class="li" href="' + l.adresse + '"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/commun/v1/icones.svg#i-' + l.icone + '"/></svg></span><span class="tx">' + l.nom + '<small>' + l.sous + '</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/commun/v1/icones.svg#i-chev"/></svg></a>').join("") + "</div>";
     });

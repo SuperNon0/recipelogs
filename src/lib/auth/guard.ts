@@ -40,6 +40,7 @@ function deniedMessage(access: Access, viewer?: Viewer): string {
   // Plateforme : session finie (7 jours sans visite) ou déconnexion dans un autre onglet.
   if (viewer?.kind === "anonymous" && authMode() === "oidc") return "Ta session a expiré : recharge la page pour te reconnecter (ce que tu étais en train d'écrire n'est pas enregistré).";
   if (access === "read") return "Accès refusé : ton compte n'est pas actif.";
+  if (authMode() === "hub") return "Réservé aux administrateurs du hub.";
   const p = PERMISSIONS.find((x) => x.key === access);
   return `Ton rôle n'a pas la permission « ${p?.label ?? access} ».`;
 }

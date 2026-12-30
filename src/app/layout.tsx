@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import "./globals.css";
 import { Suspense } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -16,7 +15,7 @@ import { PATH_HEADER } from "@/lib/auth/path";
 import { ALL_PERMISSIONS } from "@/lib/auth/permissions";
 import { PermissionsProvider } from "@/components/auth/Permissions";
 import { AccessGate } from "@/components/auth/AccessGate";
-import { SANS_RECETTES, loadNavCounts } from "@/lib/navCounts";
+import { loadNavCounts } from "@/lib/navCounts";
 
 /**
  * Version du hub : les barres, les couleurs, les polices et les animations viennent de l'interface commune
@@ -69,9 +68,10 @@ function HubHtml({ children, no }: { children: React.ReactNode; no?: string }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPARENCE_AVANT_AFFICHAGE }} />
         <meta name="color-scheme" content="dark light" />
-        {/* Avant les styles de RecipeLog, qui s'y ajoutent. */}
+        {/* Avant les styles de RecipeLog, qui s'y ajoutent : « precedence » range les feuilles dans l'ordre où React
+            les trouve, celle-ci ici, celle de RecipeLog dans template.tsx. */}
         {/* eslint-disable-next-line @next/next/no-css-tags */}
-        <link rel="stylesheet" href="/commun/v1/commun.css" />
+        <link rel="stylesheet" href="/commun/v1/commun.css" precedence="commun" />
       </head>
       <body data-no={no} suppressHydrationWarning>
         {children}
@@ -100,7 +100,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (eteint) redirect(pageExplication(eteint));
 
   await preparerDepart();
-  const dossiers = partage || off.has("recettes") ? SANS_RECETTES : await loadNavCounts();
+  const nombres = partage || off.has("recettes") ? null : await loadNavCounts();
   const perms = permissionsSansModules(viewerPermissions(viewer), off);
   // Permissions absentes : les boutons marqués data-needs="…" sont masqués (styles/auth.css).
   const missing = ALL_PERMISSIONS.filter((p) => !perms.includes(p));
@@ -110,7 +110,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       {/* Un partage public n'a pas la barre du hub : la personne n'est pas connectée. */}
       {!partage && (
         <Suspense fallback={null}>
-          <Commun dossiers={dossiers} />
+          <Commun nombres={nombres} />
         </Suspense>
       )}
       <PermissionsProvider permissions={perms} modulesOff={[...off]}>

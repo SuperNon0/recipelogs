@@ -1,3 +1,10 @@
+import type { Instrumentation } from "next";
+import { signalerErreur } from "./lib/hub/erreurs";
+
+/** Une page, une action ou une route qui plante : aussi dans le journal du hub (l'adresse sans jeton ni recherche). */
+export const onRequestError: Instrumentation.onRequestError = (e, requete, contexte) =>
+  signalerErreur(e, "", `${requete.method} ${contexte.routePath}`);
+
 /**
  * Exécuté une fois au démarrage du serveur Next.js.
  * Répare automatiquement (une seule fois) les recettes importées dont les

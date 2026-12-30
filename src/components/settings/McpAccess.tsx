@@ -139,10 +139,9 @@ export function McpAccess({
                   <span>Adresse</span>
                   <Help title="Se connecter avec ton compte">
                     La façon la plus simple : dans claude.ai, ajoute un connecteur personnalisé avec cette
-                    adresse, puis clique sur <b>Se connecter</b>. Tu te connectes avec ton e-mail et ton mot de
-                    passe RecipeLog (la même page que pour entrer dans l&apos;appli), puis tu cliques sur{" "}
-                    <b>Autoriser</b>. Aucune clé à copier. Seuls les comptes qui ont la permission « Gérer
-                    l&apos;accès Claude (MCP) » peuvent le faire. Claude reste connecté (il renouvelle seul
+                    adresse, puis clique sur <b>Se connecter</b>. La page « Autoriser » de RecipeLog s&apos;ouvre, avec la
+                    connexion de ton hub (rien à retaper si tu y es déjà connecté), puis tu cliques sur{" "}
+                    <b>Autoriser</b>. Aucune clé à copier. Seul un administrateur du hub peut le faire. Claude reste connecté (il renouvelle seul
                     sa connexion) jusqu&apos;à ce que tu cliques sur « Déconnecter ».
                   </Help>
                 </b>
@@ -160,8 +159,9 @@ export function McpAccess({
                   <Help title="Applications connectées">
                     Les dernières connexions acceptées sur la page « Autoriser » : le nom de l&apos;application
                     (par exemple Claude), le compte utilisé et la date. <b>Déconnecter</b> coupe tout de suite
-                    toutes ces connexions ; la clé secrète plus bas, elle, ne change pas. Un compte qui perd la
-                    permission « Gérer l&apos;accès Claude (MCP) » ou qui est suspendu perd aussi sa connexion.
+                    toutes ces connexions ; la clé secrète plus bas, elle, ne change pas. Quelqu&apos;un qui
+                    n&apos;est plus administrateur du hub ne peut plus en accepter de nouvelle : clique sur{" "}
+                    <b>Déconnecter</b> pour couper les siennes.
                   </Help>
                 </b>
                 <small>
@@ -350,8 +350,8 @@ function OauthSetupHelp() {
       title: "Se connecter",
       body: (
         <>
-          Clique sur <b>Se connecter</b> : la page de connexion RecipeLog s&apos;ouvre. Entre ton e-mail et ton mot
-          de passe, puis clique sur <b>Autoriser</b>. Claude revient tout seul, connecté.
+          Clique sur <b>Se connecter</b> : la page « Autoriser » s&apos;ouvre, avec la connexion de ton hub.
+          Clique sur <b>Autoriser</b>. Claude revient tout seul, connecté.
         </>
       ),
     },

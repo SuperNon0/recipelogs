@@ -1,14 +1,7 @@
 /* Styles propres à la zone « settings » (réglages, dossiers, catégories,
    ingrédients, imports, mise à jour du site) — design V2. */
 
-/* Largeur de lecture des pages de réglages */
-.set-page {
-  max-width: 760px;
-}
-
-.set-page-wide {
-  max-width: 980px;
-}
+/* Pas de largeur maximale sur une page : toute la largeur de l'écran (charte du hub). */
 
 /* Texte d'une rangée : titre + sous-titre */
 .set-tx {

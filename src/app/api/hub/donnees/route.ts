@@ -1,3 +1,4 @@
+import { signalerErreur } from "@/lib/hub/erreurs";
 import { join } from "node:path";
 import { revalidatePath } from "next/cache";
 import { hubMode, INTERNE_HEADER, vientDeLaFacade } from "@/lib/auth/hub";
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
   } catch (e) {
     if (e instanceof ImportRefuse) return Response.json({ refus: e.message }, { status: 422 });
     console.error("Import des données :", e);
+    await signalerErreur(e, "Import des données");
     return Response.json({ refus: "L'import a échoué : la base n'a pas changé. Le détail est dans le journal du site." }, { status: 422 });
   }
 }

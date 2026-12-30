@@ -15,7 +15,7 @@ type Folder = {
 };
 
 /** Gestion des dossiers : créer, renommer, couleur, ranger des recettes, supprimer. */
-export function FolderManager({ folders }: { folders: Folder[] }) {
+export function FolderManager({ folders, nouveau }: { folders: Folder[]; nouveau?: boolean }) {
   const [addingTo, setAddingTo] = useState<ColoredItem | null>(null);
   const items = folders.map((f) => ({ id: f.id, name: f.name, color: f.color, count: f._count.recipes }));
 
@@ -23,6 +23,7 @@ export function FolderManager({ folders }: { folders: Folder[] }) {
     <>
       <ColoredItemList
         items={items}
+        ouvrirNouveau={nouveau}
         icon={FolderOpen}
         noun={{ the: "le dossier", of: "du dossier" }}
         newLabel="Nouveau dossier"

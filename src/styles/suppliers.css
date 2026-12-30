@@ -1,9 +1,5 @@
 /* Fournisseurs : tableau comparatif des prix, factures, historique. */
 
-.sup-page {
-  max-width: 1100px;
-}
-
 .sup-chips {
   display: flex;
   gap: 8px;
@@ -1028,11 +1024,9 @@ a.cost-line:hover {
 }
 /* Téléphone tourné (écran bas) : la barre d'onglets, la recherche collée et la
    barre de commande mangeaient presque tout l'écran ; il ne restait qu'une
-   ligne de produit visible. On garde seulement la barre de commande, tout en bas. */
+   ligne de produit visible. On garde seulement la barre de commande, tout en bas :
+   OrderForm.tsx met le hub en « sélection » (body.mode-sel), qui range ses onglets. */
 @media (max-width: 999px) and (max-height: 500px) {
-  body:has(.ord-bar) .tabbar {
-    display: none;
-  }
   .ord-tools {
     position: static;
   }

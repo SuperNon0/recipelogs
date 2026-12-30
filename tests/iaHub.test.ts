@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { PDFDocument, StandardFonts } from "pdf-lib";
-import { couperTexte, lireAvecHub, type DemandeIA } from "@/lib/ia/hub";
+import { couperEnDeux, couperTexte, lireAvecHub, type DemandeIA } from "@/lib/ia/hub";
 import { photosEnPdf } from "@/lib/photosPdf";
 import { getReglagesIA } from "@/lib/ia/reglages";
 
@@ -60,6 +60,29 @@ describe("IA du hub", () => {
     expect(!r.ok && r.message).toContain("Claude");
     const long = await lireAvecHub({ data: await pdfTexte(8, 55), mime: "application/pdf", nom: "m.pdf" }, "mercuriale", ctx, async () => { throw new Error("ne doit pas payer"); });
     expect(long).toMatchObject({ ok: false, code: "trop_long" });
+  });
+
+  it("recoupe en deux un morceau dont la réponse est coupée, sans perdre ni mélanger une ligne", async () => {
+    const lus: string[] = [];
+    const r = await lireAvecHub({ data: await pdfTexte(2, 50), mime: "application/pdf", nom: "m.pdf" }, "facture", ctx, async (d) => {
+      const n = d.texte!.split("\n").length;
+      if (n > 30) return { ok: false, raison: "incomplete" };
+      lus.push(d.texte!);
+      return { ok: true, donnees: { lignes: d.texte!.split("\n").map(ligne) } };
+    });
+    expect(lus).toHaveLength(4);
+    expect(r.ok && r.document.lignes).toHaveLength(100);
+    expect(r.ok && r.document.lignes[0].produit).toContain("Produit 1-1 ");
+    expect(r.ok && r.document.lignes[99].produit).toContain("Produit 2-50 ");
+  });
+
+  it("coupe deux photos, mais pas une seule, et s'arrête de payer", async () => {
+    expect(couperEnDeux({ images: [PNG, PNG] })).toEqual([{ images: [PNG] }, { images: [PNG] }]);
+    expect(couperEnDeux({ images: [PNG] })).toBeNull();
+    let n = 0;
+    const r = await lireAvecHub({ data: await pdfTexte(6, 50), mime: "application/pdf", nom: "m.pdf" }, "mercuriale", ctx, async () => { n++; return { ok: false, raison: "incomplete" }; });
+    expect(r).toMatchObject({ ok: false, code: "trop_long" });
+    expect(n).toBeLessThanOrEqual(14);
   });
 
   it("dit clairement le plafond atteint et une panne", async () => {
