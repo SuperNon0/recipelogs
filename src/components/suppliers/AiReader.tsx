@@ -307,10 +307,14 @@ function Choisir({
           {iaPrete
             ? etat.mode === "plateforme" && etat.quota
               ? `IA de RecipeLog : ${Math.max(0, etat.quota.limite - etat.quota.utilise)} lecture(s) restante(s) ce mois-ci.`
-              : "IA prête (ta propre clé)."
+              : etat.mode === "hub"
+                ? "IA du hub prête."
+                : "IA prête (ta propre clé)."
             : etat.message}
           <Help title="D'où vient l'IA ?">
-            {etat.mode === "plateforme"
+            {etat.mode === "hub"
+              ? "L'IA du hub, la même pour tous tes sites. Sa clé et son plafond de dépense se règlent dans la Passerelle. Un document trop long se confie à Claude."
+              : etat.mode === "plateforme"
               ? "L'IA fournie avec ton offre RecipeLog, avec un nombre de lectures par mois."
               : "Ta propre clé Claude, ChatGPT ou Gemini (tu paies directement ton fournisseur d'IA). Un administrateur la règle dans Paramètres → Lecture des factures."}
           </Help>

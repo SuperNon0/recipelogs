@@ -17,12 +17,12 @@
 
 import express from "express";
 import { spawn, type ChildProcess } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import http from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { creerKit } from "./passerelle-kit.ts";
+import { creerKit, ErreurOutil } from "./passerelle-kit.ts";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const RACINE = join(ICI, "..");
@@ -47,6 +47,8 @@ export const CHEMINS_RECIPELOG = [
 // ------------------------------------------------------------------ Next.js, lancé et surveillé ici
 let next: ChildProcess | null = null;
 let arret = false;
+/** Où Next.js demande l'IA du hub (serveur « interne » plus bas), connue avant de le lancer. */
+let adresseInterne = "";
 
 function lancerNext() {
   const serveur = join(RACINE, ".next", "standalone", "server.js");
@@ -63,6 +65,7 @@ function lancerNext() {
       HOSTNAME: "127.0.0.1",
       RECIPELOG_AUTH_MODE: "hub",
       RECIPELOG_FRONT_CLE: CLE_FACADE,
+      RECIPELOG_FACADE_URL: adresseInterne,
     },
   });
   next.on("exit", (code, signal) => {
@@ -177,6 +180,11 @@ app.all("/api/mcp/oauth/autoriser", (req, res) => {
   versNext(req, res, { email: u.email, nom: u.nom, admin: kit.estAdmin(req) });
 });
 
+// Mes données, import : une copie complète (photos comprises) dépasse les 2 Mo que lit le kit. Lue ici, et seulement
+// pour le hub ou l'administrateur déjà vérifiés ; le kit refait ensuite tous ses contrôles.
+const grosJson = express.json({ limit: "100mb" });
+app.post("/api/commun/donnees/import", (req, res, nextFn) => (kit.hub(req) || (kit.utilisateur(req) && kit.estAdmin(req)) ? grosJson(req, res, nextFn) : nextFn()));
+
 const kit = creerKit(app, {
   id: "recipelog",
   nom: "RecipeLog",
@@ -188,6 +196,41 @@ const kit = creerKit(app, {
   // RecipeLog garde son propre connecteur Claude (une centaine d'outils, guichet OAuth à lui).
   modules: { mcp: false },
   publics: CHEMINS_RECIPELOG,
+});
+
+// ------------------------------------------------------------------ Mes données : toute la base et tous les fichiers
+async function donneesNext(corps?: unknown): Promise<any> {
+  const r = await fetch(`http://127.0.0.1:${NEXT_PORT}/api/hub/donnees`, {
+    method: corps === undefined ? "GET" : "POST",
+    headers: { "x-recipelog-front": CLE_FACADE, "x-recipelog-interne": "1", "Content-Type": "application/json" },
+    body: corps === undefined ? undefined : JSON.stringify(corps),
+    signal: AbortSignal.timeout(6 * 60_000),
+  });
+  const d: any = await r.json();
+  if (r.status === 422) throw new ErreurOutil(d.refus);
+  if (!r.ok) throw new Error(`Mes données : RecipeLog a répondu ${r.status}.`);
+  return d;
+}
+kit.donnees(() => donneesNext(), async (donnees, confirmer) => (await donneesNext({ donnees, confirmer })).texte);
+
+// ------------------------------------------------------------------ l'IA du hub, pour Next.js
+// Un serveur à part, sur cette machine seulement et sur un port tiré au hasard : aucune adresse du site n'y mène.
+const cleAttendue = Buffer.from(CLE_FACADE);
+const interne = express();
+interne.disable("x-powered-by");
+interne.post("/ia", (req, res, nextFn) => {
+  const recue = Buffer.from(String(req.headers["x-recipelog-front"] ?? ""));
+  if (recue.length !== cleAttendue.length || !timingSafeEqual(recue, cleAttendue)) return res.status(404).end();
+  nextFn();
+}, express.json({ limit: "30mb" }), async (req, res) => {
+  const { consigne, texte, images, schema, usage } = req.body ?? {};
+  try {
+    const r = await kit.ia(String(consigne ?? ""), { texte, schema, usage, images: (images ?? []).map((i: string) => Buffer.from(i, "base64")) });
+    res.json({ ok: r.ok, donnees: r.donnees, raison: r.raison, message: r.message });
+  } catch (e) {
+    console.error("IA du hub :", e instanceof Error ? e.message : e);
+    res.json({ ok: false, raison: "erreur", message: "L'IA du hub n'a pas répondu." });
+  }
 });
 
 // La barre est dessinée par le hub : RecipeLog donne seulement ses pages, dans l'ordre (charte 24). « page » : le menu
@@ -287,7 +330,10 @@ app.use((req, res) => {
 
 kit.terminer();
 
-lancerNext();
+const serveurInterne = interne.listen(0, "127.0.0.1", () => {
+  adresseInterne = `http://127.0.0.1:${(serveurInterne.address() as { port: number }).port}`;
+  lancerNext();
+});
 const serveur = app.listen(PORT, () => console.log(`RecipeLog (hub) écoute sur le port ${PORT}, Next.js sur 127.0.0.1:${NEXT_PORT}.`));
 // Les grosses mercuriales prennent du temps à envoyer : pas de coupure à 5 min.
 serveur.requestTimeout = 15 * 60 * 1000;

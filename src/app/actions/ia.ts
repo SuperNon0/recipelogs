@@ -68,6 +68,7 @@ export async function etatLectureIA(): Promise<EtatIA> {
   await requireAccess("costs.edit", DOCUMENTS);
   const r = await getReglagesIA();
   if (r.mode === "off") return { mode: "off", prete: false, message: "La lecture par IA est coupée : un administrateur peut l'activer dans Paramètres → Lecture des factures.", quota: null };
+  if (r.mode === "hub") return { mode: "hub", prete: true, message: null, quota: null };
   if (r.mode === "cle") return { mode: "cle", prete: !!r.cle, message: r.cle ? null : "Aucune clé d'API enregistrée.", quota: null };
   const permis = await permisPanel();
   if (permis === "aucun") return { mode: "plateforme", prete: false, message: "La lecture des documents n'est pas comprise dans ton offre.", quota: null };
@@ -369,6 +370,7 @@ export async function testerReglagesIA(): Promise<{ ok: true; message: string } 
   await requireAccess("site.update", DOCUMENTS, "ia");
   const r = await getReglagesIA();
   if (r.mode === "off") return { ok: false, error: "La lecture par IA est coupée." };
+  if (r.mode === "hub") return { ok: false, error: "L'IA est celle du hub : essaie-la depuis la Passerelle." };
   if (r.mode === "plateforme") {
     const q = await getQuotaIA();
     if (!q.ok) return { ok: false, error: q.message };

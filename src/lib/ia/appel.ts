@@ -64,6 +64,7 @@ export async function lireAvecIA(
 ): Promise<ResultatIA> {
   if (reglages.mode === "off") return erreur("off", "La lecture par IA n'est pas activée (Paramètres → Lecture des factures).");
   if (!fichierAccepte(fichier.mime)) return erreur("format", "Envoie un PDF ou une photo (JPG, PNG ou WebP).");
+  if (reglages.mode === "hub") return (await import("./hub")).lireAvecHub(fichier, type, ctx);
   const texte = consigne(type, ctx);
   opts = { ...opts, document: type };
   if (reglages.mode === "plateforme") {

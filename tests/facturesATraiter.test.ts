@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { getQuotaIA } from "@/lib/auth/passerelle";
-import { limitesParDefaut, photosEnPdf, verifierPages } from "@/lib/pendingInvoices";
+import { limitesParDefaut, verifierPages } from "@/lib/pendingInvoices";
+import { photosEnPdf } from "@/lib/photosPdf";
 
 const base = { url: "http://recipelog-passerelle:8000", key: "cle" };
 const fake = (body: unknown) => ({ ...base, fetch: async () => new Response(JSON.stringify(body), { status: 200 }) });

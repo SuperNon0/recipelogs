@@ -13,7 +13,7 @@ Cette branche (`hub`) est une version de RecipeLog branchée à la Passerelle de
 - Claude : RecipeLog garde **son connecteur à lui** (une centaine d'outils), avec son propre guichet OAuth,
   sur `/api/mcp`. Seule une personne admin du hub peut cliquer « Autoriser ».
 - Données : copie une fois des recettes, fournisseurs et factures du site noe, quand l'appli sera prête.
-- IA des factures et mercuriales : par le hub (`kit.ia`) — étape 3, pas encore fait.
+- IA des factures et mercuriales : par le hub (`kit.ia`, `src/lib/ia/hub.ts`) : PDF numérique en texte, scan en photos, document trop long gardé pour Claude.
 - Adresse : **`recipelog.super-nono.cc`** (choisie par Noë le 30/12). Ne pas toucher à
   `recipe.super-nono.cc` tant que Noë n'a rien dit.
 

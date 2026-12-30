@@ -13,6 +13,8 @@ export const FRONT_HEADER = "x-recipelog-front";
 export const HUB_EMAIL_HEADER = "x-recipelog-email";
 export const HUB_NOM_HEADER = "x-recipelog-nom";
 export const HUB_ADMIN_HEADER = "x-recipelog-admin";
+/** « 1 » : demande faite par la façade elle-même (Mes données), jamais par un visiteur. */
+export const INTERNE_HEADER = "x-recipelog-interne";
 
 type Entetes = { get(nom: string): string | null };
 

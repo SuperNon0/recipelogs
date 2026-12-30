@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, extname } from "node:path";
-import { PDFDocument } from "pdf-lib";
+import { photosEnPdf } from "./photosPdf";
 import { prisma } from "./prisma";
 import { uploadFilePath } from "./uploads";
 import { INVOICE_MAX_BYTES, INVOICE_MIME, removeInvoiceFile, saveInvoiceFile, sniffInvoiceExt } from "./invoiceFiles";
@@ -229,26 +229,6 @@ async function lirePages(id: number): Promise<{ bytes: Buffer; type: string }[]>
   }
   if (!pages.length) throw new Error("Cette facture n'a aucune page.");
   return pages;
-}
-
-// Côté le plus long d'une page du PDF, en points (842 = hauteur d'un A4).
-const COTE_PAGE = 842;
-
-/** Assemble des photos JPG / PNG en un PDF (une photo par page, à sa taille). */
-export async function photosEnPdf(pages: { bytes: Buffer; type: string }[]): Promise<Buffer> {
-  const pdf = await PDFDocument.create();
-  pdf.setTitle("Facture");
-  pdf.setProducer("RecipeLog");
-  for (const p of pages) {
-    // Copie : un petit Buffer de Node partage sa mémoire avec d'autres (pdf-lib lirait au mauvais endroit).
-    const octets = new Uint8Array(p.bytes);
-    const img = p.type === "image/png" ? await pdf.embedPng(octets) : await pdf.embedJpg(octets);
-    const echelle = COTE_PAGE / Math.max(img.width, img.height);
-    const w = img.width * echelle;
-    const h = img.height * echelle;
-    pdf.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
-  }
-  return Buffer.from(await pdf.save());
 }
 
 /** Le document à lire ou à joindre : la page seule, ou un PDF qui réunit toutes les photos. */

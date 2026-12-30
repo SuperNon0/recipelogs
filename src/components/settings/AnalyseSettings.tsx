@@ -13,10 +13,13 @@ import type { ModeAnalyse, ModesAnalyse } from "@/lib/ia/analyse";
 export function AnalyseSettings({
   initial,
   quota = null,
+  hub = false,
 }: {
   initial: ModesAnalyse;
   /** RecipeLog en ligne : les lectures par IA du mois (ou « injoignable »). null : installé chez soi. */
   quota?: { disponible: boolean; limite: number; utilise: number } | "injoignable" | null;
+  /** Version du hub : l'IA est celle de la Passerelle. */
+  hub?: boolean;
 }) {
   const [m, setM] = useState(initial);
   const [msg, setMsg] = useState<{ ok: boolean; texte: string } | null>(null);
@@ -53,6 +56,7 @@ export function AnalyseSettings({
             Claude, avec le connecteur RecipeLog, de la remplir ; ça n&apos;utilise pas de lecture par IA. Les deux boutons restent proposés à
             chaque dépôt : ce réglage choisit celui mis en avant.
             {quota !== null && " Sur RecipeLog en ligne, l'IA est fournie par RecipeLog avec un nombre de lectures par mois."}
+            {hub && " L'IA est celle du hub, partagée par tous tes sites, avec un plafond de dépense par mois. Un document trop long pour elle se confie à Claude."}
             {!deux && " Ton offre n'en comprend qu'un (ou aucun) : c'est RecipeLog qui le règle."}
           </Help>
         </legend>
@@ -65,6 +69,7 @@ export function AnalyseSettings({
                 <small>
                   L&apos;IA lit le document tout de suite, tu vérifies
                   {etatIA && <> · {etatIA}</>}
+                  {hub && <> · IA du hub, réglée dans la Passerelle</>}
                 </small>
               </span>
             </label>

@@ -160,7 +160,7 @@ export const SITE_TOOLS: McpTool[] = [
     name: "etat_du_site",
     title: "État du site",
     description:
-      "Donne la version de RecipeLog, l'heure de démarrage du serveur et les dernières mises à jour installées. Les mises à jour du site se font uniquement depuis le panel d'administration de la plateforme.",
+      "Donne la version de RecipeLog, l'heure de démarrage du serveur et les dernières mises à jour installées. Les mises à jour du site se font dans le hub (la Passerelle), jamais ici.",
     inputSchema: { type: "object", properties: {} },
     annotations: READ,
     run: async () => {

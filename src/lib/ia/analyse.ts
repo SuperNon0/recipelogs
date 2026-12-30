@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { modulesCoupes } from "@/lib/droits";
-import { getReglagesIA } from "./reglages";
-import {  } from "@/lib/droits";
+import { getReglagesIA, type ModeIA } from "./reglages";
 
 /**
  * Comment on fait lire une facture ou une mercuriale déposée sur le site :
@@ -45,7 +44,7 @@ export async function permisPanel(): Promise<PermisPanel> {
 }
 
 /** Règle pure (testée) : ce qui est permis et le bouton mis en avant. */
-export function calculerModes(panel: PermisPanel, modeIA: "plateforme" | "cle" | "off", choisi: ModeAnalyse | null): ModesAnalyse {
+export function calculerModes(panel: PermisPanel, modeIA: ModeIA, choisi: ModeAnalyse | null): ModesAnalyse {
   const ia = panel === "les-deux" || panel === "ia";
   const mcp = panel === "les-deux" || panel === "mcp";
   // Sans choix : l'IA si elle est réglée, sinon Claude.
