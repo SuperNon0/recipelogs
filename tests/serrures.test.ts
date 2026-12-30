@@ -65,6 +65,7 @@ describe("chaque action dit de quel module elle fait partie", () => {
   const ACTIONS: Record<string, string[]> = {
     "accounts.ts": ["utilisateurs"],
     "cookbooks.ts": ["cahiers"],
+    "cooklog.ts": ["cooklog"],
     "facturesATraiter.ts": ["DOCUMENTS"],
     "history.ts": ["historique"],
     "ia.ts": ["DOCUMENTS", "factures", "mercuriales"],

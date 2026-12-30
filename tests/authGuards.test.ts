@@ -53,6 +53,8 @@ describe("gardes des droits", () => {
       (f) =>
         f.endsWith("route.ts") &&
         !f.includes(join("api", "mcp")) &&
+        // Robot CookLog : protégé par la clé du robot (test suivant).
+        !f.includes(join("api", "cooklog")) &&
         !f.includes(join("api", "health")) &&
         // /auth/connexion, /auth/retour, /auth/deconnexion : connexion par Authentik,
         // ouvertes sans session comme /acces (c'est par elles qu'on en obtient une).
@@ -62,6 +64,19 @@ describe("gardes des droits", () => {
     for (const f of routes) {
       for (const { name, body } of exportedBodies(readFileSync(f, "utf8"), /^export async function (GET|POST|PUT|PATCH|DELETE)/gm)) {
         if (!body.includes("await apiDenied(")) missing.push(`${f}: ${name}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("chaque route du robot CookLog vérifie sa clé (ou, pour la liaison, le module)", () => {
+    const routes = walk(join(APP, "api", "cooklog")).filter((f) => f.endsWith("route.ts"));
+    expect(routes.length).toBeGreaterThan(5);
+    const missing: string[] = [];
+    for (const f of routes) {
+      for (const { name, body } of exportedBodies(readFileSync(f, "utf8"), /^export async function (GET|POST|PUT|PATCH|DELETE)/gm)) {
+        const liaison = f.includes(join("v1", "liaison"));
+        if (!body.includes("await robotDeLaRequete(") && !(liaison && body.includes('await moduleActif("cooklog")'))) missing.push(`${f}: ${name}`);
       }
     }
     expect(missing).toEqual([]);

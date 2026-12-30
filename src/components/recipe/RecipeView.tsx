@@ -18,7 +18,11 @@ import { StepsContent } from "@/components/StepsContent";
 import { CommentsSection } from "@/components/CommentsSection";
 import { toggleFavorite } from "@/app/actions/recipes";
 import { useRecipeMenu } from "./RecipeMenu";
-import { useModule } from "@/components/auth/Permissions";
+import { useCan, useModule } from "@/components/auth/Permissions";
+import { CooklogStepsView } from "@/components/cooklog/CooklogStepsView";
+import { Telecommande } from "@/components/cooklog/Telecommande";
+import { AvantRobot } from "@/components/cooklog/AvantRobot";
+import type { Bloc } from "@/lib/cooklog/programmes";
 
 type Props = {
   recipe: {
@@ -30,6 +34,10 @@ type Props = {
     source: string | null;
     notesTips: string | null;
     steps: string | null;
+    /** Recette CookLog : ses étapes en blocs (programmes du robot). */
+    cooklog?: Bloc[] | null;
+    /** Dernière modification faite sur le robot (nom du robot), et si la version d'avant est gardée. */
+    cooklogRobot?: { par: string | null; avant: string | null } | null;
     folder: { id: number; name: string; color: string } | null;
     categories: { id: number; name: string; color: string }[];
     tags: string[];
@@ -61,7 +69,11 @@ export function RecipeView({ recipe, ingredients, subRecipes, yieldInfo, mold, v
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("recipe");
   const [fav, setFav] = useState(recipe.favorite);
-  const avecLabo = useModule()("labo");
+  const module = useModule();
+  const can = useCan();
+  const avecLabo = module("labo");
+  // Télécommande du robot sur la fiche d'une recette CookLog.
+  const pilote = !!recipe.cooklog?.length && module("cooklog") && can("cooklog.manage");
   const [lab, setLab] = useState(false);
   const labTimers = useLabTimers(recipe.id);
   // Multiplicateur de l'onglet Recette, repris par les quantités liées des étapes.
@@ -212,7 +224,18 @@ export function RecipeView({ recipe, ingredients, subRecipes, yieldInfo, mold, v
           )}
           <section className="fl-card">
             <h2 style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>{recipe.name}</h2>
-            {recipe.steps ? <StepsContent content={recipe.steps} coef={scale.coef} wholeNumbers={scale.wholeNumbers} /> : <p style={{ color: "var(--muted)" }}>Pas encore d&apos;étapes. Ajoute-les avec « Modifier ».</p>}
+            {recipe.cooklog?.length ? (
+              <>
+                {recipe.cooklogRobot?.par && <AvantRobot recipeId={recipe.id} par={recipe.cooklogRobot.par} avant={recipe.cooklogRobot.avant} />}
+                {pilote ? (
+                  <Telecommande recette={{ id: recipe.id, coef: scale.coef }}>
+                    <CooklogStepsView blocs={recipe.cooklog} coef={scale.coef} />
+                  </Telecommande>
+                ) : (
+                  <CooklogStepsView blocs={recipe.cooklog} coef={scale.coef} />
+                )}
+              </>
+            ) : recipe.steps ? <StepsContent content={recipe.steps} coef={scale.coef} wholeNumbers={scale.wholeNumbers} /> : <p style={{ color: "var(--muted)" }}>Pas encore d&apos;étapes. Ajoute-les avec « Modifier ».</p>}
           </section>
           {subSteps.map((s) => (
             <section className="fl-card" key={s.id}>

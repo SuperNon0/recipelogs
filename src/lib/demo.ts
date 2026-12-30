@@ -12,7 +12,7 @@ export function isDemo(): boolean {
 }
 
 /** Ce qu'un visiteur de la démo ne peut jamais faire. */
-export const DEMO_BLOCKED: readonly Permission[] = ["accounts.manage", "site.update", "mcp.manage"];
+export const DEMO_BLOCKED: readonly Permission[] = ["accounts.manage", "site.update", "mcp.manage", "cooklog.manage"];
 
 export function demoBlocks(access: string): boolean {
   return isDemo() && (DEMO_BLOCKED as readonly string[]).includes(access);

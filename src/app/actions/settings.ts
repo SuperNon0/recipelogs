@@ -1,5 +1,6 @@
 "use server";
 
+import { estDossierCooklog } from "@/lib/cooklog/dossier";
 import { requireAccess } from "@/lib/auth/guard";
 import { visibleRecipeWhere } from "@/lib/auth/visibility";
 import { revalidatePath } from "next/cache";
@@ -160,6 +161,9 @@ export async function updateFolder(
 
 export async function deleteFolder(id: number): Promise<ActionResult> {
   await requireAccess("organize.edit", "recettes");
+  if (await estDossierCooklog(id)) {
+    return { ok: false, error: "C'est le dossier des recettes du robot (module CookLog) : il ne peut pas être supprimé tant que le module est allumé. Tu peux le renommer." };
+  }
   // ON DELETE SET NULL : les recettes du dossier passent en « Sans dossier »,
   // elles ne sont pas supprimées.
   await prisma.folder.deleteMany({ where: { id } });

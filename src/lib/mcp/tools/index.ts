@@ -1,6 +1,7 @@
 import { besoinCoupe, moduleDeLOutil, type ModuleCle } from "@/lib/modules";
 import type { McpTool } from "../protocol";
 import { COOKBOOK_TOOLS } from "./cookbooks";
+import { COOKLOG_TOOLS } from "./cooklog";
 import { INGREDIENT_TOOLS } from "./ingredients";
 import { LABO_TOOLS } from "./labo";
 import { ORDER_TOOLS } from "./orders";
@@ -22,6 +23,7 @@ export const MCP_TOOL_GROUPS: { title: string; tools: McpTool[] }[] = [
   { title: "Dossiers et catégories", tools: ORGANISATION_TOOLS },
   { title: "Listes de courses", tools: SHOPPING_TOOLS },
   { title: "Cahiers", tools: COOKBOOK_TOOLS },
+  { title: "Robot CookLog", tools: COOKLOG_TOOLS },
   { title: "Site", tools: SITE_TOOLS },
 ];
 

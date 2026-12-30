@@ -13,6 +13,8 @@ import { viewerCan } from "@/lib/auth/viewer";
 import { moduleActif } from "@/lib/droits";
 import { stripTreeCosts } from "@/lib/recipeTree";
 import { requireVisibleRecipe, visibleRecipeIds } from "@/lib/auth/visibility";
+import { blocsDeLaRecette, type Photo } from "@/lib/cooklog/donnees";
+import { estDossierCooklog } from "@/lib/cooklog/dossier";
 import { RecordRecipeView } from "@/components/recipe/RecordRecipeView";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +50,8 @@ export default async function RecipePage({
   const showCosts = viewerCan(viewer, "costs.view") && (await moduleActif("cout"));
   if (tree && !showCosts) stripTreeCosts(tree);
   const historique = await moduleActif("historique");
+  // Recette CookLog : dans le dossier CookLog, ou déjà écrite en blocs.
+  const enCooklog = (await moduleActif("cooklog")) && (!!recipe.cooklog || (await estDossierCooklog(recipe.folderId)));
   // Prix de vente, TVA et case « Produit vendu » : module « Produits vendus ».
   const showSales = showCosts && (await moduleActif("ventes"));
 
@@ -95,6 +99,10 @@ export default async function RecipePage({
           source: recipe.source,
           notesTips: recipe.notesTips,
           steps: recipe.stepsBlock?.content ?? null,
+          cooklog: enCooklog ? await blocsDeLaRecette(recipe.id) : null,
+          cooklogRobot: enCooklog && recipe.cooklog?.editedBy
+            ? { par: recipe.cooklog.editedBy, avant: (recipe.cooklog.previous as Photo | null)?.at ?? null }
+            : null,
           folder: recipe.folder ? { id: recipe.folder.id, name: recipe.folder.name, color: recipe.folder.color } : null,
           categories: recipe.categories.map((c) => ({ id: c.category.id, name: c.category.name, color: c.category.color })),
           tags: recipe.tags.map((t) => t.name),
