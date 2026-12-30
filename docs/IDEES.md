@@ -14,7 +14,7 @@ Cette branche (`hub`) est une version de RecipeLog branchée à la Passerelle de
   sur `/api/mcp`. Seule une personne admin du hub peut cliquer « Autoriser ».
 - Données : copie une fois des recettes, fournisseurs et factures du site noe, quand l'appli sera prête.
 - IA des factures et mercuriales : par le hub (`kit.ia`) — étape 3, pas encore fait.
-- Adresse : à choisir à l'ajout dans le hub (proposée : `recettes.super-nono.cc`). Ne pas toucher à
+- Adresse : **`recipelog.super-nono.cc`** (choisie par Noë le 30/12). Ne pas toucher à
   `recipe.super-nono.cc` tant que Noë n'a rien dit.
 
 ## Comment c'est fait
