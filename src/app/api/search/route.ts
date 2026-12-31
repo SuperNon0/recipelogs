@@ -9,6 +9,7 @@ import { getViewer, viewerCan } from "@/lib/auth/viewer";
 import { modulesCoupes } from "@/lib/droits";
 import type { ModuleCle } from "@/lib/modules";
 import { hiddenCookbookIds, visibleRecipeIds } from "@/lib/auth/visibility";
+import { resultatsPourLeHub, type ResultatsRecherche } from "@/lib/hub/barre";
 
 const RIEN = { recipes: [], folders: [], ingredients: [], cookbooks: [], lists: [], withIngredient: [], inText: [], suppliers: [], products: [] };
 
@@ -24,14 +25,18 @@ const RIEN = { recipes: [], folders: [], ingredients: [], cookbooks: [], lists: 
 export async function GET(req: Request) {
   const denied = await apiDenied("read");
   if (denied) return denied;
-  const q = (new URL(req.url).searchParams.get("q") ?? "").trim();
-  if (!q) return NextResponse.json(RIEN);
+  const url = new URL(req.url);
+  const q = (url.searchParams.get("q") ?? "").trim();
+  // ?format=hub : la recherche du hub (Ctrl K, « Rechercher… » de la barre), voir lib/hub/barre.ts.
+  const pourLeHub = url.searchParams.get("format") === "hub";
+  if (!q) return NextResponse.json(pourLeHub ? [] : RIEN);
   const off = await modulesCoupes();
   const [recettes, achats] = await Promise.all([
     off.has("recettes") ? null : chercherRecettes(q, off),
     off.has("fournisseurs") || !viewerCan(await getViewer(), "costs.view") ? null : chercherAchats(q),
   ]);
-  return NextResponse.json({ ...RIEN, ...recettes, ...achats });
+  const tout = { ...RIEN, ...recettes, ...achats } as ResultatsRecherche;
+  return NextResponse.json(pourLeHub ? resultatsPourLeHub(tout, q) : tout);
 }
 
 /** Sans accents ni majuscules (« creme » trouve « Crème », « oeufs » trouve « Œufs »). */

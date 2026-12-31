@@ -34,6 +34,12 @@ import { peutQuitter } from "./quitterSansPerdre";
 export const OPEN_SEARCH_EVENT = "recipelog:search";
 
 export function openSearch() {
+  // Version du hub : la même recherche que Ctrl K et « Rechercher… » de la barre (components/hub/Commun.tsx).
+  const hub = (window as Window & { Encre?: { recherche?: { chercher?: unknown; ouvrir?: () => unknown } } }).Encre?.recherche;
+  if (hub && typeof hub.chercher === "function" && typeof hub.ouvrir === "function") {
+    hub.ouvrir();
+    return;
+  }
   window.dispatchEvent(new Event(OPEN_SEARCH_EVENT));
 }
 

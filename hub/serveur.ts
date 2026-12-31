@@ -249,17 +249,19 @@ interne.post("/ia", express.json({ limit: "30mb" }), async (req, res) => {
 
 // La barre est dessinée par le hub : RecipeLog donne seulement ses pages, dans l'ordre (charte 24). « page » : le menu
 // allumé, posé par src/components/hub/Commun.tsx. Les dossiers de recettes s'ajoutent en dessous, depuis la page.
+// Même ordre et mêmes noms que le menu de l'ancien RecipeLog (beta-instance) ; les 4 onglets du téléphone aussi.
 kit.menu({ nom: "Accueil", adresse: "/", icone: "home", onglet: true });
 kit.menu({ nom: "Recettes", adresse: "/recipes", icone: "bookmark", onglet: true });
+kit.menu({ nom: "Favoris", adresse: "/favorites", icone: "star" });
+kit.menu({ nom: "Historique", adresse: "/history", icone: "clock" });
 kit.menu({ nom: "Cahiers", adresse: "/cookbooks", icone: "layers", onglet: true });
 kit.menu({ nom: "Courses", adresse: "/shopping", icone: "listplus", onglet: true });
 kit.menu({ nom: "Production", adresse: "/production", icone: "checks" });
-kit.menu({ nom: "Favoris", adresse: "/favorites", icone: "star" });
-kit.menu({ nom: "Historique", adresse: "/history", icone: "clock" });
 kit.menu({ nom: "Ingrédients", adresse: "/settings/ingredients", icone: "grid", page: "ingredients" });
-kit.menu({ nom: "Fournisseurs", adresse: "/fournisseurs", icone: "chart", groupe: "Achats" });
-kit.menu({ nom: "Commandes", adresse: "/fournisseurs/commandes", icone: "mail", groupe: "Achats", page: "commandes" });
-kit.menu({ nom: "Factures", adresse: "/factures", icone: "ticket", groupe: "Achats" });
+kit.menu({ nom: "Prix fournisseurs", adresse: "/fournisseurs", icone: "chart" });
+kit.menu({ nom: "Factures", adresse: "/factures", icone: "ticket" });
+kit.menu({ nom: "Commandes", adresse: "/fournisseurs/commandes", icone: "mail", page: "commandes" });
+kit.menu({ nom: "Thèmes PDF", adresse: "/settings/themes", icone: "palette", page: "themes" });
 
 // ------------------------------------------------------------------ Paramètres (charte 3)
 // Une seule page, dessinée par le hub. Les écrans riches de RecipeLog (dossiers, thèmes PDF, robot…) restent ses pages,
@@ -326,6 +328,29 @@ app.get("/parametres", (req, res) => {
     const LIGNES = ${JSON.stringify(lignes)};
     for (const [id, lignes] of Object.entries(LIGNES)) window.Commun && Commun.section(id, (el) => {
       el.innerHTML = '<div class="liste-r">' + lignes.map((l) => '<a class="li" href="' + l.adresse + '"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/commun/v1/icones.svg#i-' + l.icone + '"/></svg></span><span class="tx">' + l.nom + '<small>' + l.sous + '</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/commun/v1/icones.svg#i-chev"/></svg></a>').join("") + "</div>";
+    });
+  </script>
+  <script>
+    // Comme sur les pages de RecipeLog (src/components/hub/Commun.tsx) : les dossiers et leurs couleurs dans le menu de
+    // gauche, les nombres des menus, la recherche de RecipeLog (Ctrl K). Lu dans /api/hub/barre.
+    fetch("/api/hub/barre", { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d || !window.Commun) return;
+      const R = window.Encre && Encre.recherche;
+      if (R) {
+        R.placeholder = "Une recette, un ingrédient, un fournisseur…";
+        R.raccourcis = d.raccourcis;
+        R.chercher = (texte, { signal }) => fetch("/api/search?format=hub&q=" + encodeURIComponent(texte), { signal }).then((r) => (r.ok ? r.json() : []));
+      }
+      if (matchMedia("(min-width: 1000px)").matches) for (const [page, n] of Object.entries(d.menus || {})) Commun.pastille(page, n);
+      if (d.dossiers) {
+        const style = document.createElement("style");
+        style.textContent = d.css;
+        document.head.append(style);
+        Commun.groupe("Dossiers", d.dossiers, { bouton: { attribut: "data-nouveau-dossier", titre: "Nouveau dossier" }, vide: "Aucun dossier" });
+      } else Commun.pastille("recherche", 0);
+    }).catch(() => {});
+    document.addEventListener("click", (e) => {
+      if (e.target.closest && e.target.closest("[data-nouveau-dossier]")) location.assign("/settings/folders?nouveau=1");
     });
   </script>
 </head>

@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.4.2",
+    "date": "2026-12-31",
+    "titre": "Comme l'ancien RecipeLog",
+    "corrections": [
+      "Les dossiers et leur couleur sont de nouveau dans le menu de gauche, aussi sur la page Paramètres.",
+      "Le menu de gauche reprend l'ordre et les noms de l'ancien RecipeLog, avec « Prix fournisseurs » et « Thèmes PDF ».",
+      "« Rechercher… », la loupe du téléphone et Ctrl K cherchent de nouveau dans tout RecipeLog : recettes, ingrédients, dossiers, fournisseurs.",
+      "Deux aides parlaient encore des Réglages au lieu des Paramètres."
+    ]
+  },
+  {
     "version": "3.4.1",
     "date": "2026-12-30",
     "titre": "Mise au point avant l'installation",
