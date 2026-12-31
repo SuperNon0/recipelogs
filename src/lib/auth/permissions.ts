@@ -1,5 +1,5 @@
 /**
- * Liste des permissions qu'un rôle peut recevoir (Réglages → Comptes → Rôles).
+ * Liste des permissions qu'un rôle peut recevoir (Paramètres → Comptes → Rôles).
  * L'administrateur crée ses rôles (Apprenti, Chef…) et coche ce que chacun
  * peut faire. Fichier sans accès à la base : utilisable côté client.
  *

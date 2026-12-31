@@ -56,6 +56,10 @@ describe("gardes des droits", () => {
         // Robot CookLog : protégé par la clé du robot (test suivant).
         !f.includes(join("api", "cooklog")) &&
         !f.includes(join("api", "health")) &&
+        // Adresse d'API inconnue : une réponse 404 fixe.
+        !f.includes("[...inconnu]") &&
+        // Mes données : réservé à la façade du hub (tests/hubDonnees.test.ts).
+        !f.includes(join("api", "hub")) &&
         // /auth/connexion, /auth/retour, /auth/deconnexion : connexion par Authentik,
         // ouvertes sans session comme /acces (c'est par elles qu'on en obtient une).
         !f.includes(join("app", "auth")),

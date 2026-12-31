@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Check, ChevronLeft, CircleAlert, Clapperboard, FolderOpen, MessageSquareText, Plug } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getMcpToken } from "@/lib/mcp/token";
@@ -38,9 +37,9 @@ export default async function ImportVideoSettingsPage() {
 
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <div className="page-head">
         <h1>Recettes depuis TikTok</h1>
         <p className="sub">
@@ -56,7 +55,7 @@ export default async function ImportVideoSettingsPage() {
         {status(
           !!token,
           "Accès MCP",
-          token ? "Activé : Claude peut utiliser l'outil « Lire une vidéo »" : "Coupé : active-le dans Réglages → Accès MCP",
+          token ? "Activé : Claude peut utiliser l'outil « Lire une vidéo »" : "Coupé : active-le dans Paramètres → Accès MCP",
           Plug,
         )}
         {status(

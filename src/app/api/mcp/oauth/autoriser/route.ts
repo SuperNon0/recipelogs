@@ -17,6 +17,8 @@ import { oauthNotFound } from "@/lib/mcp/oauthHttp";
 import { SESSION_COOKIE, sessionSecret, verifySession } from "@/lib/auth/session";
 import { consentPage, oauthErrorPage } from "@/lib/mcp/oauthPages";
 import { moduleActif } from "@/lib/droits";
+import { hubMode, personneHub } from "@/lib/auth/hub";
+import { noteHubMcpEmail } from "@/lib/mcp/oauth";
 
 /**
  * Page « Autoriser Claude à utiliser RecipeLog ? ».
@@ -27,6 +29,11 @@ import { moduleActif } from "@/lib/droits";
 export const dynamic = "force-dynamic";
 
 function sessionEmail(req: NextRequest): string | null {
+  // Version du hub : la Passerelle a connecté la personne ; seule une personne admin du hub branche Claude.
+  if (hubMode()) {
+    const p = personneHub(req.headers);
+    return p?.admin ? p.email : null;
+  }
   const secret = sessionSecret();
   if (!secret) return null;
   const check = verifySession(req.cookies.get(SESSION_COOKIE)?.value, secret);
@@ -68,13 +75,20 @@ export async function GET(req: NextRequest) {
 
   // Pas encore connecté : connexion habituelle du site (Authentik), puis retour sur cette page.
   const email = sessionEmail(req);
+  if (!email && hubMode()) {
+    return oauthErrorPage(
+      "Accès refusé",
+      "Seule une personne administratrice du hub peut brancher Claude sur RecipeLog. Ouvre cette page depuis la Passerelle, connecté avec ton compte.",
+      403,
+    );
+  }
   if (!email) {
     const retour = req.nextUrl.pathname + req.nextUrl.search;
     const res = NextResponse.redirect(new URL(`/auth/connexion?retour=${encodeURIComponent(retour)}`, setup.base), 303);
     res.headers.set("Cache-Control", "no-store");
     return res;
   }
-  if (!(await accountMayUseMcp(email))) {
+  if (!hubMode() && !(await accountMayUseMcp(email))) {
     return oauthErrorPage(
       "Accès refusé",
       `Le compte ${email} n'a pas le droit de brancher Claude sur ce RecipeLog. Il faut la permission « Gérer l'accès Claude (MCP) » : demande-la à un administrateur, ou déconnecte-toi pour changer de compte.`,
@@ -118,7 +132,8 @@ export async function POST(req: NextRequest) {
   if (form.get("choix") !== "autoriser") {
     return back({ error: "access_denied", error_description: "La personne a refusé." });
   }
-  if (!(await accountMayUseMcp(email))) return back({ error: "access_denied", error_description: "Compte sans le droit de brancher Claude." });
+  if (hubMode()) await noteHubMcpEmail(email);
+  else if (!(await accountMayUseMcp(email))) return back({ error: "access_denied", error_description: "Compte sans le droit de brancher Claude." });
   const { generation } = await getOauthState();
   const code = issueCode(consent, email, generation, setup.key);
   await noteConnection(consent.clientName, email).catch(() => {});

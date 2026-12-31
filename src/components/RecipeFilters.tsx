@@ -70,7 +70,7 @@ export function RecipeFilters({
       </label>
 
       {(allCategories.length > 0 || allTags.length > 0) && (
-        <div className="chips" role="toolbar" aria-label="Filtres">
+        <div className="rl-chips" role="toolbar" aria-label="Filtres">
           <button
             type="button"
             className="fl-chip"

@@ -1,0 +1,6 @@
+{
+  "name": "recipelog-hub",
+  "private": true,
+  "type": "module",
+  "description": "Façade de RecipeLog pour la Passerelle super-nono.cc (kit Node du hub). Ses dépendances (express) sont dans le package.json du dossier parent."
+}

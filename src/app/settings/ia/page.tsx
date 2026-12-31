@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { requirePage } from "@/lib/auth/guard";
 import { getReglagesIA, versPublic, FOURNISSEURS_IA } from "@/lib/ia/reglages";
@@ -19,17 +18,17 @@ export default async function AiSettingsPage() {
   }
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <div className="page-head">
         <h1>Lecture des factures</h1>
         <p className="sub">Une photo ou un PDF de facture ou de mercuriale devient des lignes de prix, lues par l&apos;IA ou par Claude</p>
       </div>
-      <AnalyseSettings initial={modes} quota={reglages.plateforme ? (quota ?? "injoignable") : null} />
+      <AnalyseSettings initial={modes} quota={reglages.plateforme ? (quota ?? "injoignable") : null} hub={reglages.mode === "hub"} />
       {/* RecipeLog en ligne : l'IA vient de RecipeLog et le panel l'ouvre ou la coupe, rien d'autre à régler.
           Installé chez soi : le client met sa propre clé d'IA. */}
-      {!reglages.plateforme && !reglages.demo && (
+      {reglages.mode !== "hub" && !reglages.plateforme && !reglages.demo && (
         <>
           <h2 className="sect-title" style={{ marginTop: 18 }}>Ta clé d&apos;IA</h2>
           <AiSettings initial={reglages} quota={null} fournisseurs={FOURNISSEURS_IA} />

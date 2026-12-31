@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { requirePage } from "@/lib/auth/guard";
 import { loadSoldProducts } from "@/lib/soldProducts";
@@ -12,9 +11,9 @@ export default async function SoldProductsPage() {
   const data = await loadSoldProducts();
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <SoldProducts {...data} />
     </div>
   );

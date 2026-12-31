@@ -1,0 +1,28 @@
+[
+  {
+    "version": "3.4.1",
+    "date": "2026-12-30",
+    "titre": "Mise au point avant l'installation",
+    "corrections": [
+      "Les pages prennent toute la largeur de l'écran.",
+      "Le menu de gauche montre de nouveau les nombres, et un « + » crée un dossier.",
+      "Une facture très remplie est relue en plus petits morceaux, au lieu d'être refusée tout de suite.",
+      "Une erreur de RecipeLog arrive dans le journal du hub.",
+      "L'aide de la page « Accès de Claude » parle de la connexion du hub.",
+      "Les noms des lignes ont de nouveau la couleur du texte."
+    ]
+  },
+  {
+    "version": "3.4.0",
+    "date": "2026-12-30",
+    "titre": "RecipeLog arrive dans ton hub",
+    "points": [
+      "RecipeLog s'ouvre depuis ton hub, avec la connexion du hub : plus de connexion à part.",
+      "Tout ce que tu as dans RecipeLog V3.3 est là : recettes, production, courses, fournisseurs, commandes, factures et CookLog.",
+      "La barre, les couleurs, les animations et la page Paramètres sont celles du hub, comme sur tes autres sites.",
+      "Tes factures et tes mercuriales sont lues par l'IA du hub. Un document trop long se garde pour Claude, comme avant.",
+      "Mes données : tout le site (recettes, prix, factures, photos) dans un seul fichier, et l'inverse, avec un aperçu avant de remplacer.",
+      "Le hub surveille RecipeLog, le met à jour, garde ses erreurs et le sauvegarde avant chaque mise à jour, base comprise."
+    ]
+  }
+]

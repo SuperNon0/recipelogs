@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronLeft, Download, FileSpreadsheet } from "lucide-react";
 import { TABLEAUX, type Tableau } from "@/lib/achatsExport";
@@ -35,9 +34,9 @@ export default async function ExportPage() {
   const parlerRecettes = sesRecettes && (recettes.length > 0 || !sesAchats || (await moduleActif("recettes")));
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <div className="page-head">
         <h1>{sesAchats ? "Exporter mes données" : "Exporter des recettes"}</h1>
         <p className="sub">Tes données sont à toi : tu peux les sortir quand tu veux, quelle que soit ton offre</p>
@@ -81,10 +80,10 @@ export default async function ExportPage() {
               Recettes
               <Help
                 title="Exporter des recettes"
-                example="Coche « Tarte au citron », télécharge le fichier, puis dans l'autre RecipeLog : Réglages → Import JSON → choisis ce fichier → Importer."
+                example="Coche « Tarte au citron », télécharge le fichier, puis dans l'autre RecipeLog : Paramètres → Import JSON → choisis ce fichier → Importer."
               >
                 Coche les recettes à copier, puis télécharge le fichier. Dans l&apos;autre RecipeLog, ouvre
-                Réglages → Import JSON et choisis ce fichier : les recettes y sont recréées avec leurs
+                Paramètres → Import JSON et choisis ce fichier : les recettes y sont recréées avec leurs
                 ingrédients, étapes, notes, rendement, moule, prix de vente, dossier et catégories (créés
                 s&apos;ils n&apos;existent pas là-bas). Une recette qui existe déjà là-bas sous le même nom
                 est laissée telle quelle. Rien n&apos;est retiré d&apos;ici.

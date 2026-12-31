@@ -157,7 +157,7 @@ export function Telecommande({ recette, raccourcis = [], children }: { recette?:
   const session = robot ? resteSession(robot) : null;
 
   return (
-    <ZoneRobot.Provider value={{ lancerEtape, blocage: pilote ? blocage : "Ce robot n'a pas le droit « piloter » (Réglages → CookLog).", actif: !!robot && pilote && !enCours }}>
+    <ZoneRobot.Provider value={{ lancerEtape, blocage: pilote ? blocage : "Ce robot n'a pas le droit « piloter » (Paramètres → CookLog).", actif: !!robot && pilote && !enCours }}>
       {robot && (
         <div className={`ck-tc${enLigne ? " en-ligne" : ""}`}>
           <div className="ck-tc-tete">
@@ -183,7 +183,7 @@ export function Telecommande({ recette, raccourcis = [], children }: { recette?:
           </div>
 
           {!pilote ? (
-            <p className="ck-tc-note">Ce robot peut lire les recettes, mais pas recevoir d&apos;ordres : coche « Piloter » dans Réglages → CookLog.</p>
+            <p className="ck-tc-note">Ce robot peut lire les recettes, mais pas recevoir d&apos;ordres : coche « Piloter » dans Paramètres → CookLog.</p>
           ) : (
             <>
               <div className="ck-tc-distance">

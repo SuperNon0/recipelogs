@@ -40,6 +40,7 @@ function deniedMessage(access: Access, viewer?: Viewer): string {
   // Plateforme : session finie (7 jours sans visite) ou déconnexion dans un autre onglet.
   if (viewer?.kind === "anonymous" && authMode() === "oidc") return "Ta session a expiré : recharge la page pour te reconnecter (ce que tu étais en train d'écrire n'est pas enregistré).";
   if (access === "read") return "Accès refusé : ton compte n'est pas actif.";
+  if (authMode() === "hub") return "Réservé aux administrateurs du hub.";
   const p = PERMISSIONS.find((x) => x.key === access);
   return `Ton rôle n'a pas la permission « ${p?.label ?? access} ».`;
 }
@@ -47,7 +48,7 @@ function deniedMessage(access: Access, viewer?: Viewer): string {
 export const MESSAGE_MODULE = "Cette partie de RecipeLog n'est pas activée sur ton site.";
 
 export const MESSAGE_LECTURE =
-  "Ce RecipeLog est en lecture seule : tu peux tout lire et tout exporter, mais plus rien créer ni modifier. Réglages → Mon offre t'explique pourquoi.";
+  "Ce RecipeLog est en lecture seule : tu peux tout lire et tout exporter, mais plus rien créer ni modifier. Paramètres → Mon offre t'explique pourquoi.";
 
 /** Plateforme : le module coupé dans le panel qui ferme cette partie (null si elle est ouverte). */
 async function partieCoupee(access: Access, besoins: readonly Besoin[]): Promise<ModuleCle | null> {

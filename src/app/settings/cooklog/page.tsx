@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { headers } from "next/headers";
 import { ChevronLeft } from "lucide-react";
 import { requirePage } from "@/lib/auth/guard";
@@ -23,9 +22,9 @@ export default async function CooklogSettingsPage() {
   ]);
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <div className="page-head">
         <h1>CookLog</h1>
         <p className="sub">Le robot Monsieur Cuisine relié à RecipeLog</p>

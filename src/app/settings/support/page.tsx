@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { hubMode } from "@/lib/auth/hub";
+import { redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { requirePage } from "@/lib/auth/guard";
 import { realAccountOf } from "@/lib/auth/viewer";
@@ -9,6 +10,7 @@ import { SupportCenter } from "@/components/settings/SupportCenter";
 export const dynamic = "force-dynamic";
 
 export default async function SupportPage({ searchParams }: { searchParams: Promise<{ depuis?: string }> }) {
+  if (hubMode()) redirect("/parametres");
   const viewer = await requirePage("read");
   const { depuis } = await searchParams;
   const email = realAccountOf(viewer)?.email ?? null;
@@ -26,9 +28,9 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <div className="page-head">
         <h1>Signaler un problème</h1>
         <p className="sub">Un souci, une question ou une idée : l'équipe RecipeLog te répond ici et par e-mail</p>

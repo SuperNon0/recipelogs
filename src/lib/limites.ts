@@ -12,7 +12,7 @@ import { ErreurAffichable } from "@/lib/actionResult";
  */
 export class LimiteAtteinte extends ErreurAffichable {}
 
-const FIN = " Tu peux en demander plus dans Réglages → Mon offre.";
+const FIN = " Tu peux en demander plus dans Paramètres → Mon offre.";
 
 /** Refuse si ajouter `ajout` recettes dépasse la limite de l'offre. */
 export async function verifierRecettes(ajout = 1): Promise<void> {

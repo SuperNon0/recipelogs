@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Compass } from "lucide-react";
+import { SearchField } from "@/components/ui/SearchField";
 import { EmptyState } from "@/components/EmptyState";
 import { CASES, RACCOURCIS } from "@/components/accueil/cases";
 import { preparerDepart } from "@/lib/depart";
@@ -38,6 +39,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <h1>Accueil</h1>
         <p className="sub accueil-jour">{new Date().toLocaleDateString("fr-FR", { timeZone: FUSEAU, weekday: "long", day: "numeric", month: "long" })}</p>
       </div>
+
+      <SearchField />
 
       {raccourcis.length > 0 && (
         <nav className="q-tuiles accueil-raccourcis" aria-label="Raccourcis">

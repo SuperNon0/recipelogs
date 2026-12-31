@@ -383,7 +383,7 @@ function NouvelleFactureModal({
 
 /**
  * « Analyser par l'IA » ou « Garder pour Claude » : seulement ce que l'offre
- * permet (panel), le mode préféré (Réglages → Lecture des factures) en premier.
+ * permet (panel), le mode préféré (Paramètres → Lecture des factures) en premier.
  */
 function ChoixAnalyse({
   etat, merc, occupe, iaPrete, onEnregistrer,
@@ -436,7 +436,7 @@ function ChoixAnalyse({
           ) : (
             <>« Garder pour plus tard » : {doc} attend dans « À traiter », {ou}, pour la faire lire par l&apos;IA quand tu veux. </>
           )}
-          {modes.ia && modes.mcp && <>Le bouton mis en avant se choisit dans Réglages → Lecture des factures. </>}
+          {modes.ia && modes.mcp && <>Le bouton mis en avant se choisit dans Paramètres → Lecture des factures. </>}
           Dans tous les cas, {merc ? "le fichier est gardé" : "la photo est gardée et sera jointe à la facture"}.
         </Help>
       </span>

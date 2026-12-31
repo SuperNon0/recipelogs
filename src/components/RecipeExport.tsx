@@ -9,8 +9,8 @@ import { Help } from "@/components/ui/Help";
 type Item = { id: number; name: string; folder: { name: string; color: string } | null; categories: string[]; sous: number };
 
 /**
- * Réglages → Exporter des recettes : recherche, cases à cocher, puis un fichier
- * à importer dans un autre RecipeLog (Réglages → Import JSON).
+ * Paramètres → Exporter des recettes : recherche, cases à cocher, puis un fichier
+ * à importer dans un autre RecipeLog (Paramètres → Import JSON).
  */
 export function RecipeExport({ recettes }: { recettes: Item[] }) {
   const [query, setQuery] = useState("");
@@ -70,7 +70,7 @@ export function RecipeExport({ recettes }: { recettes: Item[] }) {
       const extra = r.nombre - selected.size;
       setResult({
         ok: true,
-        text: `${r.nombre} recette${r.nombre > 1 ? "s" : ""} dans le fichier${extra > 0 ? ` (dont ${extra} sous-recette${extra > 1 ? "s" : ""} ajoutée${extra > 1 ? "s" : ""})` : ""}. Dans l'autre RecipeLog : Réglages → Import JSON.`,
+        text: `${r.nombre} recette${r.nombre > 1 ? "s" : ""} dans le fichier${extra > 0 ? ` (dont ${extra} sous-recette${extra > 1 ? "s" : ""} ajoutée${extra > 1 ? "s" : ""})` : ""}. Dans l'autre RecipeLog : Paramètres → Import JSON.`,
       });
     } catch (e) {
       setResult({ ok: false, text: e instanceof Error ? e.message : "L'export a échoué." });

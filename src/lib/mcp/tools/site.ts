@@ -52,7 +52,7 @@ export const SITE_TOOLS: McpTool[] = [
         prisma.purchaseOrder.count({ where: { manual: false } }),
       ]);
       return text({
-        ...(lecture ? { lecture_seule: "Ce RecipeLog est en lecture seule : tout se lit et s'exporte, rien ne se crée ni ne se modifie. La page Réglages → Mon offre explique pourquoi." } : {}),
+        ...(lecture ? { lecture_seule: "Ce RecipeLog est en lecture seule : tout se lit et s'exporte, rien ne se crée ni ne se modifie. La page Paramètres → Mon offre explique pourquoi." } : {}),
         ...(off.has("recettes") ? {} : { recettes, ingredients, dossiers, categories }),
         ...(off.has("cahiers") ? {} : { cahiers }),
         ...(off.has("courses") ? {} : { listes_de_courses: listes }),
@@ -66,7 +66,7 @@ export const SITE_TOOLS: McpTool[] = [
     name: "importer_recettes_json",
     title: "Importer des recettes",
     description:
-      "Ajoute des recettes en lot, comme Réglages → Import JSON. Une recette dont le nom existe déjà est ignorée. Unités acceptées : g, kg, ml, cl, dl, l, cc, cs, pièce, qs (converties automatiquement). Accepte tel quel le JSON de exporter_recettes_json (rendement, moule, dossier et catégories existants, étiquettes, favori, note).",
+      "Ajoute des recettes en lot, comme Paramètres → Import JSON. Une recette dont le nom existe déjà est ignorée. Unités acceptées : g, kg, ml, cl, dl, l, cc, cs, pièce, qs (converties automatiquement). Accepte tel quel le JSON de exporter_recettes_json (rendement, moule, dossier et catégories existants, étiquettes, favori, note).",
     inputSchema: {
       type: "object",
       properties: {
@@ -160,7 +160,7 @@ export const SITE_TOOLS: McpTool[] = [
     name: "etat_du_site",
     title: "État du site",
     description:
-      "Donne la version de RecipeLog, l'heure de démarrage du serveur et les dernières mises à jour installées. Les mises à jour du site se font uniquement depuis le panel d'administration de la plateforme.",
+      "Donne la version de RecipeLog, l'heure de démarrage du serveur et les dernières mises à jour installées. Les mises à jour du site se font dans le hub (la Passerelle), jamais ici.",
     inputSchema: { type: "object", properties: {} },
     annotations: READ,
     run: async () => {

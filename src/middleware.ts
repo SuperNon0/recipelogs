@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SHARE_ENABLED } from "@/lib/features";
 import { PATH_HEADER, SEARCH_HEADER } from "@/lib/auth/path";
 import { BUILD_ID } from "@/lib/appGuard";
+import { hubMode, vientDeLaFacade } from "@/lib/auth/hub";
 
 
 /**
@@ -25,6 +26,11 @@ import { BUILD_ID } from "@/lib/appGuard";
  */
 export function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
+
+  // Version du hub : seule la façade (hub/serveur.ts) parle à Next.js. Elle a déjà vérifié la Passerelle.
+  if (hubMode() && !vientDeLaFacade(req.headers)) {
+    return new NextResponse("Passe par la Passerelle pour ouvrir RecipeLog.", { status: 401 });
+  }
 
   // Fiches OAuth de l'accès MCP (connexion de Claude par Authentik) : les
   // adresses /.well-known/… imposées par les normes sont servies par
@@ -55,8 +61,7 @@ export function middleware(req: NextRequest) {
   headers.set(PATH_HEADER, path);
   headers.set(SEARCH_HEADER, req.nextUrl.search);
   const res = NextResponse.next({ request: { headers } });
-  // Démarrage rapide (public/sw.js) : la copie de l'accueil gardée sur le
-  // téléphone sait de quelle version du site elle vient.
+  // De quelle version du site vient cette page.
   if (BUILD_ID) res.headers.set("x-recipelog-build", BUILD_ID);
   return res;
 }

@@ -623,7 +623,7 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
       <span style={{ fontSize: 13.5, color: "var(--soft)" }}>{label}</span>
-      <button type="button" role="switch" aria-checked={checked} aria-label={label} className="fl-switch" onClick={() => onChange(!checked)} />
+      <input type="checkbox" role="switch" checked={checked} aria-label={label} className="sw" onChange={() => onChange(!checked)} />
     </div>
   );
 }

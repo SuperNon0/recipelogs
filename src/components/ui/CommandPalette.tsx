@@ -73,10 +73,10 @@ const ACTIONS: (Item & { needs?: Permission })[] = [
   { key: "a-fact", group: "Actions", label: "Factures", href: "/factures", icon: Receipt, needs: "costs.view" },
   { key: "a-com", group: "Actions", label: "Commandes fournisseurs", href: "/fournisseurs/commandes", icon: ShoppingCart, needs: "costs.view" },
   { key: "a-th", group: "Actions", label: "Thèmes PDF", href: "/settings/themes", icon: Palette, needs: "organize.edit" },
-  { key: "a-set", group: "Actions", label: "Réglages", href: "/settings", icon: Settings2 },
+  { key: "a-set", group: "Actions", label: "Paramètres", href: "/parametres", icon: Settings2 },
 ];
 
-/** Fenêtre de recherche globale, ouverte par Ctrl K (ou ⌘ K sur Mac). */
+/** Fenêtre de recherche globale, ouverte par le champ « Rechercher » des pages (Ctrl K est gardé pour le hub). */
 export function CommandPalette() {
   const ouvert = useAdresseOuverte();
   const can = useCan();
@@ -96,17 +96,9 @@ export function CommandPalette() {
   }, []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setOpen((v) => !v);
-      }
-    };
     const onOpen = () => setOpen(true);
-    window.addEventListener("keydown", onKey);
     window.addEventListener(OPEN_SEARCH_EVENT, onOpen);
     return () => {
-      window.removeEventListener("keydown", onKey);
       window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
     };
   }, []);
@@ -189,7 +181,12 @@ export function CommandPalette() {
   const go = (it: Item | undefined) => {
     if (!it) return;
     close();
-    void peutQuitter().then((oui) => oui && router.push(it.href));
+    void peutQuitter().then((oui) => {
+      if (!oui) return;
+      // Paramètres est une page du hub : vrai chargement.
+      if (it.href === "/parametres") window.location.assign(it.href);
+      else router.push(it.href);
+    });
   };
 
   useEffect(() => {
@@ -272,7 +269,6 @@ export function CommandPalette() {
         <div className="cmdk-foot">
           <span>Flèches : naviguer</span>
           <span>Entrée : ouvrir</span>
-          <span>Ctrl K : ouvrir / fermer</span>
         </div>
       </div>
     </div>,

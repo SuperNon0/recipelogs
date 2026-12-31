@@ -224,9 +224,9 @@ export function AddSubRecipeDialog({
               {SUB_MODE_HELP.pivot_ingredient}
             </Help>
           </span>
-          <div className="fl-seg" style={{ alignSelf: "flex-start" }}>
+          <div className="seg fl-seg" style={{ alignSelf: "flex-start" }}>
             {(["mass_target", "coefficient", "pivot_ingredient"] as const).map((m) => (
-              <button key={m} type="button" aria-pressed={calcMode === m} onClick={() => setCalcMode(m)}>
+              <button key={m} type="button" aria-pressed={calcMode === m} className={calcMode === m ? "on" : undefined} onClick={() => setCalcMode(m)}>
                 {m === "mass_target" ? "Masse cible" : m === "coefficient" ? "Coefficient" : "Pivot"}
               </button>
             ))}

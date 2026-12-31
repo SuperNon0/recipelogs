@@ -2,7 +2,7 @@ import { prisma } from "./prisma";
 import { isPriceUnit, type IngredientPrice } from "./cost";
 
 /**
- * Ce que la fiche d'un ingrédient (Réglages → Ingrédients) apporte aux calculs
+ * Ce que la fiche d'un ingrédient (Paramètres → Ingrédients) apporte aux calculs
  * des recettes. Les lignes d'une recette sont reliées à la base par leur nom
  * (insensible à la casse), comme partout ailleurs dans l'app.
  */

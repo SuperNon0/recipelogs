@@ -12,7 +12,7 @@ import { getAnnonces } from "@/lib/auth/passerelle";
 
 export const DROITS = ["lire", "ecrire", "etat", "piloter"] as const;
 export type Droit = (typeof DROITS)[number];
-/** Donnés à la liaison. « ecrire » et « piloter » se cochent ensuite dans Réglages CookLog. */
+/** Donnés à la liaison. « ecrire » et « piloter » se cochent ensuite dans Paramètres → CookLog. */
 export const DROITS_DE_BASE: Droit[] = ["lire", "etat"];
 
 export const empreinte = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -65,7 +65,7 @@ export async function robotDeLaRequete(req: Request, droit: Droit | null): Promi
   const robot = await prisma.cooklogRobot.findUnique({ where: { keyHash: hash } });
   if (!robot || robot.revokedAt) return erreur(401, "cle", "Cette clé n'est plus valable : relie le robot de nouveau.");
   if (droit && !robot.rights.includes(droit)) {
-    return erreur(403, "droit", `Ce robot n'a pas le droit « ${droit} » (à cocher dans Réglages CookLog).`, { droit });
+    return erreur(403, "droit", `Ce robot n'a pas le droit « ${droit} » (à cocher dans Paramètres → CookLog).`, { droit });
   }
   // Dernier contact : écrit au plus une fois par minute.
   if (!robot.lastSeenAt || Date.now() - robot.lastSeenAt.getTime() > 60_000) {

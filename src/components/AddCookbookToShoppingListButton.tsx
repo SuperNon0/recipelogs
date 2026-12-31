@@ -109,11 +109,11 @@ export function AddCookbookToShoppingListDialog({
       </p>
 
       {lists && lists.length > 0 && (
-        <div className="fl-seg" style={{ alignSelf: "flex-start" }}>
-          <button type="button" aria-pressed={mode === "new"} onClick={() => setMode("new")}>
+        <div className="seg fl-seg" style={{ alignSelf: "flex-start" }}>
+          <button type="button" aria-pressed={mode === "new"} className={mode === "new" ? "on" : undefined} onClick={() => setMode("new")}>
             Nouvelle liste
           </button>
-          <button type="button" aria-pressed={mode === "existing"} onClick={() => setMode("existing")}>
+          <button type="button" aria-pressed={mode === "existing"} className={mode === "existing" ? "on" : undefined} onClick={() => setMode("existing")}>
             Liste existante
           </button>
         </div>

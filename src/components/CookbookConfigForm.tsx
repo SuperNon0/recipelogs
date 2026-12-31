@@ -376,7 +376,7 @@ export function CookbookConfigForm({
                   sont pas repris au sommaire.
                 </Help>
               </span>
-              <button type="button" role="switch" aria-checked={hasToc} aria-label="Sommaire" className="fl-switch" onClick={() => setHasToc(!hasToc)} />
+              <input type="checkbox" role="switch" checked={hasToc} aria-label="Sommaire" className="sw" onChange={() => setHasToc(!hasToc)} />
             </div>
             {hasToc && (
               <>
@@ -659,7 +659,7 @@ function Toggle({
         {label}
         {help && <Help title={label}>{help}</Help>}
       </span>
-      <button type="button" role="switch" aria-checked={checked} aria-label={label} className="fl-switch" onClick={() => onChange(!checked)} />
+      <input type="checkbox" role="switch" checked={checked} aria-label={label} className="sw" onChange={() => onChange(!checked)} />
     </div>
   );
 }

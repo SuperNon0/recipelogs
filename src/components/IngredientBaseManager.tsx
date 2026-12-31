@@ -339,7 +339,7 @@ export function IngredientBaseManager({
             </select>
           </div>
 
-          <div className="chips set-catchips">
+          <div className="rl-chips set-catchips">
             <button type="button" className="fl-chip" aria-pressed={catFilter === "all"} onClick={() => setCatFilter("all")}>
               Tous <b>{optimisticBases.length}</b>
             </button>

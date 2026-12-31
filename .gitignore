@@ -56,3 +56,7 @@ prisma/*.db-journal
 /data/pgdata/
 .claude/
 .git-log.txt
+
+# version du hub : données du site (base sauvegardée, photos, kit du hub)
+/data/
+/.hub-installer/

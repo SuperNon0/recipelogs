@@ -213,6 +213,12 @@ async function essayer(nom: string, off: Off, lecture: boolean, port: number, b:
       const ici = new URL(onglet.url()).pathname;
       const statut = r?.status() ?? 0;
       const coupee = (!!besoin && besoinCoupe([besoin], off)) || (lecture && modifie(permission));
+      // Version du hub : les réglages sont la page commune /parametres, servie par la façade (hub/serveur.ts) et
+      // absente ici, où Next.js tourne seul. On vérifie seulement que l'ancienne adresse y mène.
+      if (adresse === "/settings") {
+        if (ici !== "/parametres") ennuis.push(`${adresse} mène à ${ici} au lieu de /parametres`);
+        continue;
+      }
       if (statut >= 400) ennuis.push(`${adresse} répond ${statut}`);
       if (erreurs.length) ennuis.push(`${adresse} plante : ${erreurs[0]}`);
       if (coupee && ici === adresse.split("?")[0]) ennuis.push(`${adresse} s'ouvre encore`);

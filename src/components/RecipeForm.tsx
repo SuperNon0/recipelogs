@@ -418,7 +418,7 @@ export function RecipeForm({
             </label>
             <Help
               title="Produit vendu"
-              example="Croissant acheté congelé 0,39 € + 5 g de dorure : coût 0,42 €. Vendu 1,30 € : coche « Produit vendu », il apparaît dans Réglages → Produits vendus avec sa marge."
+              example="Croissant acheté congelé 0,39 € + 5 g de dorure : coût 0,42 €. Vendu 1,30 € : coche « Produit vendu », il apparaît dans Paramètres → Produits vendus avec sa marge."
             >
               Coche cette case pour un produit fini que tu vends. Il apparaît alors dans la page « Produits vendus » (dans les Réglages),
               qui montre pour chaque produit le coût de revient, le prix de vente et la marge en euros et en %. Le prix de vente se tape
@@ -505,13 +505,13 @@ export function RecipeForm({
             <Label text="Favori" />
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 36 }}>
               <span style={{ fontSize: 13.5, color: "var(--soft)" }}>Mettre dans les favoris</span>
-              <button
-                type="button"
+              <input
+                type="checkbox"
                 role="switch"
-                aria-checked={favorite}
+                checked={favorite}
                 aria-label="Favori"
-                className="fl-switch"
-                onClick={() => {
+                className="sw"
+                onChange={() => {
                   setFavorite(!favorite);
                   setDirty(true);
                 }}
@@ -549,11 +549,11 @@ export function RecipeForm({
         }
       >
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <div className="fl-seg" role="group" aria-label="Mode de saisie">
-            <button type="button" aria-pressed={ingredientMode === "list"} onClick={() => setIngredientMode("list")}>
+          <div className="seg fl-seg" role="group" aria-label="Mode de saisie">
+            <button type="button" aria-pressed={ingredientMode === "list"} className={ingredientMode === "list" ? "on" : undefined} onClick={() => setIngredientMode("list")}>
               Liste
             </button>
-            <button type="button" aria-pressed={ingredientMode === "text"} onClick={() => setIngredientMode("text")}>
+            <button type="button" aria-pressed={ingredientMode === "text"} className={ingredientMode === "text" ? "on" : undefined} onClick={() => setIngredientMode("text")}>
               Saisie en lot
             </button>
           </div>
@@ -927,7 +927,7 @@ function UnitHelp() {
     >
       L&apos;unité de chaque ingrédient. Les litres et les cuillères sont convertis en grammes pour la
       masse totale. Une pièce compte si son poids est réglé sur la fiche de l&apos;ingrédient
-      (Réglages → Ingrédients) ; « QS » (selon le goût) ne compte pas.
+      (Paramètres → Ingrédients) ; « QS » (selon le goût) ne compte pas.
     </Help>
   );
 }

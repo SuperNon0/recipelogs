@@ -73,6 +73,13 @@ const nextConfig: NextConfig = {
       type: "asset/resource",
       generator: { filename: "static/media/[name].[hash].js" },
     });
+    // Les briques de RecipeLog portent les classes du hub (boutons, cartes, puces).
+    config.module.rules.push({
+      test: /\.tsx$/,
+      include: path.resolve(__dirname, "src"),
+      enforce: "pre",
+      use: [{ loader: path.resolve(__dirname, "hub/classes-communes.cjs") }],
+    });
     // Le CSS (Tailwind) est toujours reconstruit, même quand le reste du build
     // vient du cache : le cache webpack a déjà resservi un ancien CSS sur le
     // serveur. Ça ne coûte que quelques secondes.

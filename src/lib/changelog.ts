@@ -11,6 +11,20 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "V3.4",
+    date: "2026-12-30",
+    title: "RecipeLog dans ton hub",
+    summary:
+      "Une version de RecipeLog branchée à ton hub : sa connexion, sa barre, ses couleurs, ses Paramètres et son IA. Toutes les fonctions de RecipeLog sont gardées.",
+    features: [
+      "La connexion, la barre, les couleurs, les animations et la page Paramètres sont celles du hub",
+      "Les factures et les mercuriales sont lues par l'IA du hub ; un document trop long se garde pour Claude",
+      "Mes données : tout le site dans un seul fichier, et l'inverse, avec un aperçu avant de remplacer",
+      "Une recherche dans tout RecipeLog, en haut de l'accueil",
+    ],
+    fixes: [],
+  },
+  {
     version: "V3.3",
     date: "2026-12-29",
     title: "CookLog : tes recettes sur le Monsieur Cuisine",

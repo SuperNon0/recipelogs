@@ -123,7 +123,7 @@ export async function envoyerOrdre(robotId: number, type: string, charge: Charge
     const t = type as TypeOrdre;
     const robot = await prisma.cooklogRobot.findFirst({ where: { id: robotId, revokedAt: null } });
     if (!robot) throw new ErreurAffichable("Robot introuvable.");
-    if (!robot.rights.includes("piloter")) throw new ErreurAffichable("Ce robot n'a pas le droit « piloter » : coche-le dans Réglages → CookLog.");
+    if (!robot.rights.includes("piloter")) throw new ErreurAffichable("Ce robot n'a pas le droit « piloter » : coche-le dans Paramètres → CookLog.");
     if (t === "lancer" || t === "reprendre") {
       const b = blocageLancement(robot);
       if (b) throw new ErreurAffichable(b);

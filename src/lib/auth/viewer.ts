@@ -7,6 +7,7 @@ import { authMode, getAuthSettings } from "./config";
 import { SESSION_COOKIE, sessionSecret, verifySession } from "./session";
 import { audit } from "./audit";
 import { isResponsableEmail } from "./responsable";
+import { personneHub } from "./hub";
 import { currentService } from "./service";
 import { tokenFromRequest, verifyCloudflareJwt } from "./cloudflare";
 import { PERMISSIONS_ECRITURE, rolePermissions, type Access, type Permission } from "./permissions";
@@ -98,17 +99,26 @@ export async function verifiedEmail(): Promise<{ email: string } | { error: stri
   return check.ok ? { email: check.email } : { error: check.error };
 }
 
+/** Version du hub : ce que la charte range dans Administration, réservé aux admins du hub. */
+const ADMIN_DU_HUB: Permission[] = ["mcp.manage", "accounts.manage"];
+
 export const getViewer = cache(async (): Promise<Viewer> => {
   const viewer = await quiVient();
   if (viewer.kind !== "open" && viewer.kind !== "account") return viewer;
   const { off, lecture } = await droits();
-  const coupees = [...new Set([...permissionsCoupees(off), ...(lecture ? PERMISSIONS_ECRITURE : [])])];
+  const coupees = [...new Set([...((viewer.kind === "open" && viewer.coupees) || []), ...permissionsCoupees(off), ...(lecture ? PERMISSIONS_ECRITURE : [])])];
   return coupees.length ? { ...viewer, coupees } : viewer;
 });
 
 async function quiVient(): Promise<Viewer> {
   // Outils MCP appelés avec la clé secrète (voir lib/auth/service.ts).
   if (currentService()) return { kind: "open" };
+  // Hub : la personne vérifiée par la façade.
+  if (authMode() === "hub") {
+    const personne = personneHub(await headers());
+    if (!personne) return { kind: "anonymous", error: "Passe par la Passerelle." };
+    return personne.admin ? { kind: "open" } : { kind: "open", coupees: ADMIN_DU_HUB };
+  }
   const settings = await getAuthSettings();
   if (!settings.enabled) return { kind: "open" };
 

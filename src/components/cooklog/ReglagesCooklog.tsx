@@ -20,7 +20,7 @@ const DROITS: { cle: string; nom: string; aide: string }[] = [
   { cle: "piloter", nom: "Recevoir des ordres", aide: "RecipeLog peut ouvrir une recette sur le robot, le mettre en pause, l'arrêter, le mettre en veille et, si le contrôle à distance est actif sur le robot, lancer un programme. Le robot vérifie toujours lui-même le couvercle, le bol et ses limites." },
 ];
 
-/** Réglages → CookLog : relier un robot, ses droits, la télécommande et les raccourcis. */
+/** Paramètres → CookLog : relier un robot, ses droits, la télécommande et les raccourcis. */
 export function ReglagesCooklog({ adresse, robots, raccourcis, dossier, nbRecettes }: { adresse: string; robots: RobotVu[]; raccourcis: Raccourci[]; dossier: number | null; nbRecettes: number }) {
   const [copie, setCopie] = useState(false);
   return (

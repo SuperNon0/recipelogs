@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { getMcpToken } from "@/lib/mcp/token";
 import { MCP_TOOL_GROUPS, outilOuvert } from "@/lib/mcp/tools";
@@ -27,9 +26,9 @@ export default async function McpSettingsPage() {
 
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <div className="page-head">
         <h1>Accès MCP</h1>
         <p className="sub">Laisser Claude consulter et gérer RecipeLog</p>

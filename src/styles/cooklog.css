@@ -112,11 +112,10 @@ button.ck-pastille { cursor: pointer; }
 .ck-tc-lancer { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin-top: 10px; font-weight: 600; font-size: 14px; }
 .ck-tc-note { margin: 0; font-size: 13px; color: var(--muted); }
 .ck-tc-vide { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
-.ck-tc-suivi { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); font-size: 13.5px; animation: ck-apparait .25s var(--ease); }
+.ck-tc-suivi { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); font-size: 13.5px; animation: entre .25s var(--ease); }
 .ck-tc-suivi.attente { background: var(--card); color: var(--soft); }
 .ck-tc-suivi.ok { background: var(--ok-dim); color: var(--ok); }
 .ck-tc-suivi.ko { background: var(--danger-dim); color: var(--danger); }
-@keyframes ck-apparait { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 .ck-lancer { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 4px 10px; border: 1px solid var(--line2); border-radius: 999px; background: var(--card); color: var(--accent); font-size: 12.5px; font-weight: 600; cursor: pointer; vertical-align: middle; transition: background .15s var(--ease); }
 .ck-lancer:hover:not(:disabled) { background: var(--acc-dim); }
 .ck-lancer:disabled { color: var(--muted); cursor: not-allowed; opacity: .7; }

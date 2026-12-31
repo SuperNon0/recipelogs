@@ -397,7 +397,7 @@ function BlocTri({
   );
 }
 
-/** Raccourcis ajoutés dans Réglages → CookLog, montrés après les 4 de base. */
+/** Raccourcis ajoutés dans Paramètres → CookLog, montrés après les 4 de base. */
 export const RaccourcisPerso = createContext<{ nom: string; machine: Partial<Machine> }[]>([]);
 
 export function ReglageMachine({ m, poser, manuelSeul = false }: { m: Machine; poser: (m: Machine) => void; manuelSeul?: boolean }) {

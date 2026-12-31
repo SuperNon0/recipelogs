@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { hubMode } from "@/lib/auth/hub";
+import { redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requirePage } from "@/lib/auth/guard";
@@ -16,6 +17,7 @@ import { limites } from "@/lib/droits";
 export const dynamic = "force-dynamic";
 
 export default async function AccountsSettingsPage() {
+  if (hubMode()) redirect("/parametres");
   const viewer = await requirePage("accounts.manage");
   // Plateforme : module « Rôles » coupé → Administrateur et Membre seulement ; nombre de rôles de l'offre.
   const fixes = await rolesFixes();
@@ -67,9 +69,9 @@ export default async function AccountsSettingsPage() {
 
   return (
     <div className="set-page">
-      <Link href="/settings" className="crumb">
-        <ChevronLeft size={14} /> Réglages
-      </Link>
+      <a href="/parametres" className="crumb">
+        <ChevronLeft size={14} /> Paramètres
+      </a>
       <div className="page-head">
         <h1>Comptes</h1>
         <p className="sub">Qui peut entrer sur RecipeLog, et ce que chacun peut y faire</p>

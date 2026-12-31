@@ -277,7 +277,7 @@ body[data-no~="cookbooks.edit"] .cb-head {
   white-space: nowrap;
 }
 
-@media (max-width: 899px) {
+@media (max-width: 999px) {
   .cb-table {
     margin: 0 -4px;
   }
@@ -454,7 +454,7 @@ body[data-no~="cookbooks.edit"] .cb-head {
   padding: 16px;
 }
 
-@media (max-width: 899px) {
+@media (max-width: 999px) {
   .cb-head + .cb-item {
     border-top: none;
   }

@@ -108,6 +108,17 @@ export function AccessGate({ viewer, need, logout }: { viewer: Viewer; need?: Ac
       </Card>
     );
   }
+  // Version du hub : une page d'administration, ouverte par une personne qui n'est pas admin du hub.
+  if (need && need !== "read") {
+    return (
+      <Card logout={logout} icon={ShieldAlert} tone="var(--pending)" title="Page non disponible">
+        <p className="access-text">Cette page est réservée aux administrateurs du hub.</p>
+        <a href="/" className="fl-btn fl-btn-secondary access-full">
+          Retour à l&apos;accueil
+        </a>
+      </Card>
+    );
+  }
   return null;
 }
 

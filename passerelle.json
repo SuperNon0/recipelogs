@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "nom": "RecipeLog",
+  "langage": "node",
+  "utilisateur": "recipelog",
+  "service": {"type": "systemd", "nom": "recipelog"},
+  "installer": ["bash hub/installer.sh"],
+  "sante": "http://127.0.0.1:3000/sante",
+  "sauvegarde": {
+    "avant": ["bash hub/sauver-base.sh"],
+    "chemins": ["data/"],
+    "exclure": ["data/kit/commun-secours/"]
+  },
+  "modules": ["parametres", "apparence", "identite", "ecran_accueil", "donnees", "maj", "version", "journal", "statut", "aide", "maintenance", "botpanel"],
+  "nouveautes": "nouveautes.json",
+  "idees": "docs/IDEES.md"
+}

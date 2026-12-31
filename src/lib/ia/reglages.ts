@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { isDemo } from "@/lib/demo";
+import { hubMode } from "@/lib/auth/hub";
 
 /**
  * Réglages de la lecture des factures par IA (table settings, clé « ia ») :
@@ -8,11 +9,12 @@ import { isDemo } from "@/lib/demo";
  *   plateforme (la passerelle est réglée) ;
  * - cle : le client met sa propre clé (Claude, ChatGPT ou Gemini), il paie
  *   directement son fournisseur d'IA, sans limite de la plateforme ;
+ * - hub (version du hub) : l'IA du hub, toujours ; aucune clé ici (ia/hub.ts) ;
  * - off : pas de lecture par IA.
  * La clé n'est jamais renvoyée au navigateur : seulement ses 4 derniers caractères.
  */
 export type FournisseurIA = "anthropic" | "openai" | "gemini";
-export type ModeIA = "plateforme" | "cle" | "off";
+export type ModeIA = "plateforme" | "cle" | "off" | "hub";
 export type ReglagesIA = { mode: ModeIA; fournisseur: FournisseurIA; cle: string; modele: string };
 
 export const FOURNISSEURS_IA: { id: FournisseurIA; nom: string; modele: string; ouObtenir: string }[] = [
@@ -33,6 +35,7 @@ export function surPlateforme(): boolean {
 const estFournisseur = (v: unknown): v is FournisseurIA => v === "anthropic" || v === "openai" || v === "gemini";
 
 export async function getReglagesIA(): Promise<ReglagesIA> {
+  if (hubMode()) return { mode: "hub", fournisseur: "anthropic", cle: "", modele: "" };
   const row = await prisma.setting.findUnique({ where: { key: KEY } }).catch(() => null);
   const v = (row?.value ?? {}) as Partial<ReglagesIA>;
   const fournisseur = estFournisseur(v.fournisseur) ? v.fournisseur : "anthropic";
@@ -60,6 +63,7 @@ export function versPublic(r: ReglagesIA): ReglagesIAPublic {
 
 /** cle vide = garder la clé déjà enregistrée ; cle « - » = l'effacer. */
 export async function saveReglagesIA(next: { mode: ModeIA; fournisseur: FournisseurIA; cle?: string; modele?: string }): Promise<ReglagesIA> {
+  if (hubMode()) throw new Error("L'IA est celle du hub : elle se règle dans la Passerelle.");
   const avant = await getReglagesIA();
   const cleTapee = (next.cle ?? "").trim();
   const cle = cleTapee === "-" ? "" : cleTapee || (next.fournisseur === avant.fournisseur ? avant.cle : "");

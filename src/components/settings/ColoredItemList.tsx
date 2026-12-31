@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { ExternalLink, Palette, Pencil, Plus, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -36,6 +36,7 @@ export function ColoredItemList({
   head,
   emptyTitle,
   emptyText,
+  ouvrirNouveau,
 }: {
   items: ColoredItem[];
   icon: LucideIcon;
@@ -52,10 +53,19 @@ export function ColoredItemList({
   head: (newButton: React.ReactNode) => React.ReactNode;
   emptyTitle: string;
   emptyText: string;
+  /** Arrivée par « + » : la fenêtre « Nouveau » s'ouvre toute seule, une fois. */
+  ouvrirNouveau?: boolean;
 }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!ouvrirNouveau) return;
+    setEditing({ mode: "create" });
+    // Adresse remise au propre : recharger ou revenir ne rouvre pas la fenêtre, et « + » marche de nouveau.
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [ouvrirNouveau]);
 
   const toForm = (name: string, color: string) => {
     const fd = new FormData();

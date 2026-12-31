@@ -143,16 +143,16 @@ export function EditSnapshotMassModal({
       {snap && (
         <>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <div className="fl-seg">
-              <button type="button" aria-pressed={mode === "mass_target"} onClick={() => setMode("mass_target")}>
+            <div className="seg fl-seg">
+              <button type="button" aria-pressed={mode === "mass_target"} className={mode === "mass_target" ? "on" : undefined} onClick={() => setMode("mass_target")}>
                 Masse totale
               </button>
-              <button type="button" aria-pressed={mode === "coefficient"} onClick={() => setMode("coefficient")}>
+              <button type="button" aria-pressed={mode === "coefficient"} className={mode === "coefficient" ? "on" : undefined} onClick={() => setMode("coefficient")}>
                 Coefficient
               </button>
               <button
                 type="button"
-                aria-pressed={mode === "pivot_ingredient"}
+                aria-pressed={mode === "pivot_ingredient"} className={mode === "pivot_ingredient" ? "on" : undefined}
                 onClick={() => setMode("pivot_ingredient")}
                 disabled={snap.ingredients.length === 0}
               >
@@ -260,7 +260,7 @@ export function ExactToggle({ checked, onChange }: { checked: boolean; onChange:
           masse voulue. Active cette option pour corriger l&apos;écart sur les plus gros ingrédients.
         </Help>
       </span>
-      <button type="button" role="switch" aria-checked={checked} aria-label="Masse exacte" className="fl-switch" onClick={() => onChange(!checked)} />
+      <input type="checkbox" role="switch" checked={checked} aria-label="Masse exacte" className="sw" onChange={() => onChange(!checked)} />
     </div>
   );
 }
