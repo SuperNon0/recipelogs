@@ -276,7 +276,14 @@ travail() {
 }
 
 # ------------------------------------------------------------ avant de toucher à quoi que ce soit
-ip_libre() { ! ping -c1 -W1 "$1" >/dev/null 2>&1; }
+# Les adresses fixes déjà données aux conteneurs et aux machines de Proxmox, même éteints (un ping ne les voit pas).
+adresses_donnees() {
+  find "${PVE:-/etc/pve}/nodes" -name '*.conf' \( -path '*/lxc/*' -o -path '*/qemu-server/*' \) -exec cat {} + 2>/dev/null \
+    | grep -E '^(net|ipconfig)[0-9]+:' | grep -oE '\bip=([0-9]{1,3}\.){3}[0-9]{1,3}' | cut -d= -f2 | sort -u
+}
+ip_libre() { # personne ne répond, et aucune machine de Proxmox ne l'a dans ses réglages (relevés dans PRISES)
+  ! grep -qxF -- "$1" <<< "${PRISES}" && ! ping -c1 -W1 "$1" >/dev/null 2>&1
+}
 
 controles() {
   local c
@@ -301,7 +308,8 @@ plateforme() {
   vm 30 "test -d \"\${DONNEES:-/srv/recipelog}/instances/${INSTANCE}\"" >/dev/null 2>&1 || stop "L'instance « ${INSTANCE} » n'existe pas sur la plateforme. Rien n'a été créé."
 }
 questions() {
-  local pont ip_node base n proposee="" stocks defaut libre
+  local pont ip_node base n proposee="" stocks defaut libre PRISES
+  PRISES="$(adresses_donnees)" || true
   pont="$(ip -o link show | awk -F': ' '$2 ~ /^vmbr[0-9]+$/ {print $2; exit}')"; PONT="${pont:-vmbr0}"
   echo; echo "Entrée = garder la valeur proposée."
   demander CTID "Numéro du nouveau conteneur" "$(pvesh get /cluster/nextid)"
@@ -316,7 +324,7 @@ questions() {
     demander IP "Son adresse IP fixe, libre" "${proposee}"
     [[ "${IP}" == */* ]] || IP="${IP}/${ip_node#*/}"
     [[ "${IP}" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] || { echo "  Exemple : 192.168.0.60"; continue; }
-    ip_libre "${IP%/*}" || { echo "  Cette adresse est déjà prise."; continue; }
+    ip_libre "${IP%/*}" || { echo "  Cette adresse est déjà prise (une machine répond, ou Proxmox l'a déjà donnée)."; continue; }
     break
   done
   demander PASSERELLE_IP "Adresse de ta box" "$(ip route | awk '/^default/ {print $3; exit}')"

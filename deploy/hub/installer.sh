@@ -17,6 +17,9 @@
 # ============================================================
 set -Eeuo pipefail
 
+# « pct exec » donne un PATH sans /usr/local, où Node et pnpm sont posés : sans cette ligne, « npm: command not found ».
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
 DEPOT="${RECIPELOG_DEPOT:-https://github.com/SuperNon0/recipelogs.git}"
 APP_DIR="/opt/recipelog"
 APP_USER="recipelog"
