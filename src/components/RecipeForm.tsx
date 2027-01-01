@@ -420,7 +420,7 @@ export function RecipeForm({
               title="Produit vendu"
               example="Croissant acheté congelé 0,39 € + 5 g de dorure : coût 0,42 €. Vendu 1,30 € : coche « Produit vendu », il apparaît dans Paramètres → Produits vendus avec sa marge."
             >
-              Coche cette case pour un produit fini que tu vends. Il apparaît alors dans la page « Produits vendus » (dans les Réglages),
+              Coche cette case pour un produit fini que tu vends. Il apparaît alors dans la page « Produits vendus » (dans les Paramètres),
               qui montre pour chaque produit le coût de revient, le prix de vente et la marge en euros et en %. Le prix de vente se tape
               sur la fiche de la recette, dans la carte du coût.
             </Help>

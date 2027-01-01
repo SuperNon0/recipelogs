@@ -939,7 +939,7 @@ function SalePriceBlock({
         />
         Produit vendu
         <Help title="Produit vendu" example="Tes croissants vendus 1,30 € : coche la case, ils apparaissent dans Paramètres → Produits vendus avec leur marge.">
-          Coche cette case si tu vends ce produit fini. Il apparaît alors dans la page « Produits vendus » (Réglages), avec tous tes
+          Coche cette case si tu vends ce produit fini. Il apparaît alors dans la page « Produits vendus » (Paramètres), avec tous tes
           autres produits vendus : coût de revient, prix de vente et marge de chacun, en euros et en %.
         </Help>
       </label>

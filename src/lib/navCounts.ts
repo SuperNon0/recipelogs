@@ -7,7 +7,7 @@ export type NavCounts = {
   /** Par menu (« page » de kit.menu, hub/serveur.ts). */
   menus: Record<string, number>;
   noFolder: number;
-  folders: { id: number; name: string; count: number }[];
+  folders: { id: number; name: string; color: string; count: number }[];
 };
 
 export async function loadNavCounts(): Promise<NavCounts> {
@@ -24,12 +24,12 @@ export async function loadNavCounts(): Promise<NavCounts> {
     prisma.recipe.count({ where: { folderId: null, ...rangees } }),
     prisma.folder.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, _count: { select: { recipes: { where: rangees } } } },
+      select: { id: true, name: true, color: true, _count: { select: { recipes: { where: rangees } } } },
     }),
   ]);
   return {
     menus: { recipes, favorites, cookbooks: cookbooks - hiddenCookbooks.size, shopping, production },
     noFolder,
-    folders: folders.map((f) => ({ id: f.id, name: f.name, count: f._count.recipes })),
+    folders: folders.map((f) => ({ id: f.id, name: f.name, color: f.color, count: f._count.recipes })),
   };
 }

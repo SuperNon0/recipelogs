@@ -22,7 +22,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Mes données : tout le site dans un seul fichier, et l'inverse, avec un aperçu avant de remplacer",
       "Une recherche dans tout RecipeLog, en haut de l'accueil",
     ],
-    fixes: [],
+    fixes: [
+      "Les dossiers et leur couleur sont de nouveau dans le menu de gauche, aussi sur la page Paramètres",
+      "Le menu de gauche reprend l'ordre et les noms d'avant, avec « Prix fournisseurs » et « Thèmes PDF »",
+      "« Rechercher… », la loupe du téléphone et Ctrl K cherchent de nouveau dans tout RecipeLog",
+    ],
   },
   {
     version: "V3.3",

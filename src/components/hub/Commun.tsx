@@ -5,14 +5,41 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { doitRecharger } from "@/lib/appGuard";
 import { peutQuitter } from "@/components/ui/quitterSansPerdre";
 import type { NavCounts } from "@/lib/navCounts";
+import {
+  ADRESSE_NOUVEAU_DOSSIER,
+  GROUPE_DOSSIERS,
+  OPTIONS_DOSSIERS,
+  RACCOURCIS_RECHERCHE,
+  liensDossiers,
+  styleCouleursDossiers,
+  type LienBarre,
+  type TrouveHub,
+} from "@/lib/hub/barre";
 
-type LienBarre = { nom: string; adresse: string; icone?: string; page?: string; pastille?: number };
+type ItemRecherche = { titre: string; sous?: string; icone?: string; groupe?: string; iconeGroupe?: string; mots?: string; action: () => void };
+type RechercheHub = {
+  raccourcis: ItemRecherche[];
+  chercher: ((texte: string, o: { signal: AbortSignal }) => Promise<ItemRecherche[]>) | null;
+  placeholder: string;
+  ouvrir: (texte?: string) => unknown;
+};
 type CommunHub = {
   occupe?: number;
   groupe?: (nom: string, liens: LienBarre[], options?: { vide?: string; bouton?: { attribut: string; titre: string } }) => void;
   pastille?: (page: string, nombre: number) => void;
 };
-type Fenetre = Window & { Commun?: CommunHub; Encre?: { nav?: { marquer?: (page?: string) => void } } };
+type Fenetre = Window & { Commun?: CommunHub; Encre?: { nav?: { marquer?: (page?: string) => void }; recherche?: RechercheHub } };
+
+/** Les couleurs des dossiers dans la barre du hub (une feuille de style à part, remplacée à chaque changement). */
+function poserCouleurs(css: string) {
+  let el = document.getElementById("recipelog-couleurs-dossiers");
+  if (!el) {
+    el = document.createElement("style");
+    el.id = "recipelog-couleurs-dossiers";
+    document.head.append(el);
+  }
+  if (el.textContent !== css) el.textContent = css;
+}
 
 /** Le menu à allumer pour une adresse : les mêmes noms que kit.menu({ page }) dans hub/serveur.ts. */
 export function pageDuMenu(chemin: string, dossier: string | null): string {
@@ -20,6 +47,7 @@ export function pageDuMenu(chemin: string, dossier: string | null): string {
   if (chemin === "/recipes" && dossier) return `dossier-${dossier}`;
   if (chemin.startsWith("/fournisseurs/commandes")) return "commandes";
   if (chemin.startsWith("/settings/ingredients")) return "ingredients";
+  if (chemin.startsWith("/settings/themes")) return "themes";
   if (chemin.startsWith("/settings") || chemin === "/produits-vendus") return "parametres";
   return chemin.split("/")[1];
 }
@@ -48,16 +76,25 @@ export function Commun({ nombres }: { nombres: NavCounts | null }) {
       for (const [page, n] of Object.entries(nombres?.menus ?? {})) f.Commun?.pastille?.(page, large.matches ? n : 0);
     };
     const poser = () => {
+      // La recherche de RecipeLog dans celle du hub : le hub montre alors « Rechercher… », la loupe et Ctrl K.
+      const r = f.Encre?.recherche;
+      if (r) {
+        const aller = (href: string) => () => void peutQuitter().then((oui) => oui && routeur.push(href));
+        r.placeholder = "Une recette, un ingrédient, un fournisseur…";
+        r.raccourcis = RACCOURCIS_RECHERCHE.map(({ href, ...x }) => ({ ...x, action: aller(href) }));
+        r.chercher = async (texte, { signal }) => {
+          const rep = await fetch(`/api/search?format=hub&q=${encodeURIComponent(texte)}`, { signal });
+          if (!rep.ok) return [];
+          return ((await rep.json()) as TrouveHub[]).map(({ href, ...x }) => ({ ...x, action: aller(href) }));
+        };
+      }
       if (nombres) {
         compter();
-        f.Commun?.groupe?.(
-          "Dossiers",
-          [
-            ...nombres.folders.map((d) => ({ nom: d.name, adresse: `/recipes?folder=${d.id}`, icone: "layers", page: `dossier-${d.id}`, pastille: d.count })),
-            ...(nombres.noFolder > 0 ? [{ nom: "Sans dossier", adresse: "/recipes?folder=none", icone: "layers", page: "dossier-none", pastille: nombres.noFolder }] : []),
-          ],
-          { bouton: { attribut: "data-nouveau-dossier", titre: "Nouveau dossier" }, vide: "Aucun dossier" },
-        );
+        f.Commun?.groupe?.(GROUPE_DOSSIERS, liensDossiers(nombres), OPTIONS_DOSSIERS);
+        poserCouleurs(styleCouleursDossiers(nombres.folders));
+      } else {
+        // Le hub redessine la barre (sinon faite par groupe()) : le bouton « Rechercher… » y apparaît.
+        f.Commun?.pastille?.("recherche", 0);
       }
       f.Encre?.nav?.marquer?.(document.body.dataset.page);
     };
@@ -89,12 +126,12 @@ export function Commun({ nombres }: { nombres: NavCounts | null }) {
       fin();
       s.removeEventListener("load", poser);
     };
-  }, [nombres]);
+  }, [nombres, routeur]);
 
   useEffect(() => {
     const clic = (e: MouseEvent) => {
       if ((e.target as Element).closest?.("[data-nouveau-dossier]")) {
-        void peutQuitter().then((oui) => oui && routeur.push("/settings/folders?nouveau=1"));
+        void peutQuitter().then((oui) => oui && routeur.push(ADRESSE_NOUVEAU_DOSSIER));
         return;
       }
       const a = (e.target as Element).closest?.<HTMLAnchorElement>(".side a.side-it, .tabbar a.tab");
