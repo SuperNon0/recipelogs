@@ -15,7 +15,13 @@ export async function POST(req: Request) {
   if (!etat) return erreur(400, "champ", "État illisible.");
   await prisma.cooklogRobot.update({
     where: { id: robot.id },
-    data: { status: etat as unknown as Prisma.InputJsonValue, statusAt: new Date(), lastSeenAt: new Date() },
+    data: {
+      status: etat as unknown as Prisma.InputJsonValue,
+      statusAt: new Date(),
+      lastSeenAt: new Date(),
+      // Après une mise à jour, la carte du robot montre sa nouvelle version.
+      ...(etat.appli?.version ? { appVersion: etat.appli.version } : {}),
+    },
   });
   if (!robot.rights.includes("piloter")) return repondre(null, 204);
   const liste = await ordresEnAttente(robot.id);

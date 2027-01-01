@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { BookOpenCheck, CirclePause, CirclePlay, Moon, Play, Radio, ShieldCheck, ShieldOff, Square, Wifi, WifiOff } from "lucide-react";
+import { BookOpenCheck, CirclePause, CirclePlay, Download, Moon, Play, Power, Radio, RotateCcw, ShieldCheck, ShieldOff, Square, Wifi, WifiOff } from "lucide-react";
 import { envoyerOrdre, robotsCooklog, suiviDeLOrdre, type RobotVu } from "@/app/actions/cooklog";
 import { Help } from "@/components/ui/Help";
 import { demander } from "@/components/ui/demander";
@@ -41,10 +41,45 @@ function useRobots() {
 
 type Suivi = { texte: string; ton: "attente" | "ok" | "ko" } | null;
 
+const FAIT: Record<string, string> = {
+  lancer: "Lancé sur le robot.",
+  ouvrir: "Recette ouverte sur le robot.",
+  demander_distance: "Contrôle à distance accepté sur le robot.",
+  fin_distance: "Contrôle à distance coupé.",
+  redemarrer_appli: "L'appli CookLog redémarre : le robot revient en ligne dans quelques secondes.",
+  redemarrer_robot: "Le robot redémarre : il revient en ligne dans une minute environ.",
+  mettre_a_jour: "Le robot cherche et installe sa mise à jour : il revient en ligne tout seul.",
+};
+
+/** Gestion du robot, proposée seulement dans Paramètres → CookLog (jamais sur une recette). */
+const GESTION: { type: string; nom: string; icone: typeof Power; titre: string; texte: string }[] = [
+  {
+    type: "redemarrer_appli",
+    nom: "Relancer l'appli",
+    icone: RotateCcw,
+    titre: "Relancer l'appli CookLog ?",
+    texte: "L'appli se ferme et se rouvre sur le robot. Rien n'est perdu : les recettes sont dans RecipeLog.",
+  },
+  {
+    type: "redemarrer_robot",
+    nom: "Redémarrer le robot",
+    icone: Power,
+    titre: "Redémarrer le robot ?",
+    texte: "Toute la tablette du robot redémarre. Il revient en ligne dans une minute environ.",
+  },
+  {
+    type: "mettre_a_jour",
+    nom: "Mettre à jour",
+    icone: Download,
+    titre: "Mettre à jour CookLog ?",
+    texte: "Le robot cherche la dernière version de CookLog et l'installe tout de suite. Il revient en ligne tout seul.",
+  },
+];
+
 const TEXTE: Record<string, (m: string | null, type: string) => Suivi> = {
   envoi: (_m, t) => ({ texte: t === "demander_distance" ? "Demande envoyée : accepte-la sur l'écran du robot." : "Envoyé, en attente du robot…", ton: "attente" }),
   recu: () => ({ texte: "Reçu : compte à rebours de 10 s sur le robot (annulable là-bas).", ton: "attente" }),
-  ok: (_m, t) => ({ texte: t === "lancer" ? "Lancé sur le robot." : t === "ouvrir" ? "Recette ouverte sur le robot." : "Fait.", ton: "ok" }),
+  ok: (_m, t) => ({ texte: FAIT[t] ?? "Fait.", ton: "ok" }),
   refuse: (m) => ({ texte: `Refusé par le robot${m ? ` : ${m}` : "."}`, ton: "ko" }),
   expire: () => ({ texte: "Arrivé trop tard : le robot ne l'a pas fait.", ton: "ko" }),
   annule: (m) => ({ texte: m ?? "Annulé.", ton: "ko" }),
@@ -121,7 +156,18 @@ function resteSession(r: RobotVu): string | null {
  * lancer un programme, et sur une fiche : ouvrir la recette sur le robot ou lancer une étape.
  * Le robot revérifie toujours ses sécurités (couvercle, bol, contrôle à distance actif).
  */
-export function Telecommande({ recette, raccourcis = [], children }: { recette?: { id: number; coef: number }; raccourcis?: { nom: string; machine: Machine }[]; children?: React.ReactNode }) {
+export function Telecommande({
+  recette,
+  raccourcis = [],
+  gestion = false,
+  children,
+}: {
+  recette?: { id: number; coef: number };
+  raccourcis?: { nom: string; machine: Machine }[];
+  /** Montrer « Relancer l'appli », « Redémarrer le robot » et « Mettre à jour » (Paramètres → CookLog). */
+  gestion?: boolean;
+  children?: React.ReactNode;
+}) {
   const { robots, lire } = useRobots();
   const [choisi, setChoisi] = useState<number | null>(null);
   const [machine, setMachine] = useState<Machine>(() => machineParDefaut("manuel"));
@@ -251,6 +297,37 @@ export function Telecommande({ recette, raccourcis = [], children }: { recette?:
                 </div>
               )}
               {blocage && enLigne && <p className="ck-tc-note">Lancer d&apos;ici : {blocage.charAt(0).toLowerCase() + blocage.slice(1)}</p>}
+
+              {gestion && enLigne && (
+                <div className="ck-tc-gestion">
+                  <span className="ck-tc-gestion-titre">
+                    Gestion du robot
+                    <Help title="Gestion du robot">
+                      Pour régler un souci sans aller jusqu&apos;au robot. <b>Relancer l&apos;appli</b> ferme et rouvre CookLog.{" "}
+                      <b>Redémarrer le robot</b> redémarre toute sa tablette. <b>Mettre à jour</b> installe tout de suite la
+                      dernière version de CookLog. Le robot le refuse toujours pendant une cuisson, une pause ou une pesée, et
+                      RecipeLog te demande de confirmer avant d&apos;envoyer.
+                    </Help>
+                  </span>
+                  <div className="ck-tc-boutons">
+                    {GESTION.map((g) => (
+                      <button
+                        key={g.type}
+                        type="button"
+                        className="fl-btn fl-btn-secondary"
+                        disabled={enCours || !!robot.gestion}
+                        title={robot.gestion ?? undefined}
+                        onClick={async () => {
+                          if (await demander(g.texte, { titre: g.titre, ok: g.nom, danger: g.type === "redemarrer_robot" })) envoyer(robot.id, g.type);
+                        }}
+                      >
+                        <g.icone size={15} /> {g.nom}
+                      </button>
+                    ))}
+                  </div>
+                  {robot.gestion && <p className="ck-tc-note">{robot.gestion}</p>}
+                </div>
+              )}
             </>
           )}
           {suivi && <p className={`ck-tc-suivi ${suivi.ton}`} role="status">{suivi.texte}</p>}
