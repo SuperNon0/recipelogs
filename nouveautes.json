@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.5.0",
+    "date": "2027-01-01",
+    "titre": "CookLog : ingrédients et gestion du robot",
+    "points": [
+      "Le robot peut lire ta liste d'ingrédients, pour te la proposer pendant que tu écris une recette sur son écran.",
+      "Dans Paramètres → CookLog, trois boutons pour régler un souci à distance : relancer l'appli, redémarrer le robot, le mettre à jour.",
+      "La carte du robot montre sa version de CookLog après une mise à jour.",
+      "Quand tu demandes le contrôle à distance et que tu l'acceptes sur le robot, RecipeLog le dit clairement."
+    ]
+  },
+  {
     "version": "3.4.2",
     "date": "2026-12-31",
     "titre": "Comme l'ancien RecipeLog",

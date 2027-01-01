@@ -73,7 +73,7 @@ export function ReglagesCooklog({ adresse, robots, raccourcis, dossier, nbRecett
           <div className="sect-title">
             <h2>Télécommande</h2>
           </div>
-          <Telecommande raccourcis={raccourcis} />
+          <Telecommande raccourcis={raccourcis} gestion />
         </>
       )}
 

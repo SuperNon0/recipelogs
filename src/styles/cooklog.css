@@ -111,6 +111,8 @@ button.ck-pastille { cursor: pointer; }
 .ck-tc-libre { margin: 0; }
 .ck-tc-lancer { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin-top: 10px; font-weight: 600; font-size: 14px; }
 .ck-tc-note { margin: 0; font-size: 13px; color: var(--muted); }
+.ck-tc-gestion { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ck-tc-gestion-titre { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--soft); }
 .ck-tc-vide { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
 .ck-tc-suivi { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); font-size: 13.5px; animation: entre .25s var(--ease); }
 .ck-tc-suivi.attente { background: var(--card); color: var(--soft); }

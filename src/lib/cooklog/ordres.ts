@@ -70,11 +70,19 @@ export async function refuserLiaison(code: string) {
 
 /* ---------- Ordres (contrat §6) ---------- */
 
-export const TYPES = ["ouvrir", "lancer", "reprendre", "pause", "arreter", "veille", "demander_distance", "fin_distance"] as const;
+export const TYPES = [
+  "ouvrir", "lancer", "reprendre", "pause", "arreter", "veille", "demander_distance", "fin_distance",
+  "redemarrer_appli", "redemarrer_robot", "mettre_a_jour",
+] as const;
 export type TypeOrdre = (typeof TYPES)[number];
 
+/** Gestion du robot (contrat §6 bis) : sans contrôle à distance, jamais pendant une cuisson, une pause ou une pesée. */
+export const GESTION = ["redemarrer_appli", "redemarrer_robot", "mettre_a_jour"] as const satisfies readonly TypeOrdre[];
+export const estGestion = (t: string): boolean => (GESTION as readonly string[]).includes(t);
+
 /** Durée de vie d'un ordre, en secondes. */
-export const expiration = (t: TypeOrdre) => (t === "lancer" || t === "reprendre" ? 30 : t === "demander_distance" ? 120 : 300);
+export const expiration = (t: TypeOrdre) =>
+  t === "lancer" || t === "reprendre" ? 30 : t === "demander_distance" || estGestion(t) ? 120 : 300;
 
 /** Combien de temps RecipeLog attend un résultat avant d'afficher un échec (s). */
 export const ATTENTE_RESULTAT = 45;
@@ -190,6 +198,8 @@ export type EtatRobot = {
   bol?: string | null;
   distance?: { actif?: boolean; jusqua?: string } | null;
   alerte?: string | null;
+  /** Version de l'appli CookLog (contrat §7), pour voir qu'une mise à jour a marché. */
+  appli?: { version?: string } | null;
   quand?: string;
 };
 
@@ -203,6 +213,8 @@ export function etatPropre(brut: unknown): EtatRobot | null {
   const t = (v: unknown, max = 40) => (typeof v === "string" ? v.slice(0, max) : null);
   const r = o.recette && typeof o.recette === "object" ? (o.recette as Record<string, unknown>) : null;
   const d = o.distance && typeof o.distance === "object" ? (o.distance as Record<string, unknown>) : null;
+  const a = o.appli && typeof o.appli === "object" ? (o.appli as Record<string, unknown>) : null;
+  const version = a ? t(a.version, 20) : null;
   const prog = t(o.programme);
   return {
     etat: ETATS.includes(String(o.etat)) ? String(o.etat) : "repos",
@@ -217,8 +229,20 @@ export function etatPropre(brut: unknown): EtatRobot | null {
     bol: t(o.bol, 12),
     distance: d ? { actif: d.actif === true, jusqua: t(d.jusqua, 40) ?? undefined } : { actif: false },
     alerte: t(o.alerte, 120),
+    appli: version ? { version } : null,
     quand: t(o.quand, 40) ?? undefined,
   };
+}
+
+/** Peut-on redémarrer ou mettre à jour le robot d'après son dernier état ? Sinon, pourquoi. */
+export function blocageGestion(robot: Pick<CooklogRobot, "rights" | "status" | "statusAt">): string | null {
+  if (!robot.rights.includes("piloter")) return "Ce robot n'a pas le droit « piloter » (Paramètres → CookLog).";
+  if (!robot.statusAt || Date.now() - robot.statusAt.getTime() > HORS_LIGNE_S * 1000) return "Le robot est hors ligne.";
+  const e = (robot.status ?? {}) as EtatRobot;
+  if (e.etat === "cuisson") return "Une cuisson est en cours : attends la fin ou arrête-la.";
+  if (e.etat === "pause") return "Une cuisson est en pause : arrête-la d'abord.";
+  if (e.etat === "pesee") return "Une pesée est en cours.";
+  return null;
 }
 
 /** Le robot peut-il lancer à distance d'après son dernier état ? Sinon, pourquoi (en français). */
