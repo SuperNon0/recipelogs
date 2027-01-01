@@ -16,7 +16,9 @@ import {
   HORS_LIGNE_S,
   TYPES,
   accepterLiaison,
+  blocageGestion,
   blocageLancement,
+  estGestion,
   creerOrdre,
   refuserLiaison,
   suiviOrdre,
@@ -44,6 +46,8 @@ export type RobotVu = {
   etat: EtatRobot | null;
   /** Pourquoi « Lancer » est impossible maintenant (null : possible). */
   blocage: string | null;
+  /** Pourquoi redémarrer ou mettre à jour est impossible maintenant (null : possible). */
+  gestion: string | null;
 };
 
 async function robotsVus(): Promise<RobotVu[]> {
@@ -58,6 +62,7 @@ async function robotsVus(): Promise<RobotVu[]> {
     vu: (r.lastSeenAt ?? r.statusAt)?.toISOString() ?? null,
     etat: (r.status as EtatRobot | null) ?? null,
     blocage: blocageLancement(r),
+    gestion: blocageGestion(r),
   }));
 }
 
@@ -127,6 +132,11 @@ export async function envoyerOrdre(robotId: number, type: string, charge: Charge
     if (t === "lancer" || t === "reprendre") {
       const b = blocageLancement(robot);
       if (b) throw new ErreurAffichable(b);
+    }
+    if (estGestion(t)) {
+      const b = blocageGestion(robot);
+      if (b) throw new ErreurAffichable(b);
+      if (Object.keys(charge).length) throw new ErreurAffichable("Cet ordre ne prend rien d'autre.");
     }
     if (charge.recette != null) {
       const dossier = await dossierCooklog();

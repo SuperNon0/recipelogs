@@ -11,6 +11,20 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "V3.4",
+    date: "2027-01-01",
+    title: "CookLog : ingrédients et gestion du robot",
+    summary:
+      "Le robot CookLog peut lire ta liste d'ingrédients pour te la proposer quand tu écris une recette sur son écran, et tu peux le relancer, le redémarrer ou le mettre à jour depuis RecipeLog.",
+    features: [
+      "Le robot lit ta liste d'ingrédients et les unités, pour les proposer pendant la frappe : l'existant d'abord, un nouveau seulement si rien ne correspond",
+      "Réglages → CookLog : « Relancer l'appli », « Redémarrer le robot » et « Mettre à jour », avec une confirmation, jamais pendant une cuisson, une pause ou une pesée",
+      "La carte du robot montre sa version de CookLog après une mise à jour",
+      "« Contrôle à distance accepté sur le robot » quand tu l'as demandé d'ici et accepté là-bas",
+    ],
+    fixes: [],
+  },
+  {
     version: "V3.3",
     date: "2026-12-29",
     title: "CookLog : tes recettes sur le Monsieur Cuisine",
